@@ -1,0 +1,48 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { validate } from "../../../tools/necto-contract/schema.mjs";
+import { lintManifest } from "../../../tools/necto-contract/manifest-lint.mjs";
+import { buildManifest } from "./schemas.mjs";
+
+const manifestPath = fileURLToPath(new URL("../panel/manifest.json", import.meta.url));
+const op = (id) => buildManifest().operations.find((o) => o.id === id);
+
+const validRuleIn = {
+  id: "r1",
+  enabled: true,
+  match: { url: { type: "glob", value: "*" } },
+  action: { type: "breakpoint", target: "response" },
+};
+const validRuleOut = { ...validRuleIn, hitCount: 0 };
+
+test("manifest lint 통과", () => assert.deepEqual(lintManifest(buildManifest()), []));
+
+test("커밋된 manifest.json이 생성 결과와 같다", () => {
+  assert.equal(readFileSync(manifestPath, "utf8"), JSON.stringify(buildManifest(), null, 2) + "\n");
+});
+
+test("id, 바인딩, 종류, timeoutMs", () => {
+  const m = buildManifest();
+  assert.equal(m.id, "com.citytexi.network-interceptor");
+  assert.deepEqual(m.operations.map((o) => [o.id, o.binding.name, o.binding.version, o.kind, o.timeoutMs]), [
+    ["rules.list", "necto.device.network-interceptor.rules.list", 1, "once", 3000],
+    ["rules.set", "necto.device.network-interceptor.rules.set", 1, "once", 3000],
+    ["rules.remove", "necto.device.network-interceptor.rules.remove", 1, "once", 3000],
+    ["intercepts.observe", "necto.device.network-interceptor.intercepts.observe", 1, "stream", 0],
+    ["intercepts.resume", "necto.device.network-interceptor.intercepts.resume", 1, "once", 3000],
+  ]);
+});
+
+test("출력은 미래 값을 받는다", () => {
+  const out = op("intercepts.observe").outputSchema;
+  assert.equal(validate({ type: "someFutureEvent" }, out), null);
+  assert.equal(validate({ rules: [{ ...validRuleOut, action: { type: "fail" } }] }, op("rules.list").outputSchema), null);
+});
+
+test("입력은 미지원 action과 오타를 거부", () => {
+  const set = op("rules.set").inputSchema;
+  assert.equal(validate({ rule: { ...validRuleIn, action: { type: "fail" } } }, set).path, "rule.action.type");
+  assert.equal(validate({ rule: { ...validRuleIn, enabeld: true } }, set).path, "rule.enabeld");
+});

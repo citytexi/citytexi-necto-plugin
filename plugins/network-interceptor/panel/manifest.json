@@ -1,0 +1,1184 @@
+{
+  "schemaVersion": 1,
+  "id": "com.citytexi.network-interceptor",
+  "name": "Network Interceptor",
+  "description": "Mock, modify, and pause the app's HTTP calls with rules and breakpoints.",
+  "version": "0.1.0",
+  "author": "citytexi",
+  "icon": {
+    "systemName": "arrow.left.arrow.right.circle"
+  },
+  "assets": [
+    "index.html",
+    "assets"
+  ],
+  "allowedOrigins": [
+    "self"
+  ],
+  "operations": [
+    {
+      "id": "rules.list",
+      "title": "List rules",
+      "description": "List all saved rules in apply order, with hit counts and the last apply error.",
+      "kind": "once",
+      "binding": {
+        "name": "necto.device.network-interceptor.rules.list",
+        "version": 1
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "match": {
+                  "type": "object",
+                  "properties": {
+                    "method": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32
+                    },
+                    "url": {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "value"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ]
+                },
+                "action": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "target": {
+                      "type": "string",
+                      "enum": [
+                        "request",
+                        "response"
+                      ]
+                    },
+                    "response": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "integer",
+                          "minimum": 100,
+                          "maximum": 599
+                        },
+                        "headers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "value": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "value"
+                            ]
+                          }
+                        },
+                        "body": {
+                          "type": "object",
+                          "properties": {
+                            "encoding": {
+                              "type": "string",
+                              "enum": [
+                                "utf8",
+                                "base64"
+                              ]
+                            },
+                            "data": {
+                              "type": "string"
+                            },
+                            "byteCount": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "isTruncated": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "encoding",
+                            "data"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "status"
+                      ]
+                    },
+                    "operations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "op": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "description": "setStatus: integer status code. setHeader: header value string."
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "body": {
+                            "type": "object",
+                            "properties": {
+                              "encoding": {
+                                "type": "string",
+                                "enum": [
+                                  "utf8",
+                                  "base64"
+                                ]
+                              },
+                              "data": {
+                                "type": "string"
+                              },
+                              "byteCount": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "isTruncated": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "encoding",
+                              "data"
+                            ]
+                          },
+                          "patch": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "op": {
+                                  "type": "string",
+                                  "enum": [
+                                    "add",
+                                    "remove",
+                                    "replace",
+                                    "move",
+                                    "copy",
+                                    "test"
+                                  ]
+                                },
+                                "path": {
+                                  "type": "string"
+                                },
+                                "from": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "description": "RFC 6902 value for add, replace, and test."
+                                }
+                              },
+                              "required": [
+                                "op",
+                                "path"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "op"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "remaining": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "hitCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "lastHitAtMilliseconds": {
+                  "type": "integer"
+                },
+                "lastError": {
+                  "type": "object",
+                  "properties": {
+                    "reason": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "atMilliseconds": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "reason",
+                    "message",
+                    "atMilliseconds"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "enabled",
+                "match",
+                "action",
+                "hitCount"
+              ]
+            }
+          }
+        },
+        "required": [
+          "rules"
+        ]
+      },
+      "timeoutMs": 3000
+    },
+    {
+      "id": "rules.set",
+      "title": "Set rule",
+      "description": "Add a rule, or replace the rule with the same id. Pass index to move or insert it at that position.",
+      "kind": "once",
+      "binding": {
+        "name": "necto.device.network-interceptor.rules.set",
+        "version": 1
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "match": {
+                "type": "object",
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32
+                  },
+                  "url": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "glob",
+                          "exact"
+                        ]
+                      },
+                      "value": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "url"
+                ],
+                "additionalProperties": false
+              },
+              "action": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "mock",
+                      "modify",
+                      "breakpoint"
+                    ]
+                  },
+                  "target": {
+                    "type": "string",
+                    "enum": [
+                      "request",
+                      "response"
+                    ]
+                  },
+                  "response": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "integer",
+                        "minimum": 100,
+                        "maximum": 599
+                      },
+                      "headers": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "value": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "value"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "body": {
+                        "type": "object",
+                        "properties": {
+                          "encoding": {
+                            "type": "string",
+                            "enum": [
+                              "utf8",
+                              "base64"
+                            ]
+                          },
+                          "data": {
+                            "type": "string"
+                          },
+                          "byteCount": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "isTruncated": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "encoding",
+                          "data"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "operations": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "op": {
+                          "type": "string",
+                          "enum": [
+                            "setStatus",
+                            "setHeader",
+                            "removeHeader",
+                            "replaceBody",
+                            "patchJson"
+                          ]
+                        },
+                        "value": {
+                          "description": "setStatus: integer status code. setHeader: header value string."
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "body": {
+                          "type": "object",
+                          "properties": {
+                            "encoding": {
+                              "type": "string",
+                              "enum": [
+                                "utf8",
+                                "base64"
+                              ]
+                            },
+                            "data": {
+                              "type": "string"
+                            },
+                            "byteCount": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "isTruncated": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "encoding",
+                            "data"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "patch": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "op": {
+                                "type": "string",
+                                "enum": [
+                                  "add",
+                                  "remove",
+                                  "replace",
+                                  "move",
+                                  "copy",
+                                  "test"
+                                ]
+                              },
+                              "path": {
+                                "type": "string"
+                              },
+                              "from": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "description": "RFC 6902 value for add, replace, and test."
+                              }
+                            },
+                            "required": [
+                              "op",
+                              "path"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "op"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "additionalProperties": false
+              },
+              "remaining": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "id",
+              "enabled",
+              "match",
+              "action"
+            ],
+            "additionalProperties": false
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "rule"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "match": {
+                "type": "object",
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32
+                  },
+                  "url": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "value"
+                    ]
+                  }
+                },
+                "required": [
+                  "url"
+                ]
+              },
+              "action": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string",
+                    "enum": [
+                      "request",
+                      "response"
+                    ]
+                  },
+                  "response": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "integer",
+                        "minimum": 100,
+                        "maximum": 599
+                      },
+                      "headers": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "value": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "value"
+                          ]
+                        }
+                      },
+                      "body": {
+                        "type": "object",
+                        "properties": {
+                          "encoding": {
+                            "type": "string",
+                            "enum": [
+                              "utf8",
+                              "base64"
+                            ]
+                          },
+                          "data": {
+                            "type": "string"
+                          },
+                          "byteCount": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "isTruncated": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "encoding",
+                          "data"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "status"
+                    ]
+                  },
+                  "operations": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "op": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "description": "setStatus: integer status code. setHeader: header value string."
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "body": {
+                          "type": "object",
+                          "properties": {
+                            "encoding": {
+                              "type": "string",
+                              "enum": [
+                                "utf8",
+                                "base64"
+                              ]
+                            },
+                            "data": {
+                              "type": "string"
+                            },
+                            "byteCount": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "isTruncated": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "encoding",
+                            "data"
+                          ]
+                        },
+                        "patch": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "op": {
+                                "type": "string",
+                                "enum": [
+                                  "add",
+                                  "remove",
+                                  "replace",
+                                  "move",
+                                  "copy",
+                                  "test"
+                                ]
+                              },
+                              "path": {
+                                "type": "string"
+                              },
+                              "from": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "description": "RFC 6902 value for add, replace, and test."
+                              }
+                            },
+                            "required": [
+                              "op",
+                              "path"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "op"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              },
+              "remaining": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "hitCount": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "lastHitAtMilliseconds": {
+                "type": "integer"
+              },
+              "lastError": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "atMilliseconds": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "message",
+                  "atMilliseconds"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "enabled",
+              "match",
+              "action",
+              "hitCount"
+            ]
+          }
+        },
+        "required": [
+          "rule"
+        ]
+      },
+      "timeoutMs": 3000
+    },
+    {
+      "id": "rules.remove",
+      "title": "Remove rule",
+      "description": "Remove a rule. Pass a rule id from rules.list as id; an unknown id returns removed false.",
+      "kind": "once",
+      "binding": {
+        "name": "necto.device.network-interceptor.rules.remove",
+        "version": 1
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "removed"
+        ]
+      },
+      "timeoutMs": 3000
+    },
+    {
+      "id": "intercepts.observe",
+      "title": "Observe intercepts",
+      "description": "Stream paused and ended breakpoint events. Calls pause only while a subscriber exists; pending pauses are sent first.",
+      "kind": "stream",
+      "binding": {
+        "name": "necto.device.network-interceptor.intercepts.observe",
+        "version": 1
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "intercept": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "ruleId": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string",
+                "enum": [
+                  "request",
+                  "response"
+                ]
+              },
+              "pausedAtMilliseconds": {
+                "type": "integer"
+              },
+              "deadlineAtMilliseconds": {
+                "type": "integer"
+              },
+              "request": {
+                "type": "object",
+                "properties": {
+                  "method": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "headers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "value": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "value"
+                      ]
+                    }
+                  },
+                  "body": {
+                    "type": "object",
+                    "properties": {
+                      "encoding": {
+                        "type": "string",
+                        "enum": [
+                          "utf8",
+                          "base64"
+                        ]
+                      },
+                      "data": {
+                        "type": "string"
+                      },
+                      "byteCount": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "isTruncated": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "encoding",
+                      "data",
+                      "byteCount",
+                      "isTruncated"
+                    ]
+                  },
+                  "bodyUnavailable": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "method",
+                  "url",
+                  "headers"
+                ]
+              },
+              "response": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 599
+                  },
+                  "headers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "value": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "value"
+                      ]
+                    }
+                  },
+                  "body": {
+                    "type": "object",
+                    "properties": {
+                      "encoding": {
+                        "type": "string",
+                        "enum": [
+                          "utf8",
+                          "base64"
+                        ]
+                      },
+                      "data": {
+                        "type": "string"
+                      },
+                      "byteCount": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "isTruncated": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "encoding",
+                      "data",
+                      "byteCount",
+                      "isTruncated"
+                    ]
+                  },
+                  "bodyUnavailable": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "status",
+                  "headers"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "ruleId",
+              "target",
+              "pausedAtMilliseconds",
+              "deadlineAtMilliseconds",
+              "request"
+            ]
+          },
+          "interceptId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "timeoutMs": 0
+    },
+    {
+      "id": "intercepts.resume",
+      "title": "Resume intercept",
+      "description": "Resume a paused call. Pass an intercept id from an intercepts.observe paused event as interceptId.",
+      "kind": "once",
+      "binding": {
+        "name": "necto.device.network-interceptor.intercepts.resume",
+        "version": 1
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "interceptId": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "continue",
+              "abort"
+            ]
+          },
+          "request": {
+            "type": "object",
+            "properties": {
+              "method": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "headers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "body": {
+                "type": "object",
+                "properties": {
+                  "encoding": {
+                    "type": "string",
+                    "enum": [
+                      "utf8",
+                      "base64"
+                    ]
+                  },
+                  "data": {
+                    "type": "string"
+                  },
+                  "byteCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "isTruncated": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "encoding",
+                  "data"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
+          "response": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 599
+              },
+              "headers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "body": {
+                "type": "object",
+                "properties": {
+                  "encoding": {
+                    "type": "string",
+                    "enum": [
+                      "utf8",
+                      "base64"
+                    ]
+                  },
+                  "data": {
+                    "type": "string"
+                  },
+                  "byteCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "isTruncated": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "encoding",
+                  "data"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "interceptId",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "resumed": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resumed"
+        ]
+      },
+      "timeoutMs": 3000
+    }
+  ]
+}
