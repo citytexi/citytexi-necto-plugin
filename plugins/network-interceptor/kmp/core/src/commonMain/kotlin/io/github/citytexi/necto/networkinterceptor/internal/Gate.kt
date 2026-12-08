@@ -40,6 +40,9 @@ internal class Gate(
      */
     val disconnectEpoch: StateFlow<Long> get() = epoch.asStateFlow()
 
+    /** Whether the one-time startup wait window (contract section 2) is still open. */
+    val isStartupWindowOpen: Boolean get() = windowOpen.value
+
     init {
         if (startupWaitMilliseconds > 0) {
             scope.launch {
