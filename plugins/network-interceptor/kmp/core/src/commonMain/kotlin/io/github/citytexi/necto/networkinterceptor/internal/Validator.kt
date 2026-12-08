@@ -328,7 +328,7 @@ internal object Validator {
                 label.length
             } else {
                 if (label.startsWith("xn--", ignoreCase = true)) return false
-                4 + (punycodeLength(label.lowercase()) ?: return false)
+                4 + (punycodeLength(label.lowercase(), limit = 63 - 4) ?: return false)
             }
             if (asciiLength > 63) return false
             total += asciiLength
@@ -381,8 +381,25 @@ internal object Validator {
             code in 0x2FF0..0x2FFB || code == 0x0340 || code == 0x0341 || // C.7, C.8
             code == 0xE0001 || code in 0xE0020..0xE007F // C.9
 
-    /** Length of the RFC 3492 punycode encoding of [label] (without the `xn--` prefix); null on overflow. */
-    private fun punycodeLength(label: String): Int? {
+    /**
+     * Length of the RFC 3492 punycode encoding of [label] (without the `xn--` prefix), or `null` when it is longer
+     * than [limit] or overflows. Stops as soon as the length passes [limit]: a full encoding costs distinct code points
+     * x label length, and a label from the panel can hold thousands of code points.
+     */
+    /** The number of code points in this string, or `null` as soon as it is more than [max]. */
+    private fun String.codePointCountAtMost(max: Int): Int? {
+        var count = 0
+        var i = 0
+        while (i < length) {
+            i += if (this[i].isHighSurrogate() && i + 1 < length && this[i + 1].isLowSurrogate()) 2 else 1
+            if (++count > max) return null
+        }
+        return count
+    }
+
+    private fun punycodeLength(label: String, limit: Int): Int? {
+        // Every code point adds at least one output character, so a label with more code points cannot fit.
+        if (label.codePointCountAtMost(limit) == null) return null
         val input = ArrayList<Int>()
         var i = 0
         while (i < label.length) {
@@ -397,6 +414,7 @@ internal object Validator {
         }
         val basic = input.count { it < 0x80 }
         var length = if (basic > 0) basic + 1 else 0
+        if (length > limit) return null
         var n = 128
         var delta = 0L
         var bias = 72
@@ -414,11 +432,11 @@ internal object Validator {
                     while (true) {
                         val t = if (k <= bias) 1 else if (k >= bias + 26) 26 else k - bias
                         if (q < t) break
-                        length++
+                        if (++length > limit) return null
                         q = (q - t) / (36 - t)
                         k += 36
                     }
-                    length++
+                    if (++length > limit) return null
                     bias = punycodeAdapt(delta, handled + 1, handled == basic)
                     delta = 0
                     handled++

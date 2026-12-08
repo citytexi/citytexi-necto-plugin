@@ -3,6 +3,7 @@ package io.github.citytexi.necto.networkinterceptor
 import io.github.citytexi.necto.networkinterceptor.internal.PausedSnapshot
 import io.github.citytexi.necto.networkinterceptor.internal.Validator
 import kotlin.test.Test
+import kotlin.test.assertTrue
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -300,6 +301,18 @@ class ValidatorTest {
         goodUrl("http://b\u00fccher.example/x")
         goodUrl("http://xn--bcher-kva.example/x")
         goodUrl("http://\uD55C\uAD6D.example/x")
+    }
+
+    @Test
+    fun longNonAsciiLabelIsRejectedWithoutEncodingItWhole() {
+        // 18000 distinct CJK code points (54000 UTF-8 bytes, under the 57344-byte input limit, so the host check runs).
+        // Encoding all of it costs distinct code points x label length (over 3e8 steps); a label can never be longer
+        // than 63, so the check must stop long before that.
+        val label = buildString { for (code in 0x4E00 until 0x4E00 + 18_000) append(code.toChar()) }
+        val start = kotlin.time.TimeSource.Monotonic.markNow()
+        badUrl("http://$label.example/x")
+        val elapsed = start.elapsedNow()
+        assertTrue(elapsed.inWholeMilliseconds < 1_000, "took $elapsed")
     }
 
     @Test
