@@ -7,6 +7,7 @@ import io.ktor.client.call.HttpClientCall
 import io.ktor.client.request.HttpRequest
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.HttpResponseData
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
@@ -121,7 +122,15 @@ internal object KtorBodies {
 
     /** A call answered without the server (`mock`). */
     @OptIn(InternalAPI::class)
-    fun mockCall(client: HttpClient, request: HttpRequestBuilder, status: Int, headers: Headers, body: ByteArray): HttpClientCall {
+    fun mockCall(
+        client: HttpClient,
+        request: HttpRequestBuilder,
+        content: OutgoingContent,
+        status: Int,
+        headers: Headers,
+        body: ByteArray,
+    ): HttpClientCall {
+        request.setBody(content)
         val requestData = request.build()
         val callContext: CoroutineContext = client.coroutineContext + Job(requestData.executionContext) + CoroutineName("call-context")
         val responseData = HttpResponseData(

@@ -19,10 +19,9 @@ import io.github.citytexi.necto.networkinterceptor.normalizeUrl
 import io.ktor.client.HttpClient
 import io.ktor.client.call.HttpClientCall
 import io.ktor.client.plugins.api.ClientPlugin
-import io.ktor.client.plugins.api.Send
 import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.client.request.HttpRequestBuilder
-import io.ktor.client.request.setBody
+import io.ktor.client.request.HttpRequestPipeline
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
@@ -30,6 +29,7 @@ import io.ktor.http.HttpMethod
 import io.ktor.client.utils.EmptyContent
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.takeFrom
+import io.ktor.util.pipeline.PipelinePhase
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -50,17 +50,26 @@ public class NetworkInterceptorKtorConfig {
  * HttpClient(engine) { install(NetworkInterceptorKtor) { core = interceptorCore } }
  * ```
  *
- * The plugin works in the `Send` hook. `Send` hooks run outermost first in install order, so install this plugin
- * before `HttpRequestRetry` and other plugins that send a call again from `Send`: a retried call then stays one
- * call, matched once with the request the app made, with response rules on the response the app gets.
+ * The plugin works in its own request pipeline phase just before `HttpRequestPipeline.Send`, outside every
+ * `HttpSend` interceptor (contract section 6 "호출 단위"). Redirects (`HttpRedirect`), retries
+ * (`HttpRequestRetry`) and other re-sends happen inside one call whatever the install order: rules match the
+ * request the app made once, and response rules apply to the final response the app gets.
  */
 public val NetworkInterceptorKtor: ClientPlugin<NetworkInterceptorKtorConfig> =
     createClientPlugin("NetworkInterceptor", ::NetworkInterceptorKtorConfig) {
         val core = pluginConfig.core ?: return@createClientPlugin
         val marksCalls = engineHasInnerAdapter(client.engine)
         val client = client
-        on(Send) { request ->
-            KtorCall(core, client, marksCalls, newCallId()) { proceed(it) }.run(request)
+        val phase = PipelinePhase("NetworkInterceptor")
+        client.requestPipeline.insertPhaseBefore(HttpRequestPipeline.Send, phase)
+        client.requestPipeline.intercept(phase) { subject ->
+            // Not yet a body: HttpSend reports the missing transformation.
+            val content = subject as? OutgoingContent ?: return@intercept
+            val call = KtorCall(core, client, marksCalls, newCallId()) { body ->
+                proceedWith(body) as? HttpClientCall ?: error("network-interceptor: the send chain did not produce a call")
+            }.run(context, content)
+            this.subject = call
+            finish()
         }
     }
 
@@ -82,7 +91,8 @@ private class KtorCall(
     private val client: HttpClient,
     private val marksCalls: Boolean,
     private val callId: String,
-    private val send: suspend (HttpRequestBuilder) -> HttpClientCall,
+    /** Runs the rest of the request pipeline (`HttpSend` and its interceptors) with this body. */
+    private val send: suspend (OutgoingContent) -> HttpClientCall,
 ) {
     /**
      * How the call ended, for [run]'s `finally`. A field, not a local: Kotlin/Native 2.0.21 passed a local `var`
@@ -90,13 +100,13 @@ private class KtorCall(
      */
     private var outcome = CallOutcome.FAILED
 
-    suspend fun run(request: HttpRequestBuilder): HttpClientCall {
+    suspend fun run(request: HttpRequestBuilder, content: OutgoingContent): HttpClientCall {
         val context = currentCoroutineContext()
         // Writers for the request body live only while the request is sent.
         val requestJob = Job(context[Job])
         val requestScope = CoroutineScope(context + requestJob)
         try {
-            val call = intercept(request, requestScope)
+            val call = intercept(request, content, requestScope)
             outcome = CallOutcome.COMPLETED
             return call
         } catch (e: CancellationException) {
@@ -108,8 +118,7 @@ private class KtorCall(
         }
     }
 
-    private suspend fun intercept(request: HttpRequestBuilder, requestScope: CoroutineScope): HttpClientCall {
-        val content = request.body as? OutgoingContent ?: EmptyContent
+    private suspend fun intercept(request: HttpRequestBuilder, content: OutgoingContent, requestScope: CoroutineScope): HttpClientCall {
         val head = RequestHead(request.method.value, normalizeUrl(request.url.buildString()), requestHeaders(request, content), presence(content))
         var capture: KtorBodies.Capture? = null
         var step: RequestStep = core.beginCall(callId, head)
@@ -125,17 +134,18 @@ private class KtorCall(
             }
             is RequestDecision.Respond -> {
                 capture?.discard()
-                respondWithMock(request, decision)
+                respondWithMock(request, content, decision)
             }
             is RequestDecision.Proceed -> {
-                prepare(request, content, head, decision, capture, requestScope)
+                val body = prepare(request, content, head, decision, capture, requestScope)
+                // Redirect and retry requests copy the headers, so every engine request of this call carries it.
                 if (marksCalls) request.headers[PASS_THROUGH_HEADER] = core.issuePassThroughToken(callId)
-                receive(send(request))
+                receive(send(body))
             }
         }
     }
 
-    /** Puts the decided head and body on [request] (contract section 8 `proceed`). */
+    /** Puts the decided head on [request] and returns the body to send (contract section 8 `proceed`). */
     private fun prepare(
         request: HttpRequestBuilder,
         content: OutgoingContent,
@@ -143,7 +153,7 @@ private class KtorCall(
         decision: RequestDecision.Proceed,
         capture: KtorBodies.Capture?,
         requestScope: CoroutineScope,
-    ) {
+    ): OutgoingContent {
         val headChanged = decision.head !== original
         val meta = if (headChanged) applyHead(request, decision.head) else BodyMeta(content.contentType, content.headers)
         val body: OutgoingContent = when (val choice = decision.body) {
@@ -161,7 +171,7 @@ private class KtorCall(
                 EmptyContent
             }
         }
-        if (body !== content) request.setBody(body)
+        return body
     }
 
     /** Sets method, URL and headers from [head]; returns the content-level part of the headers for the body. */
@@ -183,7 +193,11 @@ private class KtorCall(
         return BodyMeta(contentType, contentHeaders)
     }
 
-    private suspend fun respondWithMock(request: HttpRequestBuilder, decision: RequestDecision.Respond): HttpClientCall {
+    private suspend fun respondWithMock(
+        request: HttpRequestBuilder,
+        content: OutgoingContent,
+        decision: RequestDecision.Respond,
+    ): HttpClientCall {
         val mockBytes = decision.bytes
         val head = ResponseHead(decision.status, decision.headers, if (mockBytes == null) BodyPresence.NONE else BodyPresence.READABLE)
         var step: ResponseStep = core.receiveResponse(callId, head)
@@ -199,7 +213,7 @@ private class KtorCall(
                     is BodyChoice.Replaced -> replacedHeaders(result.head.headers, choice.bytes.size) to choice.bytes
                     BodyChoice.None -> result.head.headers to ByteArray(0)
                 }
-                KtorBodies.mockCall(client, request, result.head.status, toHeaders(headers), bytes)
+                KtorBodies.mockCall(client, request, content, result.head.status, toHeaders(headers), bytes)
             }
         }
     }

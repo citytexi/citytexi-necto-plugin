@@ -15,6 +15,7 @@ import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.client.request.get
@@ -123,6 +124,13 @@ private suspend fun Fixture.lastErrorReason(id: String): String? {
         .map { it.jsonObject }
         .single { (it["id"] as JsonPrimitive).content == id }
     return (rule["lastError"] as? JsonObject)?.let { (it["reason"] as JsonPrimitive).content }
+}
+
+private suspend fun Fixture.hitCount(id: String): Long {
+    val rule = core.handlers.rulesList(JsonObject(emptyMap())).jsonObject["rules"]!!.jsonArray
+        .map { it.jsonObject }
+        .single { (it["id"] as JsonPrimitive).content == id }
+    return (rule["hitCount"] as JsonPrimitive).content.toLong()
 }
 
 private fun TestScope.observe(f: Fixture): MutableList<JsonObject> {
@@ -342,5 +350,69 @@ class KtorPluginTest {
         assertEquals(stream.size, responseChannel.availableForRead)
         f.core.handlers.interceptsResume(json("""{"interceptId":"${pausedId(paused)}","action":"continue"}"""))
         assertEquals(stream.decodeToString(), result.await())
+    }
+
+    @Test fun redirectMatchesOnceAndAppliesResponseRulesToFinal() = runTest {
+        val f = fixture()
+        f.addRule(modifyRule("req", "request", """[{"op":"setHeader","name":"X-Req","value":"1"}]"""))
+        f.addRule(modifyRule("res", "response", """[{"op":"setHeader","name":"X-Res","value":"1"}]"""))
+        val engine = mockEngine { data ->
+            if (data.url.encodedPath == "/users/1") {
+                respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://api.example.com/users/2"))
+            } else {
+                respond("final", HttpStatusCode.OK)
+            }
+        }
+        val response = client(engine, f.core).get(URL)
+        assertEquals(200, response.status.value)
+        assertEquals("1", response.headers["X-Res"])
+        assertEquals("final", response.bodyAsText())
+        assertEquals(2, engine.requestHistory.size)
+        assertTrue(engine.requestHistory.all { it.headers["X-Req"] == "1" })
+        assertEquals(1, f.hitCount("req"))
+        assertEquals(1, f.hitCount("res"))
+        // One call: one started and one end record, both for the same callId.
+        assertEquals(2, f.reporter.calls.size)
+        assertEquals(1, f.reporter.calls.map { it.id }.distinct().size)
+        assertEquals(200, f.reporter.calls.last().status)
+    }
+
+    @Test fun retryIsOneCallRegardlessOfInstallOrder() = runTest {
+        for (retryFirst in listOf(true, false)) {
+            val f = fixture()
+            f.addRule(modifyRule("req", "request", """[{"op":"setHeader","name":"X-Req","value":"1"}]"""))
+            var attempts = 0
+            val engine = mockEngine {
+                attempts++
+                if (attempts == 1) respond("busy", HttpStatusCode.InternalServerError) else respond("ok", HttpStatusCode.OK)
+            }
+            val client = HttpClient(engine) {
+                if (retryFirst) install(HttpRequestRetry) { retryOnServerErrors(maxRetries = 2); constantDelay(1) }
+                install(NetworkInterceptorKtor) { core = f.core }
+                if (!retryFirst) install(HttpRequestRetry) { retryOnServerErrors(maxRetries = 2); constantDelay(1) }
+            }
+            val response = client.get(URL)
+            assertEquals(200, response.status.value, "retryFirst=$retryFirst")
+            assertEquals(2, engine.requestHistory.size, "retryFirst=$retryFirst")
+            assertEquals(1, f.hitCount("req"), "retryFirst=$retryFirst")
+            assertEquals(2, f.reporter.calls.size, "retryFirst=$retryFirst")
+            assertEquals(1, f.reporter.calls.map { it.id }.distinct().size, "retryFirst=$retryFirst")
+        }
+    }
+
+    @Test fun mockWithRedirectNeverHitsEngine() = runTest {
+        val f = fixture()
+        f.addRule(
+            """
+            {"id":"m","enabled":true,"match":{"url":{"type":"glob","value":"https://api.example.com/*"}},
+             "action":{"type":"mock","response":{"status":302,
+                       "headers":[{"name":"Location","value":"https://api.example.com/elsewhere"}]}}}
+            """.trimIndent(),
+        )
+        val engine = mockEngine { respond("server", HttpStatusCode.OK) }
+        val response = client(engine, f.core).get(URL)
+        assertEquals(302, response.status.value)
+        assertEquals(0, engine.requestHistory.size)
+        assertEquals(1, f.hitCount("m"))
     }
 }
