@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -64,7 +65,7 @@ class BreakpointQueueTest {
             override fun nowEpochMilliseconds(): Long = base + testScheduler.currentTime
         }
         val gate = Gate(connection, 0, backgroundScope)
-        return Fixture(BreakpointQueue(clock, 30_000, gate, backgroundScope), connection)
+        return Fixture(BreakpointQueue(clock, 30_000, gate), connection)
     }
 
     private fun TestScope.collect(queue: BreakpointQueue): MutableList<JsonObject> {
@@ -188,6 +189,57 @@ class BreakpointQueueTest {
         assertEquals(parse("""{"resumed":false,"reason":"notFound"}"""), out)
     }
 
+    @Test fun endedOwnIdStaysAlreadyEndedAfterManyPauses() = runTest {
+        val f = fixture()
+        val events = collect(f.queue)
+        repeat(1100) {
+            startPause(f.queue)
+            runCurrent()
+            val id = pausedId(events.last())
+            f.queue.resume(parse("""{"interceptId":"$id","action":"continue"}"""))
+            runCurrent()
+        }
+        val first = pausedId(events.first())
+        assertEquals(parse("""{"resumed":false,"reason":"alreadyEnded"}"""), f.queue.resume(parse("""{"interceptId":"$first","action":"continue"}""")))
+        val foreign = "c4d3e2f1-a0b9-4c8d-8e7f-6a5b4c3d2e1f".takeIf { !it.startsWith(first.substring(0, 8)) }
+            ?: "00000000-a0b9-4c8d-8e7f-6a5b4c3d2e1f"
+        assertEquals(parse("""{"resumed":false,"reason":"notFound"}"""), f.queue.resume(parse("""{"interceptId":"$foreign","action":"continue"}""")))
+    }
+
+    @Test fun invalidInputForUnknownIdThrows() = runTest {
+        val f = fixture()
+        assertFailsWith<InvalidInputException> { f.queue.resume(parse("""{"interceptId":"nope","action":"skip"}""")) }
+        assertFailsWith<InvalidInputException> { f.queue.resume(parse("""{"interceptId":"nope"}""")) }
+        val big = "a".repeat(INPUT_BYTE_LIMIT)
+        assertFailsWith<InvalidInputException> {
+            f.queue.resume(parse("""{"interceptId":"nope","action":"continue","pad":"$big"}"""))
+        }
+    }
+
+    @Test fun noTimeoutEndedAfterResume() = runTest {
+        val f = fixture()
+        val events = collect(f.queue)
+        startPause(f.queue)
+        runCurrent()
+        val id = pausedId(events[0])
+        f.queue.resume(parse("""{"interceptId":"$id","action":"continue"}"""))
+        advanceTimeBy(31_000)
+        runCurrent()
+        assertEquals(listOf(ended(id, "resumed")), events.drop(1))
+    }
+
+    @Test fun noTimeoutEndedAfterCancel() = runTest {
+        val f = fixture()
+        val events = collect(f.queue)
+        val job = launch { f.queue.pause("rule-1", "request", request, null, requestSnapshot) }
+        runCurrent()
+        val id = pausedId(events[0])
+        job.cancel()
+        advanceTimeBy(31_000)
+        runCurrent()
+        assertEquals(listOf(ended(id, "cancelled")), events.drop(1))
+    }
+
     @Test fun missingInterceptIdIsInvalidInput() = runTest {
         val f = fixture()
         assertFailsWith<InvalidInputException> { f.queue.resume(parse("""{"action":"continue"}""")) }
@@ -304,7 +356,7 @@ class BreakpointQueueTest {
                 val scope = CoroutineScope(Dispatchers.Default + Job())
                 try {
                     val gate = Gate(FakeConnection(true), 0, scope)
-                    val queue = BreakpointQueue(Clock.System, 30_000, gate, scope)
+                    val queue = BreakpointQueue(Clock.System, 30_000, gate)
                     // The observer and the pause start at the same time on different threads.
                     val observed = scope.async {
                         queue.observe().takeWhile { it.jsonObject["type"] != JsonPrimitive("ended") }.toList()
@@ -314,6 +366,8 @@ class BreakpointQueueTest {
                     val id = pausedId(withTimeout(5_000) { queue.observe().first() }.jsonObject)
                     queue.resume(parse("""{"interceptId":"$id","action":"continue"}"""))
                     paused.await()
+                    // Ending is broadcast before the call completes, so a new snapshot is already empty.
+                    assertNull(withTimeoutOrNull(1) { queue.observe().first() })
                     val seen = withTimeout(5_000) { observed.await() }
                     assertEquals(listOf(id), seen.map { pausedId(it.jsonObject) })
                 } finally {

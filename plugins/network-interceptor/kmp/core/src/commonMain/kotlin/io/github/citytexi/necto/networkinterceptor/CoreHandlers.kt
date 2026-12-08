@@ -1,7 +1,8 @@
-package io.github.citytexi.necto.networkinterceptor.internal
+package io.github.citytexi.necto.networkinterceptor
 
-import io.github.citytexi.necto.networkinterceptor.InterceptorHandlers
-import io.github.citytexi.necto.networkinterceptor.InvalidInputException
+import io.github.citytexi.necto.networkinterceptor.internal.BreakpointQueue
+import io.github.citytexi.necto.networkinterceptor.internal.RuleStore
+import io.github.citytexi.necto.networkinterceptor.internal.Validator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -13,6 +14,7 @@ import kotlinx.serialization.json.longOrNull
 /**
  * Bridge handlers (contract section 3). `rules.*` calls wait for the stored rules to load first;
  * `intercepts.*` go to the breakpoint queue (contract section 7).
+ * Lives in the public package because [InterceptorHandlers] is sealed (same package required).
  */
 internal class CoreHandlers(
     private val store: RuleStore,

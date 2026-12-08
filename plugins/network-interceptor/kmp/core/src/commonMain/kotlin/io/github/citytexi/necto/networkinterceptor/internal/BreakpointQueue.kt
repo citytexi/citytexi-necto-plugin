@@ -6,7 +6,6 @@ import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
@@ -15,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -38,17 +38,16 @@ internal sealed class PauseResult {
  * (contract section 7, section 2 "연결이 끊길 때").
  *
  * The engine calls [pause] only after it decided to pause (connection and a subscriber present); the queue
- * does not check subscribers itself. Exactly one ending wins per pause: the first to complete its deferred.
+ * does not check subscribers itself. Exactly one ending wins per pause: the first to claim it under the lock.
+ * The winner removes the pause and broadcasts `ended` under that lock, then completes the call outside it,
+ * so event order matches outcome order and a snapshot never holds an ended pause.
  *
- * [scope] is the core's scope. Timeout and disconnect watchers run in the caller's scope instead, so they
- * live exactly as long as the paused call even when the core scope is cancelled.
+ * Timeout and disconnect watchers run in the caller's scope, so they live exactly as long as the paused call.
  */
-@Suppress("unused")
 internal class BreakpointQueue(
     private val clock: Clock,
     private val timeoutMilliseconds: Long,
     private val gate: Gate,
-    private val scope: CoroutineScope,
 ) {
     private class Pending(
         val id: String,
@@ -62,6 +61,9 @@ internal class BreakpointQueue(
         val disconnectEpoch: Long,
     ) {
         val outcome = CompletableDeferred<PauseResult>()
+
+        /** Guarded by the queue lock. */
+        var ended = false
     }
 
     private sealed class Event {
@@ -72,8 +74,11 @@ internal class BreakpointQueue(
     private val lock = SynchronizedObject()
     private val pending = LinkedHashMap<String, Pending>()
 
-    /** Ids of ended pauses, newest last, so a late resume gets `alreadyEnded` instead of `notFound`. */
-    private val endedIds = LinkedHashSet<String>()
+    /**
+     * Random prefix of every intercept id this queue makes. An id with this prefix that is not pending was made
+     * here and has ended (`alreadyEnded`); any other id is `notFound`. No per-pause memory is kept after it ends.
+     */
+    private val idPrefix = randomHex(4)
     private val subscribers = mutableListOf<Channel<Event>>()
 
     suspend fun pause(
@@ -85,7 +90,7 @@ internal class BreakpointQueue(
     ): PauseResult {
         val now = clock.nowEpochMilliseconds()
         val entry = Pending(
-            id = newInterceptId(),
+            id = newInterceptId(idPrefix),
             ruleId = ruleId,
             target = target,
             request = request,
@@ -126,7 +131,7 @@ internal class BreakpointQueue(
     }
 
     /** `intercepts.observe`: pending pauses as `paused` first, then live events. */
-    fun observe(): Flow<JsonElement> = channelFlow {
+    fun observe(): Flow<JsonElement> = channelFlow<Event> {
         val inbox = Channel<Event>(Channel.UNLIMITED)
         // Register and snapshot under the lock that pause and end also hold, so no event is missed or doubled.
         val release = synchronized(lock) {
@@ -135,26 +140,28 @@ internal class BreakpointQueue(
             gate.addSubscriber()
         }
         launch {
-            for (event in inbox) send(event.toJson())
+            for (event in inbox) send(event)
         }
         awaitClose {
             synchronized(lock) { subscribers -= inbox }
             inbox.close()
             release()
         }
-    }.buffer(Channel.RENDEZVOUS) // the event is built (remainingMilliseconds measured) when the collector takes it
+    }
+        .buffer(Channel.RENDEZVOUS)
+        // map runs in the collector, so remainingMilliseconds is measured when the collector takes the event.
+        .map { it.toJson() }
 
     /** `intercepts.resume`. A rejected input throws [InvalidInputException] and leaves the pause waiting. */
     fun resume(input: JsonObject): JsonObject {
-        val id = (input["interceptId"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-            ?: throw InvalidInputException("interceptId must be a string")
-        val (entry, ended) = synchronized(lock) { pending[id] to (id in endedIds) }
-        if (entry == null) return notResumed(if (ended) ALREADY_ENDED else NOT_FOUND)
+        Validator.checkResumeEnvelope(input)
+        val id = (input["interceptId"] as JsonPrimitive).content
+        val entry = synchronized(lock) { pending[id] }
+            ?: return notResumed(if (isOwnId(id)) ALREADY_ENDED else NOT_FOUND)
         Validator.checkResume(input, entry.snapshot)
-        val (result, reason) = when (val action = (input["action"] as JsonPrimitive).content) {
+        val (result, reason) = when ((input["action"] as JsonPrimitive).content) {
             "abort" -> PauseResult.Abort to ABORTED
-            "continue" -> PauseResult.Continue(input["request"] as JsonObject?, input["response"] as JsonObject?) to RESUMED
-            else -> throw InvalidInputException("action must be continue or abort: $action")
+            else -> PauseResult.Continue(input["request"] as JsonObject?, input["response"] as JsonObject?) to RESUMED
         }
         return if (end(entry, result, reason)) {
             JsonObject(mapOf("resumed" to JsonPrimitive(true)))
@@ -165,15 +172,18 @@ internal class BreakpointQueue(
 
     /** Ends [entry] if nothing ended it yet; returns whether this call won. */
     private fun end(entry: Pending, result: PauseResult, reason: String): Boolean {
-        if (!entry.outcome.complete(result)) return false
         synchronized(lock) {
+            if (entry.ended) return false
+            entry.ended = true
             pending.remove(entry.id)
-            endedIds += entry.id
-            if (endedIds.size > ENDED_ID_LIMIT) endedIds.remove(endedIds.first())
             subscribers.forEach { it.trySend(Event.Ended(entry.id, reason)) }
         }
+        entry.outcome.complete(result)
         return true
     }
+
+    private fun isOwnId(id: String): Boolean =
+        id.length == ID_LENGTH && id.startsWith(idPrefix) && id[idPrefix.length] == '-'
 
     private fun Event.toJson(): JsonObject = when (this) {
         is Event.Paused -> pausedJson(pending)
@@ -212,16 +222,23 @@ internal class BreakpointQueue(
         const val DISCONNECTED = "disconnected"
         const val NOT_FOUND = "notFound"
         const val ALREADY_ENDED = "alreadyEnded"
-        const val ENDED_ID_LIMIT = 1024
+        const val ID_LENGTH = 36
 
-        /** UUID version 4 form. Ids name a pause for resume; they are not secrets. */
-        fun newInterceptId(): String {
-            val bytes = Random.Default.nextBytes(16)
-            bytes[6] = ((bytes[6].toInt() and 0x0F) or 0x40).toByte()
-            bytes[8] = ((bytes[8].toInt() and 0x3F) or 0x80).toByte()
-            val hex = bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
-            return "${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-" +
-                "${hex.substring(16, 20)}-${hex.substring(20)}"
+        /**
+         * UUID version 4 form whose first 8 hex digits are [prefix]. Ids name a pause for resume; they are not
+         * secrets.
+         */
+        fun newInterceptId(prefix: String): String {
+            val bytes = Random.Default.nextBytes(12)
+            bytes[2] = ((bytes[2].toInt() and 0x0F) or 0x40).toByte()
+            bytes[4] = ((bytes[4].toInt() and 0x3F) or 0x80).toByte()
+            val hex = hex(bytes)
+            return "$prefix-${hex.substring(0, 4)}-${hex.substring(4, 8)}-${hex.substring(8, 12)}-${hex.substring(12)}"
         }
+
+        fun randomHex(byteCount: Int): String = hex(Random.Default.nextBytes(byteCount))
+
+        private fun hex(bytes: ByteArray): String =
+            bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
     }
 }

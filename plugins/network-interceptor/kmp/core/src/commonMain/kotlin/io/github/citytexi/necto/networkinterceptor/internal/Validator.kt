@@ -37,6 +37,14 @@ internal object Validator {
         checkAction(obj(rule["action"], "rule.action"))
     }
 
+    /** The `intercepts.resume` checks that need no paused intercept: size, `interceptId`, `action`. */
+    fun checkResumeEnvelope(input: JsonObject) {
+        checkSize(input)
+        str(input["interceptId"], "interceptId")
+        val action = str(input["action"], "action")
+        if (action != "continue" && action != "abort") fail("action must be continue or abort: $action")
+    }
+
     fun checkResume(input: JsonObject, paused: PausedSnapshot) {
         checkSize(input)
         val action = str(input["action"], "action")
