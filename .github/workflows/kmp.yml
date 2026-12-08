@@ -4,10 +4,12 @@ on:
   pull_request:
     paths:
       - "plugins/network-interceptor/**"
+      - ".editorconfig"
   push:
     branches: [develop, main]
     paths:
       - "plugins/network-interceptor/**"
+      - ".editorconfig"
 
 jobs:
   check:
