@@ -229,7 +229,7 @@ public class NetworkInterceptorCore {
     public suspend fun provideRequestBody(callId: String, body: CapturedBody): RequestDecision
     public suspend fun receiveResponse(callId: String, head: ResponseHead): ResponseStep
     public suspend fun provideResponseBody(callId: String, body: CapturedBody): ResponseDecision
-    public suspend fun provideResponseBodyUnavailable(callId: String, presence: BodyPresence): ResponseDecision  // needBody 뒤 바디를 볼 수 없을 때. NOT_READABLE(또는 STREAMING)만 받는다
+    public suspend fun provideResponseBodyUnavailable(callId: String, presence: BodyPresence): ResponseDecision  // needBody 뒤 바디를 볼 수 없을 때. 계약 8절대로 NOT_READABLE만 받는다(그 밖은 IllegalStateException)
     public fun endCall(callId: String, outcome: CallOutcome)
 
     public fun issuePassThroughToken(callId: String): String     // 바깥 어댑터

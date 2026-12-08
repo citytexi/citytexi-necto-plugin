@@ -101,8 +101,9 @@ public class NetworkInterceptorCore(
 
     /**
      * Continues the response stage after [ResponseStep.NeedBody] when the adapter read the body but cannot show it,
-     * for example a `Content-Encoding` whose bytes do not decode. [presence] is [BodyPresence.NOT_READABLE] (or
-     * [BodyPresence.STREAMING]); other values throw [IllegalArgumentException]. The body is then handled as when
+     * for example a `Content-Encoding` whose bytes do not decode. [presence] must be [BodyPresence.NOT_READABLE]
+     * (contract section 8); any other value is misuse and throws [IllegalStateException], like the other adapter
+     * functions called out of order, and the call keeps waiting for its body. The body is then handled as when
      * [receiveResponse] got that presence (contract section 7 "바디를 읽을 수 없는 경우"): operations that need its
      * content fail, a breakpoint pauses without it, and the decision's body is [BodyChoice.Unchanged] unless a rule
      * or an edit replaced it, so the adapter passes the original bytes on. May suspend for a response breakpoint.

@@ -124,8 +124,9 @@ class EngineBodyTest {
         f.addRule(modifyRule("p", "response", patchA))
         assertIs<RequestDecision.Proceed>(f.core.beginCall("c1", request()))
         assertIs<ResponseStep.NeedBody>(f.core.receiveResponse("c1", response(body = BodyPresence.READABLE)))
-        for (presence in listOf(BodyPresence.READABLE, BodyPresence.NONE)) {
-            assertFailsWith<IllegalArgumentException> { f.core.provideResponseBodyUnavailable("c1", presence) }
+        // Contract section 8 fixes `presence: notReadable`: a body the adapter read whole is not a streaming body.
+        for (presence in listOf(BodyPresence.READABLE, BodyPresence.NONE, BodyPresence.STREAMING)) {
+            assertFailsWith<IllegalStateException> { f.core.provideResponseBodyUnavailable("c1", presence) }
         }
         // The call still waits for its body.
         val deliver = assertIs<ResponseDecision.Deliver>(f.core.provideResponseBody("c1", captured("""{"a":1}""")))

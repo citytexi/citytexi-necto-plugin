@@ -234,9 +234,8 @@ internal class Engine(
     }
 
     suspend fun provideResponseBodyUnavailable(callId: String, presence: BodyPresence): ResponseDecision {
-        require(presence == BodyPresence.NOT_READABLE || presence == BodyPresence.STREAMING) {
-            "provideResponseBodyUnavailable takes NOT_READABLE or STREAMING, not $presence"
-        }
+        // Contract section 8: `presence: notReadable`. A body the adapter read whole is not a streaming body.
+        check(presence == BodyPresence.NOT_READABLE) { "provideResponseBodyUnavailable takes NOT_READABLE, not $presence" }
         val call = callFor(callId)
         check(call.phase == CallState.Phase.RESPONSE_BODY) { "provideResponseBodyUnavailable without a response needBody for $callId" }
         call.side(Target.RESPONSE).markUnavailable(presence)
