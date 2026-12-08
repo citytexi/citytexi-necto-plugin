@@ -23,6 +23,40 @@ kotlin {
             implementation(libs.ktor.client.mock)
             implementation(libs.kotlinx.coroutines.test)
         }
+        androidMain.dependencies {
+            // Only to inspect an OkHttp engine the app already uses; never brought in by this library.
+            compileOnly(libs.ktor.client.okhttp)
+            compileOnly(libs.okhttp)
+        }
+        val androidUnitTest by getting {
+            dependencies {
+                implementation(libs.ktor.client.okhttp)
+                implementation(libs.ktor.client.encoding)
+                implementation(libs.okhttp.mockwebserver)
+            }
+        }
+    }
+}
+
+// -PktorTestVersion=X.Y.Z runs the Android unit tests against another Ktor version (compiled against libs.versions.ktor).
+providers.gradleProperty("ktorTestVersion").orNull?.let { ktorTestVersion ->
+    configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+        resolutionStrategy.eachDependency {
+            if (requested.group == "io.ktor") useVersion(ktorTestVersion)
+        }
+    }
+    // A newer Ktor OkHttp engine brings a newer OkHttp (5.x for Ktor 3.6), which drops classes MockWebServer 4.x
+    // needs. Align the OkHttp modules so MockWebServer follows the OkHttp version the engine resolves to.
+    dependencies.components.all {
+        if (id.group == "com.squareup.okhttp3" && id.name in setOf("okhttp", "okhttp-jvm", "okhttp-android", "mockwebserver")) {
+            belongsTo("com.squareup.okhttp3:okhttp-test-alignment:${id.version}", true)
+        }
+    }
+    // AGP aligns the unit-test compile classpath with the runtime one, so the test sources are compiled against the
+    // newer Ktor and its newer kotlinx libraries. Main code stays compiled against libs.versions.ktor.
+    tasks.matching { it.name.endsWith("UnitTestKotlinAndroid") }.configureEach {
+        (this as org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>).compilerOptions
+            .freeCompilerArgs.add("-Xskip-metadata-version-check")
     }
 }
 
