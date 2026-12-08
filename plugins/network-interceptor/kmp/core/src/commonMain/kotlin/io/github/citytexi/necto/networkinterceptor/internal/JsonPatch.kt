@@ -25,8 +25,9 @@ internal object JsonPatch {
             "add" -> add(doc, path, value(op, i))
             "remove" -> remove(doc, path)
             "replace" -> {
+                // The target must exist; then it is overwritten in place, so array length and key order stay.
                 get(doc, path)
-                if (path.isEmpty()) value(op, i) else add(remove(doc, path), path, value(op, i), replacing = true)
+                add(doc, path, value(op, i), replacing = true)
             }
             "move" -> {
                 val from = tokens(string(op, "from", i))

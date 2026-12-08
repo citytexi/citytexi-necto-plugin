@@ -5,6 +5,7 @@ import io.github.citytexi.necto.networkinterceptor.internal.PatchFailure
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -14,6 +15,25 @@ class JsonPatchTest {
     private fun run(doc: String, patch: String): JsonElement = JsonPatch.apply(j(doc), j(patch) as JsonArray)
     private fun check(doc: String, patch: String, expected: String) = assertEquals(j(expected), run(doc, patch))
     private fun fails(doc: String, patch: String) { assertFailsWith<PatchFailure> { run(doc, patch) } }
+
+    /** RFC 6902 section 4.3: replace changes the element in place; the array keeps its length. */
+    @Test fun replaceArrayElementKeepsTheOthers() {
+        check("[1,2,3]", """[{"op":"replace","path":"/0","value":9}]""", "[9,2,3]")
+        check("[1,2,3]", """[{"op":"replace","path":"/1","value":9}]""", "[1,9,3]")
+        check("[1,2,3]", """[{"op":"replace","path":"/2","value":9}]""", "[1,2,9]")
+        fails("[1,2,3]", """[{"op":"replace","path":"/3","value":9}]""")
+        fails("[1,2,3]", """[{"op":"replace","path":"/-","value":9}]""")
+    }
+
+    @Test fun replaceNestedArrayElement() =
+        check("""{"a":{"b":[[1,2],[3,4]]}}""", """[{"op":"replace","path":"/a/b/1/0","value":"x"}]""", """{"a":{"b":[[1,2],["x",4]]}}""")
+
+    @Test fun replaceObjectMemberKeepsKeyOrder() {
+        val out = run("""{"a":1,"b":2,"c":3}""", """[{"op":"replace","path":"/a","value":9}]""") as JsonObject
+        assertEquals(listOf("a", "b", "c"), out.keys.toList())
+        assertEquals(j("""{"a":9,"b":2,"c":3}"""), out)
+        fails("""{"a":1}""", """[{"op":"replace","path":"/z","value":9}]""")
+    }
 
     @Test fun addObjectMember() =
         check("""{"foo":"bar"}""", """[{"op":"add","path":"/baz","value":"qux"}]""", """{"foo":"bar","baz":"qux"}""")
