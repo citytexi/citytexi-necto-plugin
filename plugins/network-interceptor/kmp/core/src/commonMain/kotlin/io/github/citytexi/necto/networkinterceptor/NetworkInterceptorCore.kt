@@ -8,6 +8,7 @@ import io.github.citytexi.necto.networkinterceptor.internal.RuleStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -30,6 +31,11 @@ public sealed interface InterceptorHandlers {
 /**
  * The interceptor core: one per app. Holds the rules, applies them to calls through the adapter functions
  * (contract section 8), and serves the bridge [handlers].
+ *
+ * @param scope runs rule loading, the startup wait timer, connection tracking and debounced saves. Keep it alive
+ *   as long as the core is used. If it is cancelled (even before the core is created), calls go on without
+ *   waiting, and when the stored rules were not loaded yet they stay on disk untouched: nothing is written for the
+ *   rest of the session.
  */
 public class NetworkInterceptorCore(
     storage: RuleStorage,
@@ -55,8 +61,16 @@ public class NetworkInterceptorCore(
             try {
                 store.load()
             } finally {
+                store.abandonLoadIfUnfinished()
                 loaded.complete(Unit)
             }
+        }
+        // A cancelled scope runs neither the load above nor the startup window timer: without this, calls and
+        // handlers would wait for them forever. Runs at once when the scope is already cancelled.
+        scope.coroutineContext[Job]?.invokeOnCompletion {
+            store.abandonLoadIfUnfinished()
+            loaded.complete(Unit)
+            gate.closeStartupWindow()
         }
     }
 

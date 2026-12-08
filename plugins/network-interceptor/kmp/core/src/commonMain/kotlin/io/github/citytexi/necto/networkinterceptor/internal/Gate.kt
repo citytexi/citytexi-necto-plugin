@@ -62,6 +62,11 @@ internal class Gate(
         }
     }
 
+    /** Ends the startup wait window early, for example when the scope that runs its timer is gone. */
+    fun closeStartupWindow() {
+        windowOpen.value = false
+    }
+
     fun addSubscriber(): () -> Unit {
         subscribers.update { it + 1 }
         val released = atomic(false)

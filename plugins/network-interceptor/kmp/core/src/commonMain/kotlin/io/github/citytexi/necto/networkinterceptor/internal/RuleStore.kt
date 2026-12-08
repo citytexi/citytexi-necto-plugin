@@ -65,7 +65,27 @@ internal class RuleStore(
     private var readOnly = false
     private val writeMutex = Mutex()
 
+    /** Set once [load] has finished, whatever it found. */
+    @kotlin.concurrent.Volatile
+    private var loadFinished = false
+
+    /**
+     * Called when loading stopped before it finished (the core's scope was cancelled before or during [load]):
+     * the stored file was not read, so it must never be overwritten this session.
+     */
+    fun abandonLoadIfUnfinished() {
+        if (!loadFinished && !readOnly) {
+            readOnly = true
+            logger.log(InterceptorLogger.Level.WARN, "rule storage was not loaded (core scope cancelled), rules stay on disk untouched this session")
+        }
+    }
+
     suspend fun load() {
+        loadStored()
+        loadFinished = true
+    }
+
+    private suspend fun loadStored() {
         val bytes = try {
             storage.read()
         } catch (e: CancellationException) {
