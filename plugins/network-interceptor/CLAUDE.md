@@ -32,5 +32,5 @@
 | `:ktor` | `io.github.citytexi:network-interceptor-ktor` | Ktor `HttpClient` 플러그인 |
 | `:necto` | `io.github.citytexi:network-interceptor-necto` | Necto 등록과 패널. Android 전용 |
 
-- 검증: `./gradlew check`. CI(`.github/workflows/kmp.yml`)는 이 폴더가 바뀐 PR에서 같은 `check`와 Ktor 하한 버전 테스트를 돌린다.
+- 검증: `./gradlew check`. CI(`.github/workflows/kmp.yml`)는 `plugins/network-interceptor/` 아래가 바뀐 PR과 `develop`·`main` 푸시에서 같은 `check`와 Ktor 하한 버전 테스트를 돌린다. 계약 문서나 이 파일만 고쳐도 돈다.
 - 설계 배경: [`docs/superpowers/specs/2026-12-08-network-interceptor-kmp-core-design.md`](../../docs/superpowers/specs/2026-12-08-network-interceptor-kmp-core-design.md)
