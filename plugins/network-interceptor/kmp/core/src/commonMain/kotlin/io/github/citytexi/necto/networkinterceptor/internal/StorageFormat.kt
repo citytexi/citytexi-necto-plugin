@@ -66,6 +66,14 @@ internal object StorageFormat {
         return Json.encodeToString(JsonElement.serializer(), root).encodeToByteArray()
     }
 
+    /** The file's `formatVersion`, or null when the bytes are not a JSON object with an integer `formatVersion`. */
+    fun peekVersion(bytes: ByteArray): Long? = try {
+        ((Json.parseToJsonElement(bytes.decodeToString()) as? JsonObject)?.get("formatVersion") as? JsonPrimitive)
+            ?.takeIf { !it.isString }?.longOrNull
+    } catch (e: IllegalArgumentException) {
+        null
+    }
+
     /** Throws [IllegalArgumentException] (or a serialization exception) when the bytes are not a readable file. */
     fun decode(bytes: ByteArray): DecodedStorage {
         val root = Json.parseToJsonElement(bytes.decodeToString()) as? JsonObject

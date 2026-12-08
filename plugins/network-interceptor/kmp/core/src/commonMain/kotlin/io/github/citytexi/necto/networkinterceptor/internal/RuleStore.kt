@@ -95,11 +95,26 @@ internal class RuleStore(
             readOnly = true
             return
         } ?: return
+        val version = StorageFormat.peekVersion(bytes)
+        // A newer app version wrote this file: use what this version can read, but never rewrite it in a format
+        // this version does not know (an older app installed over a newer one must not lose the newer data).
+        val newer = version != null && version > StorageFormat.CURRENT_VERSION
+        if (newer) {
+            readOnly = true
+            logger.log(
+                InterceptorLogger.Level.WARN,
+                "rule storage formatVersion $version is newer than ${StorageFormat.CURRENT_VERSION}: reading it, never writing it this session",
+            )
+        }
         val decoded = try {
             StorageFormat.decode(bytes)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (newer) {
+                logger.log(InterceptorLogger.Level.WARN, "rule storage in newer formatVersion $version cannot be read, starting empty: ${e.message}")
+                return
+            }
             logger.log(InterceptorLogger.Level.ERROR, "rule storage is unreadable, starting empty: ${e.message}")
             try {
                 storage.preserveCorrupt(bytes)

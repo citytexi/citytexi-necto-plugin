@@ -187,16 +187,47 @@ class RuleStoreTest {
     }
 
     @Test fun unknownFieldsSurviveStoreRoundTrip() = runTest {
-        val src = """{"formatVersion":2,"future":{"x":1},"rules":[{"rule":${rule("a")},"hitCount":3,"extraEntry":true}]}"""
+        val src = """{"formatVersion":1,"future":{"x":1},"rules":[{"rule":${rule("a")},"hitCount":3,"extraEntry":true}]}"""
         val storage = FakeStorage(src.encodeToByteArray())
         val s = store(storage)
         s.load()
         s.set(rule("b"), null)
         val decoded = StorageFormat.decode(storage.bytes!!)
-        assertEquals(2, decoded.formatVersion)
+        assertEquals(1, decoded.formatVersion)
         assertEquals(JsonPrimitive(1), decoded.extra["future"]!!.jsonObject["x"])
         assertEquals(JsonPrimitive(true), decoded.rules.first().extra["extraEntry"])
         assertEquals(3, decoded.rules.first().hitCount)
+    }
+
+    /** A file from a newer app version: its rules are used, but this version never rewrites it. */
+    @Test fun newerFormatVersionIsReadButNeverOverwritten() = runTest {
+        val src = """{"formatVersion":2,"future":{"x":1},"rules":[{"rule":${rule("a", remaining = 5)},"hitCount":3}]}"""
+        val storage = FakeStorage(src.encodeToByteArray())
+        val s = store(storage)
+        s.load()
+        assertEquals(listOf("a"), s.ids())
+        assertEquals(3, s.snapshot().single().hitCount)
+        s.set(rule("b"), null)
+        s.consume(assertNotNull(s.reserve("a")))
+        s.remove("b")
+        advanceTimeBy(1000)
+        assertEquals(0, storage.writes)
+        assertNull(storage.corrupt)
+        assertEquals(src, storage.bytes!!.decodeToString())
+    }
+
+    /** A newer file this version cannot read is not corrupt: it is neither moved aside nor overwritten. */
+    @Test fun unreadableNewerFormatVersionIsKeptAsIs() = runTest {
+        val src = """{"formatVersion":2,"rules":{"byId":{}}}"""
+        val storage = FakeStorage(src.encodeToByteArray())
+        val s = store(storage)
+        s.load()
+        assertTrue(s.snapshot().isEmpty())
+        s.set(rule("a"), null)
+        advanceTimeBy(1000)
+        assertEquals(0, storage.writes)
+        assertNull(storage.corrupt)
+        assertEquals(src, storage.bytes!!.decodeToString())
     }
 
     @Test fun failedReadNeverOverwritesStoredFile() = runTest {

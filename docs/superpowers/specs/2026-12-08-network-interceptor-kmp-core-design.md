@@ -286,7 +286,7 @@ public enum class CallOutcome { COMPLETED, FAILED, CANCELLED }
 - 파일의 모르는 최상위 필드와 각 항목의 모르는 필드를 보존해 다시 쓴다.
 - 쓰기는 임시 파일에 쓰고 이름을 바꿔 원자적으로 한다.
 - 읽을 수 없는 파일: 로그를 남기고 빈 목록으로 시작한다. 원본은 `rules.json.corrupt-<epochMs>`로 옮겨 덮어쓰지 않는다(내 판단).
-- `formatVersion`이 아는 값보다 크면: 읽을 수 있는 만큼 읽고, 모르는 필드 보존 규칙대로 다시 쓴다(계약 8절 "저장 형식").
+- `formatVersion`이 아는 값보다 크면: 읽을 수 있는 만큼 읽어 쓰되, 그 세션에는 파일을 다시 쓰지 않는다(읽기 전용). 이 버전이 모르는 형식으로 쓴 데이터를 옛 형식으로 덮어쓰면 새 버전 앱으로 돌아갔을 때 잃기 때문이다. 읽을 수 없으면 빈 목록으로 시작하고, 손상 파일로 보지 않아 옮기지도 덮어쓰지도 않는다(내 판단). 같은 버전 안의 모르는 필드는 보존 규칙대로 다시 쓴다(계약 8절 "저장 형식").
 - Android 위치: `context.noBackupFilesDir/necto-network-interceptor/rules.json`(내 판단: 디버그 도구 데이터가 클라우드 백업에 섞이지 않게).
 - iOS(iosMain): #7은 `NSFileManager`로 Application Support 아래에 같은 형식을 쓰는 구현을 둔다. 실제 연결은 #8에서 검증한다.
 
