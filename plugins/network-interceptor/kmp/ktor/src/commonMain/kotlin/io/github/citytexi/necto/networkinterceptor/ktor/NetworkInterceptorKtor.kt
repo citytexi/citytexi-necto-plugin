@@ -222,7 +222,7 @@ private class KtorCall(
     /** Sets method, URL and headers from [head]; returns the content-level part of the headers for the body. */
     private fun applyHead(request: HttpRequestBuilder, head: RequestHead): BodyMeta {
         request.method = HttpMethod.parse(head.method)
-        request.url.takeFrom(head.url)
+        applyUrl(request, head.url)
         request.headers.clear()
         var contentType: ContentType? = null
         val contentHeaders = Headers.build {
@@ -356,6 +356,26 @@ private class KtorCall(
         return NetworkInterceptorAbortedException(if (message.contains("network-interceptor")) message else "network-interceptor: $message")
     }
 }
+
+/**
+ * Sets [url] on [request]. The core accepts only URLs every adapter parses (contract section 9), so a failure here
+ * is a gap in that check: the call fails with [NetworkInterceptorAbortedException], an IOException like every
+ * other network failure, instead of letting Ktor's parser exception reach the app.
+ */
+internal fun applyUrl(request: HttpRequestBuilder, url: String) {
+    try {
+        request.url.takeFrom(url)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: IllegalArgumentException) {
+        throw unusableUrl(url, e)
+    } catch (e: IllegalStateException) {
+        throw unusableUrl(url, e)
+    }
+}
+
+private fun unusableUrl(url: String, cause: Exception) =
+    NetworkInterceptorAbortedException("network-interceptor: the request URL $url cannot be used: ${cause.message}")
 
 private fun flatten(headers: Headers): List<Header> {
     val list = ArrayList<Header>()

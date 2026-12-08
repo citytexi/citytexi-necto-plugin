@@ -8,6 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 
 class ValidatorTest {
@@ -177,6 +178,63 @@ class ValidatorTest {
         badResume(resume(""""request":{"url":"/rel"}"""))
         badResume(resume(""""request":{"url":"http://"}"""))
         Validator.checkResume(obj(resume(""""request":{"url":"https://a.example/x?q=1"}""")), reqPaused)
+    }
+
+    private fun goodUrl(url: String) = Validator.checkResume(obj(resume(""""request":{"url":${JsonPrimitive(url)}}""")), reqPaused)
+
+    private fun badUrl(url: String) = badResume(resume(""""request":{"url":${JsonPrimitive(url)}}"""))
+
+    @Test
+    fun urlPortMustBeNumericInRange() {
+        badUrl("http://host:abc/")
+        badUrl("http://host:99999/")
+        badUrl("http://host:65536/")
+        badUrl("http://host:99999999999999999999/")
+        badUrl("http://host:-1/")
+        badUrl("http://host:+80/")
+        badUrl("http://host:8 0/")
+        badUrl("http://host:80:81/")
+        // Ktor reads port 0 as "not set" and sends to the scheme's default port: reject instead of redirecting.
+        badUrl("http://host:0/")
+        goodUrl("http://host:1/")
+        goodUrl("http://host:65535/")
+        goodUrl("http://host:080/x")
+        goodUrl("http://user:pw@host:8080/x")
+        goodUrl("http://[::1]:8080/x")
+        goodUrl("http://[::1]/x")
+    }
+
+    /** RFC 3986 section 3.2.3: an empty port after ':' is allowed and means the scheme's default port. */
+    @Test
+    fun urlEmptyPortIsTheDefaultPort() {
+        goodUrl("http://host:/x")
+        goodUrl("http://host:")
+        goodUrl("http://[::1]:/x")
+    }
+
+    @Test
+    fun urlAuthorityRejectsForbiddenCharacters() {
+        for (c in listOf("\\", "<", ">", "\"", "{", "}", "|", "^", "`")) {
+            badUrl("http://ho${c}st/x")
+            badUrl("http://us${c}er@host/x")
+        }
+        badUrl("http://host\\@evil/x")
+        badUrl("http://a@b@host/x")
+        badUrl("http://[::1/x")
+        badUrl("http://[::1]x/x")
+        badUrl("http://ho[st/x")
+        badUrl("http://[]/x")
+        badUrl("http://user@/x")
+        badUrl("http://:80/x")
+        goodUrl("http://a-b.c_d~e%41!\$&'()*+,;=@x.example/p")
+    }
+
+    @Test
+    fun bodyBase64RequiresPadding() {
+        badRule(modify("""{"op":"replaceBody","body":{"encoding":"base64","data":"QUI"}}"""))
+        badRule(modify("""{"op":"replaceBody","body":{"encoding":"base64","data":"QQ"}}"""))
+        assertContentEquals(byteArrayOf(65, 66), Validator.decodeBody(obj("""{"encoding":"base64","data":"QUI="}""")))
+        assertContentEquals(byteArrayOf(65), Validator.decodeBody(obj("""{"encoding":"base64","data":"QQ=="}""")))
     }
 
     @Test

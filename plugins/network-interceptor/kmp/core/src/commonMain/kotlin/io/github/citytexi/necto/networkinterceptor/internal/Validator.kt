@@ -213,17 +213,52 @@ internal object Validator {
         decodeBody(obj(element, where))
     }
 
+    /**
+     * An absolute http or https URL whose authority every HTTP client adapter parses the same way (contract
+     * section 9 "파싱되는 절대 http·https URL"): RFC 3986 authority characters only, at most one `@`, a non-empty host
+     * (a bracketed IP literal or a reg-name), and a port that is empty or a number from 1 to 65535. Port 0 is
+     * refused because Ktor reads it as "not set" and would send the call to the scheme's default port instead.
+     */
     private fun isAbsoluteHttpUrl(url: String): Boolean {
         val schemeEnd = url.indexOf("://")
         if (schemeEnd < 0) return false
         val scheme = url.substring(0, schemeEnd).lowercase()
         if (scheme != "http" && scheme != "https") return false
-        if (url.any { it.isWhitespace() || it.code < 0x20 }) return false
+        if (url.any { it.isWhitespace() || it.code < 0x20 || it.code == 0x7f }) return false
         val rest = url.substring(schemeEnd + 3)
         val authority = rest.takeWhile { it != '/' && it != '?' && it != '#' }
-        val host = authority.substringAfterLast('@')
-        return host.isNotEmpty() && !host.startsWith(':')
+        if (!authority.all { isAuthorityChar(it) }) return false
+        val at = authority.indexOf('@')
+        if (at != authority.lastIndexOf('@')) return false
+        val userInfo = if (at >= 0) authority.substring(0, at) else ""
+        if ('[' in userInfo || ']' in userInfo) return false
+        val hostPort = authority.substring(at + 1)
+        val host: String
+        val port: String?
+        if (hostPort.startsWith('[')) {
+            val close = hostPort.indexOf(']')
+            if (close < 0) return false
+            host = hostPort.substring(1, close)
+            val after = hostPort.substring(close + 1)
+            if (after.isNotEmpty() && !after.startsWith(':')) return false
+            port = if (after.isEmpty()) null else after.substring(1)
+        } else {
+            if ('[' in hostPort || ']' in hostPort) return false
+            val colon = hostPort.indexOf(':')
+            host = if (colon >= 0) hostPort.substring(0, colon) else hostPort
+            port = if (colon >= 0) hostPort.substring(colon + 1) else null
+        }
+        if (host.isEmpty() || '[' in host || ']' in host) return false
+        // RFC 3986 section 3.2.3: an empty port means the scheme's default port.
+        if (port.isNullOrEmpty()) return true
+        if (!port.all { it in '0'..'9' }) return false
+        val number = port.trimStart('0').let { if (it.length > 5) return false else it.toIntOrNull() ?: 0 }
+        return number in 1..65535
     }
+
+    /** RFC 3986 authority characters: unreserved, pct-encoded, sub-delims, `:`, `@`, `[`, `]`; non-ASCII host names pass. */
+    private fun isAuthorityChar(c: Char): Boolean =
+        c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c in "-._~%!$&'()*+,;=:@[]" || c.code >= 0x80
 
     private fun onlyKeys(o: JsonObject, allowed: Set<String>, where: String) {
         val extra = o.keys.firstOrNull { it !in allowed }
