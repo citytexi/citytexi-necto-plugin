@@ -2,34 +2,44 @@ package io.github.citytexi.necto.networkinterceptor
 
 import io.github.citytexi.necto.networkinterceptor.internal.PausedSnapshot
 import io.github.citytexi.necto.networkinterceptor.internal.Validator
-import kotlin.test.Test
-import kotlin.test.assertTrue
-import kotlin.test.assertContentEquals
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class ValidatorTest {
     private fun obj(s: String): JsonObject = Json.parseToJsonElement(s).jsonObject
 
-    private fun rule(action: String, match: String = """{"url":{"type":"glob","value":"*"}}""") =
-        obj("""{"rule":{"id":"r","enabled":true,"match":$match,"action":$action}}""")
+    private fun rule(
+        action: String,
+        match: String = """{"url":{"type":"glob","value":"*"}}""",
+    ) = obj("""{"rule":{"id":"r","enabled":true,"match":$match,"action":$action}}""")
 
-    private fun badRule(action: String, match: String = """{"url":{"type":"glob","value":"*"}}""") {
+    private fun badRule(
+        action: String,
+        match: String = """{"url":{"type":"glob","value":"*"}}""",
+    ) {
         assertFailsWith<InvalidInputException> { Validator.checkRulesSet(rule(action, match)) }
     }
 
-    private fun modify(op: String, target: String = "response") =
-        """{"type":"modify","target":"$target","operations":[$op]}"""
+    private fun modify(
+        op: String,
+        target: String = "response",
+    ) = """{"type":"modify","target":"$target","operations":[$op]}"""
 
     private val reqPaused = PausedSnapshot("request", true, false)
     private val resPaused = PausedSnapshot("response", false, true)
     private val truncated = PausedSnapshot("request", false, false)
 
-    private fun badResume(json: String, paused: PausedSnapshot = reqPaused) {
+    private fun badResume(
+        json: String,
+        paused: PausedSnapshot = reqPaused,
+    ) {
         assertFailsWith<InvalidInputException> { Validator.checkResume(obj(json), paused) }
     }
 
@@ -52,8 +62,7 @@ class ValidatorTest {
     fun mockWithTarget() = badRule("""{"type":"mock","target":"request","response":{"status":200}}""")
 
     @Test
-    fun breakpointWithOperations() =
-        badRule("""{"type":"breakpoint","target":"request","operations":[{"op":"removeHeader","name":"a"}]}""")
+    fun breakpointWithOperations() = badRule("""{"type":"breakpoint","target":"request","operations":[{"op":"removeHeader","name":"a"}]}""")
 
     @Test
     fun modifyWithResponse() =
@@ -87,12 +96,10 @@ class ValidatorTest {
     }
 
     @Test
-    fun patchMoveWithoutFrom() =
-        badRule(modify("""{"op":"patchJson","patch":[{"op":"move","path":"/a"}]}"""))
+    fun patchMoveWithoutFrom() = badRule(modify("""{"op":"patchJson","patch":[{"op":"move","path":"/a"}]}"""))
 
     @Test
-    fun patchAddWithoutValue() =
-        badRule(modify("""{"op":"patchJson","patch":[{"op":"add","path":"/a"}]}"""))
+    fun patchAddWithoutValue() = badRule(modify("""{"op":"patchJson","patch":[{"op":"add","path":"/a"}]}"""))
 
     @Test
     fun patchBadPointer() {
@@ -115,8 +122,7 @@ class ValidatorTest {
     }
 
     @Test
-    fun bodyBadBase64() =
-        badRule(modify("""{"op":"replaceBody","body":{"encoding":"base64","data":"!!!"}}"""))
+    fun bodyBadBase64() = badRule(modify("""{"op":"replaceBody","body":{"encoding":"base64","data":"!!!"}}"""))
 
     @Test
     fun bodyTooLarge() {
@@ -132,7 +138,9 @@ class ValidatorTest {
 
     @Test
     fun inputOverLimit() {
-        val prefix = """{"rule":{"id":"r","enabled":true,"match":{"url":{"type":"glob","value":"*"}},"action":{"type":"mock","response":{"status":200,"body":{"encoding":"utf8","data":""""
+        val prefix =
+            """{"rule":{"id":"r","enabled":true,"match":{"url":{"type":"glob","value":"*"}},""" +
+                """"action":{"type":"mock","response":{"status":200,"body":{"encoding":"utf8","data":""""
         val suffix = """"}}}}}"""
         val fixed = prefix.length + suffix.length
         val atLimit = obj(prefix + "a".repeat(INPUT_BYTE_LIMIT - fixed) + suffix)
@@ -309,7 +317,9 @@ class ValidatorTest {
         // Encoding all of it costs distinct code points x label length (over 3e8 steps); a label can never be longer
         // than 63, so the check must stop long before that.
         val label = buildString { for (code in 0x4E00 until 0x4E00 + 18_000) append(code.toChar()) }
-        val start = kotlin.time.TimeSource.Monotonic.markNow()
+        val start =
+            kotlin.time.TimeSource.Monotonic
+                .markNow()
         badUrl("http://$label.example/x")
         val elapsed = start.elapsedNow()
         assertTrue(elapsed.inWholeMilliseconds < 1_000, "took $elapsed")
@@ -337,8 +347,9 @@ class ValidatorTest {
         badResume(resume(""""response":{"body":{"encoding":"base64","data":"@@"}}"""), resPaused)
     }
 
-    private val contractRulesSet = listOf(
-        """{
+    private val contractRulesSet =
+        listOf(
+            """{
   "rule": {
     "id": "3c2b1a09-8f7e-4d6c-9b5a-4f3e2d1c0b9a",
     "name": "유저 등급 VIP로",
@@ -357,7 +368,7 @@ class ValidatorTest {
   },
   "index": 0
 }""",
-        """{
+            """{
   "rule": {
     "id": "6a0f3c5e-2b1d-4c8e-9f7a-1e2d3c4b5a69",
     "name": "프로필 목",
@@ -373,18 +384,19 @@ class ValidatorTest {
     }
   }
 }""",
-        """{
+            """{
   "rule": {
     "id": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
     "enabled": true,
     "match": { "method": "POST", "url": { "type": "exact", "value": "https://api.example.com/orders" } },
     "action": { "type": "breakpoint", "target": "request" }
   }
-}"""
-    )
+}""",
+        )
 
-    private val contractResume = listOf(
-        """{
+    private val contractResume =
+        listOf(
+            """{
   "interceptId": "c4d3e2f1-a0b9-4c8d-8e7f-6a5b4c3d2e1f",
   "action": "continue",
   "request": {
@@ -392,11 +404,11 @@ class ValidatorTest {
     "body": { "encoding": "utf8", "data": "{\"itemId\":42,\"count\":3}" }
   }
 }""",
-        """{
+            """{
   "interceptId": "e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b",
   "action": "continue",
   "response": { "status": 503 }
 }""",
-        """{ "interceptId": "c4d3e2f1-a0b9-4c8d-8e7f-6a5b4c3d2e1f", "action": "abort" }"""
-    )
+            """{ "interceptId": "c4d3e2f1-a0b9-4c8d-8e7f-6a5b4c3d2e1f", "action": "abort" }""",
+        )
 }

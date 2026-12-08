@@ -5,4 +5,7 @@ package io.github.citytexi.necto.networkinterceptor.ktor
 // reported as not readable.
 internal actual fun supportsContentEncoding(encoding: String): Boolean = false
 
-internal actual fun decodeContent(encoding: String, bytes: ByteArray): ByteArray? = null
+internal actual fun decodeContent(
+    encoding: String,
+    bytes: ByteArray,
+): ByteArray? = null

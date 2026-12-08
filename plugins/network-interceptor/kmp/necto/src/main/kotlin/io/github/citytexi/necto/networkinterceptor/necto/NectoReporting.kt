@@ -11,38 +11,46 @@ import io.github.citytexi.necto.networkinterceptor.InterceptedCall
  * Sends the core's reports of rule-hit calls to Necto's Network panel. The core reports a call twice, when it
  * starts and when it ends, with the same id; each becomes one [NectoNetworkRecord].
  */
-internal class NectoCallReporter(private val reporting: NectoNetworkReporting) : CallReporter {
+internal class NectoCallReporter(
+    private val reporting: NectoNetworkReporting,
+) : CallReporter {
     override fun report(call: InterceptedCall) {
         reporting.report(call.toNectoRecord())
     }
 }
 
 /** Reports to both when both are given. */
-internal fun combinedReporter(first: CallReporter?, second: CallReporter?): CallReporter? = when {
-    first == null -> second
-    second == null -> first
-    else -> object : CallReporter {
-        override fun report(call: InterceptedCall) {
-            first.report(call)
-            second.report(call)
-        }
+internal fun combinedReporter(
+    first: CallReporter?,
+    second: CallReporter?,
+): CallReporter? =
+    when {
+        first == null -> second
+        second == null -> first
+        else ->
+            object : CallReporter {
+                override fun report(call: InterceptedCall) {
+                    first.report(call)
+                    second.report(call)
+                }
+            }
     }
-}
 
-internal fun InterceptedCall.toNectoRecord(): NectoNetworkRecord = nectoRecord(
-    id = id,
-    state = state,
-    method = method,
-    url = url,
-    startedAtMilliseconds = startedAtMilliseconds,
-    requestHeaders = requestHeaders,
-    requestBody = requestBody,
-    status = status,
-    responseHeaders = responseHeaders,
-    responseBody = responseBody,
-    durationMilliseconds = durationMilliseconds,
-    errorSummary = errorSummary,
-)
+internal fun InterceptedCall.toNectoRecord(): NectoNetworkRecord =
+    nectoRecord(
+        id = id,
+        state = state,
+        method = method,
+        url = url,
+        startedAtMilliseconds = startedAtMilliseconds,
+        requestHeaders = requestHeaders,
+        requestBody = requestBody,
+        status = status,
+        responseHeaders = responseHeaders,
+        responseBody = responseBody,
+        durationMilliseconds = durationMilliseconds,
+        errorSummary = errorSummary,
+    )
 
 /** The mapping behind [toNectoRecord], field by field ([InterceptedCall] is created only by the core). */
 internal fun nectoRecord(
@@ -58,25 +66,27 @@ internal fun nectoRecord(
     responseBody: CapturedBody?,
     durationMilliseconds: Long?,
     errorSummary: String?,
-): NectoNetworkRecord = NectoNetworkRecord(
-    id = id,
-    method = method,
-    url = url,
-    startedAtMilliseconds = startedAtMilliseconds.toDouble(),
-    state = when (state) {
-        InterceptedCall.State.STARTED -> NectoNetworkRecord.State.PENDING
-        InterceptedCall.State.COMPLETED -> NectoNetworkRecord.State.COMPLETED
-        InterceptedCall.State.FAILED -> NectoNetworkRecord.State.FAILED
-    },
-    statusCode = status,
-    durationMilliseconds = durationMilliseconds?.toDouble(),
-    responseByteCount = responseBody?.byteCount,
-    errorSummary = errorSummary,
-    requestHeaders = requestHeaders.toHeaderMap(),
-    responseHeaders = responseHeaders.toHeaderMap(),
-    requestBody = requestBody?.toNectoBody(requestHeaders.contentType()),
-    responseBody = responseBody?.toNectoBody(responseHeaders.contentType()),
-)
+): NectoNetworkRecord =
+    NectoNetworkRecord(
+        id = id,
+        method = method,
+        url = url,
+        startedAtMilliseconds = startedAtMilliseconds.toDouble(),
+        state =
+            when (state) {
+                InterceptedCall.State.STARTED -> NectoNetworkRecord.State.PENDING
+                InterceptedCall.State.COMPLETED -> NectoNetworkRecord.State.COMPLETED
+                InterceptedCall.State.FAILED -> NectoNetworkRecord.State.FAILED
+            },
+        statusCode = status,
+        durationMilliseconds = durationMilliseconds?.toDouble(),
+        responseByteCount = responseBody?.byteCount,
+        errorSummary = errorSummary,
+        requestHeaders = requestHeaders.toHeaderMap(),
+        responseHeaders = responseHeaders.toHeaderMap(),
+        requestBody = requestBody?.toNectoBody(requestHeaders.contentType()),
+        responseBody = responseBody?.toNectoBody(responseHeaders.contentType()),
+    )
 
 /**
  * Necto's record keeps one value per header name. Repeated names (compared ignoring case) are joined with `, `

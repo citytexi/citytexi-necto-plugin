@@ -3,13 +3,13 @@ package io.github.citytexi.necto.networkinterceptor.internal
 import io.github.citytexi.necto.networkinterceptor.BODY_CAPTURE_LIMIT
 import io.github.citytexi.necto.networkinterceptor.INPUT_BYTE_LIMIT
 import io.github.citytexi.necto.networkinterceptor.InvalidInputException
-import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 /** What the validator needs to know about a paused intercept (contract section 7). */
 internal class PausedSnapshot(
@@ -22,8 +22,7 @@ internal class PausedSnapshot(
 internal object Validator {
     private const val TOKEN_SYMBOLS = "!#$%&'*+-.^_`|~"
 
-    fun serializedByteCount(element: JsonElement): Int =
-        Json.encodeToString(JsonElement.serializer(), element).encodeToByteArray().size
+    fun serializedByteCount(element: JsonElement): Int = Json.encodeToString(JsonElement.serializer(), element).encodeToByteArray().size
 
     fun checkRulesSet(input: JsonObject) {
         checkSize(input)
@@ -45,7 +44,10 @@ internal object Validator {
         if (action != "continue" && action != "abort") fail("action must be continue or abort: $action")
     }
 
-    fun checkResume(input: JsonObject, paused: PausedSnapshot) {
+    fun checkResume(
+        input: JsonObject,
+        paused: PausedSnapshot,
+    ) {
         checkSize(input)
         val action = str(input["action"], "action")
         val request = input["request"]?.let { obj(it, "request") }
@@ -77,15 +79,17 @@ internal object Validator {
     fun decodeBody(body: JsonObject): ByteArray {
         val encoding = str(body["encoding"], "body.encoding")
         val data = str(body["data"], "body.data")
-        val bytes = when (encoding) {
-            "utf8" -> data.encodeToByteArray()
-            "base64" -> try {
-                Base64.Default.decode(data)
-            } catch (e: IllegalArgumentException) {
-                fail("body.data is not valid base64")
+        val bytes =
+            when (encoding) {
+                "utf8" -> data.encodeToByteArray()
+                "base64" ->
+                    try {
+                        Base64.Default.decode(data)
+                    } catch (e: IllegalArgumentException) {
+                        fail("body.data is not valid base64")
+                    }
+                else -> fail("body.encoding must be utf8 or base64")
             }
-            else -> fail("body.encoding must be utf8 or base64")
-        }
         if (bytes.size > BODY_CAPTURE_LIMIT) fail("body is ${bytes.size} bytes after decoding, over the $BODY_CAPTURE_LIMIT byte limit")
         return bytes
     }
@@ -125,7 +129,11 @@ internal object Validator {
         response["body"]?.let { decodeBody(obj(it, "action.response.body")) }
     }
 
-    private fun checkOperation(op: JsonObject, target: String, where: String) {
+    private fun checkOperation(
+        op: JsonObject,
+        target: String,
+        where: String,
+    ) {
         when (val name = str(op["op"], "$where.op")) {
             "setStatus" -> {
                 onlyKeys(op, setOf("op", "value"), where)
@@ -154,20 +162,32 @@ internal object Validator {
         }
     }
 
-    private fun checkPatchOp(p: JsonObject, where: String) {
+    private fun checkPatchOp(
+        p: JsonObject,
+        where: String,
+    ) {
         onlyKeys(p, setOf("op", "path", "from", "value"), where)
         val op = str(p["op"], "$where.op")
         val needsFrom = op == "move" || op == "copy"
         val needsValue = op == "add" || op == "replace" || op == "test"
         if (op !in setOf("add", "remove", "replace", "move", "copy", "test")) fail("$where: unknown patch op $op")
         checkPointer(str(requireKey(p, "path", "patch $op"), "$where.path"), "$where.path")
-        if (needsFrom) checkPointer(str(requireKey(p, "from", "patch $op"), "$where.from"), "$where.from")
-        else if (p.containsKey("from")) fail("$where: from is only allowed on move and copy")
-        if (needsValue) requireKey(p, "value", "patch $op")
-        else if (p.containsKey("value")) fail("$where: value is only allowed on add, replace and test")
+        if (needsFrom) {
+            checkPointer(str(requireKey(p, "from", "patch $op"), "$where.from"), "$where.from")
+        } else if (p.containsKey("from")) {
+            fail("$where: from is only allowed on move and copy")
+        }
+        if (needsValue) {
+            requireKey(p, "value", "patch $op")
+        } else if (p.containsKey("value")) {
+            fail("$where: value is only allowed on add, replace and test")
+        }
     }
 
-    private fun checkPointer(s: String, where: String) {
+    private fun checkPointer(
+        s: String,
+        where: String,
+    ) {
         if (s.isEmpty()) return
         if (s[0] != '/') fail("$where is not a JSON Pointer: $s")
         var i = 0
@@ -177,7 +197,10 @@ internal object Validator {
         }
     }
 
-    private fun checkHeaders(element: JsonElement, where: String) {
+    private fun checkHeaders(
+        element: JsonElement,
+        where: String,
+    ) {
         array(element, where).forEachIndexed { i, h ->
             val header = obj(h, "$where[$i]")
             checkHeaderName(str(header["name"], "$where[$i].name"), "$where[$i].name")
@@ -185,30 +208,50 @@ internal object Validator {
         }
     }
 
-    private fun checkHeaderName(name: String, where: String) {
+    private fun checkHeaderName(
+        name: String,
+        where: String,
+    ) {
         if (name.isEmpty()) fail("$where must not be empty")
         if (!name.all { isTokenChar(it) }) fail("$where is not an RFC 9110 token: $name")
     }
 
-    private fun checkHeaderValue(value: String, where: String) {
+    private fun checkHeaderValue(
+        value: String,
+        where: String,
+    ) {
         if (!value.all { it == ' ' || it == '\t' || it in '!'..'~' }) fail("$where has a character that is not allowed in a header value")
     }
 
-    private fun checkMethod(method: String, where: String, maxLength: Int?) {
+    private fun checkMethod(
+        method: String,
+        where: String,
+        maxLength: Int?,
+    ) {
         if (method.isEmpty() || (maxLength != null && method.length > maxLength)) fail("$where has a bad length")
-        if (!method.all { it in 'A'..'Z' || it in '0'..'9' || it in TOKEN_SYMBOLS }) fail("$where must be an upper case RFC 9110 token: $method")
+        if (!method.all { it in 'A'..'Z' || it in '0'..'9' || it in TOKEN_SYMBOLS }) {
+            fail(
+                "$where must be an upper case RFC 9110 token: $method",
+            )
+        }
     }
 
-    private fun isTokenChar(c: Char): Boolean =
-        c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c in TOKEN_SYMBOLS
+    private fun isTokenChar(c: Char): Boolean = c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c in TOKEN_SYMBOLS
 
-    private fun checkStatus(element: JsonElement?, where: String) {
+    private fun checkStatus(
+        element: JsonElement?,
+        where: String,
+    ) {
         val p = element as? JsonPrimitive
         val n = if (p != null && !p.isString) p.content.toLongOrNull() else null
         if (n == null || n < 100 || n > 999) fail("$where must be an integer from 100 to 999")
     }
 
-    private fun checkEditedBody(element: JsonElement, where: String, editable: Boolean) {
+    private fun checkEditedBody(
+        element: JsonElement,
+        where: String,
+        editable: Boolean,
+    ) {
         if (!editable) fail("$where cannot be edited: the paused body is truncated or unavailable")
         decodeBody(obj(element, where))
     }
@@ -324,20 +367,20 @@ internal object Validator {
                     if (isNameprepProhibited(code)) return false
                 }
             }
-            val asciiLength = if (ascii) {
-                label.length
-            } else {
-                if (label.startsWith("xn--", ignoreCase = true)) return false
-                4 + (punycodeLength(label.lowercase(), limit = 63 - 4) ?: return false)
-            }
+            val asciiLength =
+                if (ascii) {
+                    label.length
+                } else {
+                    if (label.startsWith("xn--", ignoreCase = true)) return false
+                    4 + (punycodeLength(label.lowercase(), limit = 63 - 4) ?: return false)
+                }
             if (asciiLength > 63) return false
             total += asciiLength
         }
         return total <= 253
     }
 
-    private fun isRegNameAscii(c: Char): Boolean =
-        c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c in "-._~!$&'()*+,;="
+    private fun isRegNameAscii(c: Char): Boolean = c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c in "-._~!$&'()*+,;="
 
     /** `%HH` escapes decoded as UTF-8; null when an escape is malformed or the bytes are not UTF-8. */
     private fun percentDecodeUtf8(text: String): String? {
@@ -370,22 +413,42 @@ internal object Validator {
      * separately.
      */
     private fun isNameprepProhibited(code: Int): Boolean =
-        code in 0xD800..0xDFFF || // surrogate (C.5): a lone one is left after decoding pairs
-            code in 0x80..0x9F || code == 0xA0 || code == 0x1680 || code in 0x2000..0x200F || // C.1.2, C.2.2, C.8
-            code in 0x2028..0x202F || code == 0x205F || code == 0x3000 || // C.1.2, C.2.2, C.8
-            code == 0x06DD || code == 0x070F || code == 0x180E || code in 0x2060..0x2063 || // C.2.2
-            code in 0x206A..0x206F || code == 0xFEFF || code in 0xFFF9..0xFFFD || // C.2.2, C.6, C.8
-            code in 0x1D173..0x1D17A || // C.2.2
-            code in 0xE000..0xF8FF || code in 0xF0000..0xFFFFD || code in 0x100000..0x10FFFD || // C.3
-            code in 0xFDD0..0xFDEF || (code and 0xFFFE) == 0xFFFE || // C.4
-            code in 0x2FF0..0x2FFB || code == 0x0340 || code == 0x0341 || // C.7, C.8
-            code == 0xE0001 || code in 0xE0020..0xE007F // C.9
+        code in 0xD800..0xDFFF ||
+            // surrogate (C.5): a lone one is left after decoding pairs
+            code in 0x80..0x9F ||
+            code == 0xA0 ||
+            code == 0x1680 ||
+            code in 0x2000..0x200F ||
+            // C.1.2, C.2.2, C.8
+            code in 0x2028..0x202F ||
+            code == 0x205F ||
+            code == 0x3000 ||
+            // C.1.2, C.2.2, C.8
+            code == 0x06DD ||
+            code == 0x070F ||
+            code == 0x180E ||
+            code in 0x2060..0x2063 ||
+            // C.2.2
+            code in 0x206A..0x206F ||
+            code == 0xFEFF ||
+            code in 0xFFF9..0xFFFD ||
+            // C.2.2, C.6, C.8
+            code in 0x1D173..0x1D17A ||
+            // C.2.2
+            code in 0xE000..0xF8FF ||
+            code in 0xF0000..0xFFFFD ||
+            code in 0x100000..0x10FFFD ||
+            // C.3
+            code in 0xFDD0..0xFDEF ||
+            (code and 0xFFFE) == 0xFFFE ||
+            // C.4
+            code in 0x2FF0..0x2FFB ||
+            code == 0x0340 ||
+            code == 0x0341 ||
+            // C.7, C.8
+            code == 0xE0001 ||
+            code in 0xE0020..0xE007F // C.9
 
-    /**
-     * Length of the RFC 3492 punycode encoding of [label] (without the `xn--` prefix), or `null` when it is longer
-     * than [limit] or overflows. Stops as soon as the length passes [limit]: a full encoding costs distinct code points
-     * x label length, and a label from the panel can hold thousands of code points.
-     */
     /** The number of code points in this string, or `null` as soon as it is more than [max]. */
     private fun String.codePointCountAtMost(max: Int): Int? {
         var count = 0
@@ -397,7 +460,15 @@ internal object Validator {
         return count
     }
 
-    private fun punycodeLength(label: String, limit: Int): Int? {
+    /**
+     * Length of the RFC 3492 punycode encoding of [label] (without the `xn--` prefix), or `null` when it is longer
+     * than [limit] or overflows. Stops as soon as the length passes [limit]: a full encoding costs distinct code points
+     * x label length, and a label from the panel can hold thousands of code points.
+     */
+    private fun punycodeLength(
+        label: String,
+        limit: Int,
+    ): Int? {
         // Every code point adds at least one output character, so a label with more code points cannot fit.
         if (label.codePointCountAtMost(limit) == null) return null
         val input = ArrayList<Int>()
@@ -430,7 +501,14 @@ internal object Validator {
                     var q = delta
                     var k = 36
                     while (true) {
-                        val t = if (k <= bias) 1 else if (k >= bias + 26) 26 else k - bias
+                        val t =
+                            if (k <= bias) {
+                                1
+                            } else if (k >= bias + 26) {
+                                26
+                            } else {
+                                k - bias
+                            }
                         if (q < t) break
                         if (++length > limit) return null
                         q = (q - t) / (36 - t)
@@ -448,7 +526,11 @@ internal object Validator {
         return length
     }
 
-    private fun punycodeAdapt(deltaIn: Long, numPoints: Int, first: Boolean): Int {
+    private fun punycodeAdapt(
+        deltaIn: Long,
+        numPoints: Int,
+        first: Boolean,
+    ): Int {
         var delta = if (first) deltaIn / 700 else deltaIn / 2
         delta += delta / numPoints
         var k = 0
@@ -463,19 +545,35 @@ internal object Validator {
     private fun isAuthorityChar(c: Char): Boolean =
         c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c in "-._~%!$&'()*+,;=:@[]" || c.code >= 0x80
 
-    private fun onlyKeys(o: JsonObject, allowed: Set<String>, where: String) {
+    private fun onlyKeys(
+        o: JsonObject,
+        allowed: Set<String>,
+        where: String,
+    ) {
         val extra = o.keys.firstOrNull { it !in allowed }
         if (extra != null) fail("$where: field not allowed here: $extra")
     }
 
-    private fun requireKey(o: JsonObject, key: String, what: String): JsonElement =
-        o[key] ?: fail("$what requires $key")
+    private fun requireKey(
+        o: JsonObject,
+        key: String,
+        what: String,
+    ): JsonElement = o[key] ?: fail("$what requires $key")
 
-    private fun obj(e: JsonElement?, where: String): JsonObject = e as? JsonObject ?: fail("$where must be an object")
+    private fun obj(
+        e: JsonElement?,
+        where: String,
+    ): JsonObject = e as? JsonObject ?: fail("$where must be an object")
 
-    private fun array(e: JsonElement?, where: String): JsonArray = e as? JsonArray ?: fail("$where must be an array")
+    private fun array(
+        e: JsonElement?,
+        where: String,
+    ): JsonArray = e as? JsonArray ?: fail("$where must be an array")
 
-    private fun str(e: JsonElement?, where: String): String {
+    private fun str(
+        e: JsonElement?,
+        where: String,
+    ): String {
         val p = e as? JsonPrimitive
         if (p == null || !p.isString) fail("$where must be a string")
         return p.content

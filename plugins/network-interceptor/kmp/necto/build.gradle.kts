@@ -79,25 +79,28 @@ abstract class PackageNectoPanel : DefaultTask() {
             placeholderIndex.get().asFile.copyTo(File(root, "index.html"), overwrite = true)
         }
         manifestFile.copyTo(File(root, "manifest.json"), overwrite = true)
-        val paths = root.walkTopDown()
-            .filter { it.isFile }
-            .map { it.relativeTo(root).invariantSeparatorsPath }
-            .filter { it != "files.txt" }
-            .sorted()
-            .toList()
+        val paths =
+            root
+                .walkTopDown()
+                .filter { it.isFile }
+                .map { it.relativeTo(root).invariantSeparatorsPath }
+                .filter { it != "files.txt" }
+                .sorted()
+                .toList()
         File(root, "files.txt").writeText(paths.joinToString(separator = "\n", postfix = "\n"))
     }
 }
 
-val packageNectoPanel = tasks.register<PackageNectoPanel>("packageNectoPanel") {
-    manifest.set(File(panelDirectory, "manifest.json"))
-    placeholderIndex.set(layout.projectDirectory.file("src/main/panel-placeholder/index.html"))
-    distDirectory.set(File(panelDirectory, "dist"))
-    distFiles.from(fileTree(File(panelDirectory, "dist")))
-    // The resource root is named after the plugin id, read from the same manifest the panel ships.
-    pluginId.set(provider { (groovy.json.JsonSlurper().parse(File(panelDirectory, "manifest.json")) as Map<*, *>)["id"] as String })
-    outputDirectory.set(layout.buildDirectory.dir("generated/necto-panel"))
-}
+val packageNectoPanel =
+    tasks.register<PackageNectoPanel>("packageNectoPanel") {
+        manifest.set(File(panelDirectory, "manifest.json"))
+        placeholderIndex.set(layout.projectDirectory.file("src/main/panel-placeholder/index.html"))
+        distDirectory.set(File(panelDirectory, "dist"))
+        distFiles.from(fileTree(File(panelDirectory, "dist")))
+        // The resource root is named after the plugin id, read from the same manifest the panel ships.
+        pluginId.set(provider { (groovy.json.JsonSlurper().parse(File(panelDirectory, "manifest.json")) as Map<*, *>)["id"] as String })
+        outputDirectory.set(layout.buildDirectory.dir("generated/necto-panel"))
+    }
 
 androidComponents {
     onVariants { variant ->

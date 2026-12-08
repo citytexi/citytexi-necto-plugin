@@ -15,13 +15,18 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 
 /** Shared fakes for the engine tests. */
-internal class FakeConnection(initial: Boolean = true) : ConnectionState {
+internal class FakeConnection(
+    initial: Boolean = true,
+) : ConnectionState {
     val state = MutableStateFlow(initial)
     override val isConnected: StateFlow<Boolean> get() = state
 }
 
-internal class MemoryRuleStorage(var bytes: ByteArray? = null) : RuleStorage {
+internal class MemoryRuleStorage(
+    var bytes: ByteArray? = null,
+) : RuleStorage {
     override suspend fun read(): ByteArray? = bytes
+
     override suspend fun write(bytes: ByteArray) {
         this.bytes = bytes
     }
@@ -29,6 +34,7 @@ internal class MemoryRuleStorage(var bytes: ByteArray? = null) : RuleStorage {
 
 internal class RecordingReporter : CallReporter {
     val calls = mutableListOf<InterceptedCall>()
+
     override fun report(call: InterceptedCall) {
         calls += call
     }
@@ -36,7 +42,11 @@ internal class RecordingReporter : CallReporter {
 
 internal class RecordingLogger : InterceptorLogger {
     val lines = mutableListOf<String>()
-    override fun log(level: InterceptorLogger.Level, message: String) {
+
+    override fun log(
+        level: InterceptorLogger.Level,
+        message: String,
+    ) {
         lines += message
     }
 }
@@ -45,8 +55,11 @@ internal const val BASE_TIME = 1_765_180_800_000L
 internal const val USERS_URL = "https://api.example.com/users/1"
 
 /** Wall clock that follows virtual time; [offsetMilliseconds] simulates the user changing the device clock. */
-internal class TestWallClock(private val scope: TestScope) : Clock {
+internal class TestWallClock(
+    private val scope: TestScope,
+) : Clock {
     var offsetMilliseconds = 0L
+
     override fun nowEpochMilliseconds(): Long = BASE_TIME + scope.testScheduler.currentTime + offsetMilliseconds
 }
 
@@ -67,18 +80,20 @@ internal fun TestScope.engineFixture(
     val reporter = RecordingReporter()
     val logger = RecordingLogger()
     val clock = TestWallClock(this)
-    val core = NetworkInterceptorCore(
-        storage = storage,
-        connection = connection,
-        config = NetworkInterceptorConfig {
-            this.startupWaitMilliseconds = startupWaitMilliseconds
-            this.reporter = reporter
-            this.logger = logger
-            this.clock = clock
-            timeSource = testScheduler.timeSource
-            scope = backgroundScope
-        },
-    )
+    val core =
+        NetworkInterceptorCore(
+            storage = storage,
+            connection = connection,
+            config =
+                NetworkInterceptorConfig {
+                    this.startupWaitMilliseconds = startupWaitMilliseconds
+                    this.reporter = reporter
+                    this.logger = logger
+                    this.clock = clock
+                    timeSource = testScheduler.timeSource
+                    scope = backgroundScope
+                },
+        )
     return EngineFixture(core, connection, reporter, logger, clock)
 }
 
@@ -89,7 +104,10 @@ internal suspend fun EngineFixture.addRule(rule: String) {
 }
 
 internal suspend fun EngineFixture.rule(id: String): JsonObject =
-    core.handlers.rulesList(JsonObject(emptyMap())).jsonObject["rules"]!!.jsonArray
+    core.handlers
+        .rulesList(JsonObject(emptyMap()))
+        .jsonObject["rules"]!!
+        .jsonArray
         .map { it.jsonObject }
         .single { (it["id"] as JsonPrimitive).content == id }
 
@@ -103,7 +121,11 @@ internal suspend fun EngineFixture.lastErrorReason(id: String): String? =
 /** Starts an `intercepts.observe` subscriber and returns the events it receives. */
 internal fun TestScope.observe(f: EngineFixture): MutableList<JsonObject> {
     val events = mutableListOf<JsonObject>()
-    backgroundScope.launch { f.core.handlers.interceptsObserve(JsonObject(emptyMap())).collect { events += it.jsonObject } }
+    backgroundScope.launch {
+        f.core.handlers
+            .interceptsObserve(JsonObject(emptyMap()))
+            .collect { events += it.jsonObject }
+    }
     runCurrent()
     return events
 }
@@ -115,37 +137,50 @@ internal fun request(
     url: String = USERS_URL,
     headers: List<Header> = emptyList(),
     body: BodyPresence = BodyPresence.NONE,
-): RequestHead = RequestHead {
-    this.method = method
-    this.url = url
-    this.headers = headers
-    this.body = body
-}
+): RequestHead =
+    RequestHead {
+        this.method = method
+        this.url = url
+        this.headers = headers
+        this.body = body
+    }
 
 internal fun response(
     status: Int = 200,
     headers: List<Header> = emptyList(),
     body: BodyPresence = BodyPresence.NONE,
-): ResponseHead = ResponseHead {
-    this.status = status
-    this.headers = headers
-    this.body = body
-}
+): ResponseHead =
+    ResponseHead {
+        this.status = status
+        this.headers = headers
+        this.body = body
+    }
 
-internal fun captured(text: String, isTruncated: Boolean = false, byteCount: Long? = null): CapturedBody {
-    return capturedBytes(text.encodeToByteArray(), byteCount, isTruncated)
-}
+internal fun captured(
+    text: String,
+    isTruncated: Boolean = false,
+    byteCount: Long? = null,
+): CapturedBody = capturedBytes(text.encodeToByteArray(), byteCount, isTruncated)
 
-internal fun capturedBytes(bytes: ByteArray, byteCount: Long? = null, isTruncated: Boolean = false): CapturedBody = CapturedBody {
-    this.bytes = bytes
-    this.byteCount = byteCount
-    this.isTruncated = isTruncated
-}
+internal fun capturedBytes(
+    bytes: ByteArray,
+    byteCount: Long? = null,
+    isTruncated: Boolean = false,
+): CapturedBody =
+    CapturedBody {
+        this.bytes = bytes
+        this.byteCount = byteCount
+        this.isTruncated = isTruncated
+    }
 
-internal fun header(name: String, value: String): Header = Header {
-    this.name = name
-    this.value = value
-}
+internal fun header(
+    name: String,
+    value: String,
+): Header =
+    Header {
+        this.name = name
+        this.value = value
+    }
 
 internal fun List<Header>.value(name: String): String? = lastOrNull { it.name.equals(name, ignoreCase = true) }?.value
 
@@ -157,22 +192,27 @@ internal fun modifyRule(
     operations: String,
     url: String = "https://api.example.com/*",
     remaining: Long? = null,
-): String = """
+): String =
+    """
     {"id":"$id","enabled":true,"match":{"url":{"type":"glob","value":"$url"}},
      "action":{"type":"modify","target":"$target","operations":$operations}${remainingField(remaining)}}
-""".trimIndent()
+    """.trimIndent()
 
-internal fun setHeaderOp(name: String, value: String): String = """[{"op":"setHeader","name":"$name","value":"$value"}]"""
+internal fun setHeaderOp(
+    name: String,
+    value: String,
+): String = """[{"op":"setHeader","name":"$name","value":"$value"}]"""
 
 internal fun breakpointRule(
     id: String,
     target: String,
     url: String = "https://api.example.com/*",
     remaining: Long? = null,
-): String = """
+): String =
+    """
     {"id":"$id","enabled":true,"match":{"url":{"type":"glob","value":"$url"}},
      "action":{"type":"breakpoint","target":"$target"}${remainingField(remaining)}}
-""".trimIndent()
+    """.trimIndent()
 
 internal fun mockRule(
     id: String,
@@ -183,8 +223,9 @@ internal fun mockRule(
     remaining: Long? = null,
 ): String {
     val bodyField = if (body != null) ""","body":{"encoding":"utf8","data":${JsonPrimitive(body)}}""" else ""
+    val headers = """[{"name":"Content-Type","value":"application/json"}]"""
     return """
         {"id":"$id","enabled":true,"match":{"url":{"type":"$urlType","value":"$url"}},
-         "action":{"type":"mock","response":{"status":$status,"headers":[{"name":"Content-Type","value":"application/json"}]$bodyField}}${remainingField(remaining)}}
-    """.trimIndent()
+         "action":{"type":"mock","response":{"status":$status,"headers":$headers$bodyField}}${remainingField(remaining)}}
+        """.trimIndent()
 }

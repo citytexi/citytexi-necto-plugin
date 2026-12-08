@@ -16,8 +16,10 @@ class EventBodyTest {
 
     private fun body(captured: CapturedBody) = eventBody(captured)
 
-    private fun str(obj: kotlinx.serialization.json.JsonObject, key: String): String =
-        (obj[key] as kotlinx.serialization.json.JsonPrimitive).content
+    private fun str(
+        obj: kotlinx.serialization.json.JsonObject,
+        key: String,
+    ): String = (obj[key] as kotlinx.serialization.json.JsonPrimitive).content
 
     @Test
     fun validUtf8IsUtf8() {
@@ -39,15 +41,16 @@ class EventBodyTest {
 
     @Test
     fun strictUtf8RejectsOverlongSurrogateAndTooLarge() {
-        val invalid = listOf(
-            bytes(0xC0, 0xAF), // overlong '/'
-            bytes(0xE0, 0x80, 0xAF), // overlong
-            bytes(0xED, 0xA0, 0x80), // U+D800 surrogate
-            bytes(0xED, 0xBF, 0xBF), // U+DFFF surrogate
-            bytes(0xF4, 0x90, 0x80, 0x80), // above U+10FFFF
-            bytes(0xF5, 0x80, 0x80, 0x80),
-            bytes(0x80), // stray continuation
-        )
+        val invalid =
+            listOf(
+                bytes(0xC0, 0xAF), // overlong '/'
+                bytes(0xE0, 0x80, 0xAF), // overlong
+                bytes(0xED, 0xA0, 0x80), // U+D800 surrogate
+                bytes(0xED, 0xBF, 0xBF), // U+DFFF surrogate
+                bytes(0xF4, 0x90, 0x80, 0x80), // above U+10FFFF
+                bytes(0xF5, 0x80, 0x80, 0x80),
+                bytes(0x80), // stray continuation
+            )
         for (raw in invalid) {
             assertEquals("base64", str(body(capturedBytes(raw, raw.size.toLong(), false)), "encoding"), raw.toList().toString())
         }
@@ -55,12 +58,13 @@ class EventBodyTest {
 
     @Test
     fun strictUtf8AcceptsBoundaryCodePoints() {
-        val valid = listOf(
-            bytes(0xED, 0x9F, 0xBF), // U+D7FF
-            bytes(0xEE, 0x80, 0x80), // U+E000
-            bytes(0xF4, 0x8F, 0xBF, 0xBF), // U+10FFFF
-            bytes(0xF0, 0x90, 0x80, 0x80), // U+10000
-        )
+        val valid =
+            listOf(
+                bytes(0xED, 0x9F, 0xBF), // U+D7FF
+                bytes(0xEE, 0x80, 0x80), // U+E000
+                bytes(0xF4, 0x8F, 0xBF, 0xBF), // U+10FFFF
+                bytes(0xF0, 0x90, 0x80, 0x80), // U+10000
+            )
         for (raw in valid) {
             assertEquals("utf8", str(body(capturedBytes(raw, raw.size.toLong(), false)), "encoding"), raw.toList().toString())
         }

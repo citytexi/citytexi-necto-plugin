@@ -8,4 +8,7 @@ package io.github.citytexi.necto.networkinterceptor.ktor
 internal expect fun supportsContentEncoding(encoding: String): Boolean
 
 /** [bytes] decoded from `Content-Encoding: [encoding]`, or `null` when the encoding is not supported or the bytes are invalid. */
-internal expect fun decodeContent(encoding: String, bytes: ByteArray): ByteArray?
+internal expect fun decodeContent(
+    encoding: String,
+    bytes: ByteArray,
+): ByteArray?

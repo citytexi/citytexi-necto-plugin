@@ -1,16 +1,15 @@
 package io.github.citytexi.necto.networkinterceptor.necto
 
 import im.toss.necto.model.NectoJsonValue
-import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 class JsonBridgeTest {
-
     private fun assertRoundTrip(element: JsonElement) {
         assertEquals(element, element.toNectoJson().toJsonElement())
     }
@@ -39,19 +38,21 @@ class JsonBridgeTest {
     }
 
     @Test fun nestedObjectsAndArrays() {
-        val nested = JsonObject(
-            mapOf(
-                "rule" to JsonObject(
-                    mapOf(
-                        "id" to JsonPrimitive("r1"),
-                        "remaining" to JsonPrimitive(3),
-                        "tags" to JsonArray(listOf(JsonPrimitive("a"), JsonNull, JsonArray(emptyList()), JsonObject(emptyMap()))),
-                    ),
+        val nested =
+            JsonObject(
+                mapOf(
+                    "rule" to
+                        JsonObject(
+                            mapOf(
+                                "id" to JsonPrimitive("r1"),
+                                "remaining" to JsonPrimitive(3),
+                                "tags" to JsonArray(listOf(JsonPrimitive("a"), JsonNull, JsonArray(emptyList()), JsonObject(emptyMap()))),
+                            ),
+                        ),
+                    "index" to JsonPrimitive(0),
+                    "ratio" to JsonPrimitive(0.75),
                 ),
-                "index" to JsonPrimitive(0),
-                "ratio" to JsonPrimitive(0.75),
-            ),
-        )
+            )
         assertRoundTrip(nested)
     }
 

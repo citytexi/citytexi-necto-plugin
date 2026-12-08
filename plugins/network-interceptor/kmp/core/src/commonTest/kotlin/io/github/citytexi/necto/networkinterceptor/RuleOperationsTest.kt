@@ -17,17 +17,27 @@ import kotlin.test.assertTrue
 
 class RuleOperationsTest {
     private fun ops(s: String) = Json.parseToJsonElement(s) as JsonArray
-    private fun bytes(s: String) = BodyState.Bytes(s.encodeToByteArray(), false)
-    private fun msg(body: BodyState = BodyState.Absent, headers: List<Header> = emptyList(), status: Int? = 200) =
-        Message(status, headers, body)
 
-    private fun applied(m: Message, o: String): Message {
+    private fun bytes(s: String) = BodyState.Bytes(s.encodeToByteArray(), false)
+
+    private fun msg(
+        body: BodyState = BodyState.Absent,
+        headers: List<Header> = emptyList(),
+        status: Int? = 200,
+    ) = Message(status, headers, body)
+
+    private fun applied(
+        m: Message,
+        o: String,
+    ): Message {
         val r = applyOperations(m, ops(o))
         return assertIs<OperationResult.Applied>(r).message
     }
 
-    private fun failed(m: Message, o: String): OperationResult.Failed =
-        assertIs<OperationResult.Failed>(applyOperations(m, ops(o)))
+    private fun failed(
+        m: Message,
+        o: String,
+    ): OperationResult.Failed = assertIs<OperationResult.Failed>(applyOperations(m, ops(o)))
 
     @Test fun setStatus() = assertEquals(404, applied(msg(), """[{"op":"setStatus","value":404}]""").status)
 
@@ -103,10 +113,13 @@ class RuleOperationsTest {
 
     @Test fun secondOpFailureLeavesOriginalUntouched() {
         val original = msg(bytes("{}"), listOf(header("A", "1")))
-        val r = applyOperations(
-            original,
-            ops("""[{"op":"setHeader","name":"A","value":"2"},{"op":"setStatus","value":500},{"op":"patchJson","patch":[{"op":"remove","path":"/x"}]}]"""),
-        )
+        val r =
+            applyOperations(
+                original,
+                ops(
+                    """[{"op":"setHeader","name":"A","value":"2"},{"op":"setStatus","value":500},{"op":"patchJson","patch":[{"op":"remove","path":"/x"}]}]""",
+                ),
+            )
         assertIs<OperationResult.Failed>(r)
         assertEquals(200, original.status)
         assertEquals("1", original.headers.single().value)
@@ -121,7 +134,11 @@ class RuleOperationsTest {
     }
 
     @Test fun replaceBodyThenPatchJsonInOneRule() {
-        val r = applied(msg(BodyState.Streaming), """[{"op":"replaceBody","body":{"encoding":"utf8","data":"{}"}},{"op":"patchJson","patch":[{"op":"add","path":"/a","value":1}]}]""")
+        val r =
+            applied(
+                msg(BodyState.Streaming),
+                """[{"op":"replaceBody","body":{"encoding":"utf8","data":"{}"}},{"op":"patchJson","patch":[{"op":"add","path":"/a","value":1}]}]""",
+            )
         assertEquals("""{"a":1}""", assertIs<BodyState.Bytes>(r.body).bytes.decodeToString())
     }
 

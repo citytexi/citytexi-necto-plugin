@@ -10,9 +10,10 @@ class NetworkInterceptorConfigTest {
     @Test
     fun timeSourceDefaultsToMonotonicAndIsCopied() {
         assertSame(TimeSource.Monotonic, NetworkInterceptorConfig.Default.timeSource)
-        val custom = object : TimeSource {
-            override fun markNow() = TimeSource.Monotonic.markNow()
-        }
+        val custom =
+            object : TimeSource {
+                override fun markNow() = TimeSource.Monotonic.markNow()
+            }
         val config = NetworkInterceptorConfig { timeSource = custom }
         assertSame(custom, config.timeSource)
         assertSame(custom, config.toBuilder().build().timeSource)
@@ -24,7 +25,10 @@ class NetworkInterceptorConfigTest {
         assertFailsWith<IllegalArgumentException> { NetworkInterceptorConfig { breakpointTimeoutMilliseconds = -1 } }
         assertEquals(1L, NetworkInterceptorConfig { breakpointTimeoutMilliseconds = 1 }.breakpointTimeoutMilliseconds)
         // A huge timeout is allowed: deadlines saturate instead of overflowing.
-        assertEquals(Long.MAX_VALUE, NetworkInterceptorConfig { breakpointTimeoutMilliseconds = Long.MAX_VALUE }.breakpointTimeoutMilliseconds)
+        assertEquals(
+            Long.MAX_VALUE,
+            NetworkInterceptorConfig { breakpointTimeoutMilliseconds = Long.MAX_VALUE }.breakpointTimeoutMilliseconds,
+        )
     }
 
     @Test

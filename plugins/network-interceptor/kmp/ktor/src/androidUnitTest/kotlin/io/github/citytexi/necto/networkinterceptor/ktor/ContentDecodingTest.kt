@@ -31,9 +31,11 @@ class ContentDecodingTest {
     @Test fun decodesZlibAndRawDeflate() {
         val zlib = ByteArrayOutputStream().also { out -> DeflaterOutputStream(out).use { it.write(plain) } }.toByteArray()
         assertContentEquals(plain, decodeContent("deflate", zlib))
-        val raw = ByteArrayOutputStream().also { out ->
-            DeflaterOutputStream(out, Deflater(Deflater.DEFAULT_COMPRESSION, true)).use { it.write(plain) }
-        }.toByteArray()
+        val raw =
+            ByteArrayOutputStream()
+                .also { out ->
+                    DeflaterOutputStream(out, Deflater(Deflater.DEFAULT_COMPRESSION, true)).use { it.write(plain) }
+                }.toByteArray()
         assertContentEquals(plain, decodeContent("deflate", raw))
     }
 

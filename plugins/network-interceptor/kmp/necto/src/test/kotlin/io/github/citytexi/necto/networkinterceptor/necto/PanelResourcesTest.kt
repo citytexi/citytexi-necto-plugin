@@ -3,15 +3,14 @@ package io.github.citytexi.necto.networkinterceptor.necto
 import io.github.citytexi.necto.networkinterceptor.InterceptorLogger
 import io.github.citytexi.necto.networkinterceptor.NetworkInterceptorConfig
 import io.github.citytexi.necto.networkinterceptor.PLUGIN_ID
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.test.runTest
 
 class PanelResourcesTest {
-
     private val root = "necto-panels/$PLUGIN_ID"
     private val loader: ClassLoader = NetworkInterceptorPlugin::class.java.classLoader!!
 
@@ -34,18 +33,20 @@ class PanelResourcesTest {
         assertContentEquals(repoFile("networkInterceptor.manifest").readBytes(), resource("manifest.json"))
     }
 
-    @Test fun pluginPanelReadsThePackagedFiles() = runTest {
-        val plugin = NetworkInterceptorPlugin(
-            storage = MemoryRuleStorage(),
-            connection = { FakeConnection(true) },
-            config = NetworkInterceptorConfig { scope = backgroundScope },
-            reporting = null,
-            defaultLogger = InterceptorLogger.None,
-        )
-        assertEquals(PLUGIN_ID, plugin.id)
-        val archive = assertNotNull(plugin.panel).read()
-        val manifest = archive.files.single { it.path == "manifest.json" }
-        assertContentEquals(repoFile("networkInterceptor.manifest").readBytes(), manifest.data)
-        assertTrue(archive.files.any { it.path == "index.html" })
-    }
+    @Test fun pluginPanelReadsThePackagedFiles() =
+        runTest {
+            val plugin =
+                NetworkInterceptorPlugin(
+                    storage = MemoryRuleStorage(),
+                    connection = { FakeConnection(true) },
+                    config = NetworkInterceptorConfig { scope = backgroundScope },
+                    reporting = null,
+                    defaultLogger = InterceptorLogger.None,
+                )
+            assertEquals(PLUGIN_ID, plugin.id)
+            val archive = assertNotNull(plugin.panel).read()
+            val manifest = archive.files.single { it.path == "manifest.json" }
+            assertContentEquals(repoFile("networkInterceptor.manifest").readBytes(), manifest.data)
+            assertTrue(archive.files.any { it.path == "index.html" })
+        }
 }

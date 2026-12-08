@@ -11,7 +11,11 @@ import kotlin.test.assertTrue
 class AdapterApiTest {
     @Test
     fun headerBuilder() {
-        val h = Header { name = "X-A"; value = "1" }
+        val h =
+            Header {
+                name = "X-A"
+                value = "1"
+            }
         assertEquals("X-A", h.name)
         assertEquals("1", h.value)
         val copy = h.toBuilder().apply { value = "2" }.build()
@@ -23,12 +27,19 @@ class AdapterApiTest {
 
     @Test
     fun requestHeadBuilder() {
-        val head = RequestHead {
-            method = "POST"
-            url = "https://a.example/x"
-            headers = listOf(Header { name = "A"; value = "1" })
-            body = BodyPresence.READABLE
-        }
+        val head =
+            RequestHead {
+                method = "POST"
+                url = "https://a.example/x"
+                headers =
+                    listOf(
+                        Header {
+                            name = "A"
+                            value = "1"
+                        },
+                    )
+                body = BodyPresence.READABLE
+            }
         assertEquals("POST", head.method)
         assertEquals("https://a.example/x", head.url)
         assertEquals(listOf("A"), head.headers.map { it.name })
@@ -39,20 +50,66 @@ class AdapterApiTest {
         assertEquals(head.headers, copy.headers)
         assertEquals(head.body, copy.body)
         // Headers default to none; method, url and body presence must be given.
-        assertEquals(emptyList(), RequestHead { method = "GET"; url = "https://a.example/"; body = BodyPresence.NONE }.headers)
-        assertFailsWith<IllegalStateException> { RequestHead { url = "https://a.example/"; body = BodyPresence.NONE } }
-        assertFailsWith<IllegalStateException> { RequestHead { method = "GET"; body = BodyPresence.NONE } }
-        assertFailsWith<IllegalStateException> { RequestHead { method = "GET"; url = "https://a.example/" } }
+        assertEquals(
+            emptyList(),
+            RequestHead {
+                method = "GET"
+                url = "https://a.example/"
+                body = BodyPresence.NONE
+            }.headers,
+        )
+        assertFailsWith<IllegalStateException> {
+            RequestHead {
+                url = "https://a.example/"
+                body = BodyPresence.NONE
+            }
+        }
+        assertFailsWith<IllegalStateException> {
+            RequestHead {
+                method = "GET"
+                body = BodyPresence.NONE
+            }
+        }
+        assertFailsWith<IllegalStateException> {
+            RequestHead {
+                method = "GET"
+                url = "https://a.example/"
+            }
+        }
     }
 
     @Test
     fun responseHeadBuilder() {
-        val head = ResponseHead { status = 201; headers = listOf(Header { name = "A"; value = "1" }); body = BodyPresence.STREAMING }
+        val head =
+            ResponseHead {
+                status = 201
+                headers =
+                    listOf(
+                        Header {
+                            name = "A"
+                            value = "1"
+                        },
+                    )
+                body = BodyPresence.STREAMING
+            }
         assertEquals(201, head.status)
         assertEquals(BodyPresence.STREAMING, head.body)
         assertEquals(1, head.headers.size)
-        assertEquals(404, head.toBuilder().apply { status = 404 }.build().status)
-        assertEquals(emptyList(), ResponseHead { status = 204; body = BodyPresence.NONE }.headers)
+        assertEquals(
+            404,
+            head
+                .toBuilder()
+                .apply { status = 404 }
+                .build()
+                .status,
+        )
+        assertEquals(
+            emptyList(),
+            ResponseHead {
+                status = 204
+                body = BodyPresence.NONE
+            }.headers,
+        )
         assertFailsWith<IllegalStateException> { ResponseHead { body = BodyPresence.NONE } }
         assertFailsWith<IllegalStateException> { ResponseHead { status = 200 } }
     }
@@ -63,10 +120,21 @@ class AdapterApiTest {
         assertContentEquals(byteArrayOf(1, 2, 3), whole.bytes)
         assertEquals(3L, whole.byteCount) // defaults to the size of bytes
         assertFalse(whole.isTruncated)
-        val prefix = CapturedBody { bytes = byteArrayOf(1); byteCount = 600_000; isTruncated = true }
+        val prefix =
+            CapturedBody {
+                bytes = byteArrayOf(1)
+                byteCount = 600_000
+                isTruncated = true
+            }
         assertEquals(600_000L, prefix.byteCount)
         assertTrue(prefix.isTruncated)
-        val copy = prefix.toBuilder().apply { isTruncated = false; byteCount = null }.build()
+        val copy =
+            prefix
+                .toBuilder()
+                .apply {
+                    isTruncated = false
+                    byteCount = null
+                }.build()
         assertEquals(1L, copy.byteCount)
         assertFalse(copy.isTruncated)
         assertFailsWith<IllegalStateException> { CapturedBody { byteCount = 1 } }

@@ -21,7 +21,6 @@ internal class CoreHandlers(
     private val queue: BreakpointQueue,
     private val awaitLoaded: suspend () -> Unit,
 ) : InterceptorHandlers {
-
     override suspend fun rulesList(input: JsonElement): JsonElement {
         asObject(input)
         awaitLoaded()
@@ -34,19 +33,26 @@ internal class CoreHandlers(
         val rule = obj["rule"] as JsonObject
         val id = (rule["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content
         if (id == null || id.isEmpty() || id.length > 128) throw InvalidInputException("rule.id must be a string of 1 to 128 characters")
-        val remaining = rule["remaining"]?.let { r ->
-            (r as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull?.takeIf { it >= 0 }
-                ?: throw InvalidInputException("rule.remaining must be an integer of 0 or more")
-        }
-        val enabled = (rule["enabled"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
-            ?: throw InvalidInputException("rule.enabled must be a boolean")
+        val remaining =
+            rule["remaining"]?.let { r ->
+                (r as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull?.takeIf { it >= 0 }
+                    ?: throw InvalidInputException("rule.remaining must be an integer of 0 or more")
+            }
+        val enabled =
+            (rule["enabled"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
+                ?: throw InvalidInputException("rule.enabled must be a boolean")
         if (enabled && remaining == 0L) {
             throw InvalidInputException("an enabled rule cannot have remaining 0: send remaining of 1 or more, or omit it")
         }
-        val index = obj["index"]?.let { i ->
-            (i as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull?.takeIf { it in 0..Int.MAX_VALUE }?.toInt()
-                ?: throw InvalidInputException("index must be an integer of 0 or more")
-        }
+        val index =
+            obj["index"]?.let { i ->
+                (i as? JsonPrimitive)
+                    ?.takeIf { !it.isString }
+                    ?.longOrNull
+                    ?.takeIf { it in 0..Int.MAX_VALUE }
+                    ?.toInt()
+                    ?: throw InvalidInputException("index must be an integer of 0 or more")
+            }
         awaitLoaded()
         val stored = store.set(rule, index)
         return JsonObject(mapOf("rule" to stored.toOutput()))
@@ -54,8 +60,9 @@ internal class CoreHandlers(
 
     override suspend fun rulesRemove(input: JsonElement): JsonElement {
         val obj = asObject(input)
-        val id = (obj["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-            ?: throw InvalidInputException("id must be a string")
+        val id =
+            (obj["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                ?: throw InvalidInputException("id must be a string")
         awaitLoaded()
         return JsonObject(mapOf("removed" to JsonPrimitive(store.remove(id))))
     }

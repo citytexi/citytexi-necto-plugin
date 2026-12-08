@@ -20,7 +20,10 @@ allprojects {
 }
 
 // Read here: inside subprojects {} the `libs` accessor resolves against the subproject, which has none.
-val ktlintPluginId: String = libs.plugins.ktlint.get().pluginId
+val ktlintPluginId: String =
+    libs.plugins.ktlint
+        .get()
+        .pluginId
 
 subprojects {
     // Every module, present and future, is checked by ktlint; rules live in the repository root .editorconfig.

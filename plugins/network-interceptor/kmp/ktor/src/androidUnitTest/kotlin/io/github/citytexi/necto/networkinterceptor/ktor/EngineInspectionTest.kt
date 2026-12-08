@@ -30,7 +30,12 @@ class EngineInspectionTest {
     @Test fun okHttpWithoutInnerAdapterIsNotDetected() {
         val plain = Interceptor { chain -> chain.proceed(chain.request()) }
         val okHttp = OkHttpClient.Builder().addInterceptor(plain).build()
-        HttpClient(OkHttp) { engine { preconfigured = okHttp; addInterceptor(plain) } }.use {
+        HttpClient(OkHttp) {
+            engine {
+                preconfigured = okHttp
+                addInterceptor(plain)
+            }
+        }.use {
             assertFalse(engineHasInnerAdapter(it.engine))
         }
         HttpClient(OkHttp).use { assertFalse(engineHasInnerAdapter(it.engine)) }
