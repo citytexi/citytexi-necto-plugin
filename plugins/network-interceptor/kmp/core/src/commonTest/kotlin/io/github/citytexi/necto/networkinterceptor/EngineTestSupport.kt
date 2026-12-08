@@ -44,11 +44,18 @@ internal class RecordingLogger : InterceptorLogger {
 internal const val BASE_TIME = 1_765_180_800_000L
 internal const val USERS_URL = "https://api.example.com/users/1"
 
+/** Wall clock that follows virtual time; [offsetMilliseconds] simulates the user changing the device clock. */
+internal class TestWallClock(private val scope: TestScope) : Clock {
+    var offsetMilliseconds = 0L
+    override fun nowEpochMilliseconds(): Long = BASE_TIME + scope.testScheduler.currentTime + offsetMilliseconds
+}
+
 internal class EngineFixture(
     val core: NetworkInterceptorCore,
     val connection: FakeConnection,
     val reporter: RecordingReporter,
     val logger: RecordingLogger,
+    val wall: TestWallClock,
 )
 
 internal fun TestScope.engineFixture(
@@ -59,9 +66,7 @@ internal fun TestScope.engineFixture(
     val connection = FakeConnection(connected)
     val reporter = RecordingReporter()
     val logger = RecordingLogger()
-    val clock = object : Clock {
-        override fun nowEpochMilliseconds(): Long = BASE_TIME + testScheduler.currentTime
-    }
+    val clock = TestWallClock(this)
     val core = NetworkInterceptorCore(
         storage = storage,
         connection = connection,
@@ -70,10 +75,11 @@ internal fun TestScope.engineFixture(
             this.reporter = reporter
             this.logger = logger
             this.clock = clock
+            timeSource = testScheduler.timeSource
             scope = backgroundScope
         },
     )
-    return EngineFixture(core, connection, reporter, logger)
+    return EngineFixture(core, connection, reporter, logger, clock)
 }
 
 internal fun json(s: String): JsonObject = Json.parseToJsonElement(s).jsonObject

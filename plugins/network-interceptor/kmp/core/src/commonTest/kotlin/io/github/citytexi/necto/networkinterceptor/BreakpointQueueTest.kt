@@ -37,6 +37,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.TimeSource
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BreakpointQueueTest {
@@ -57,15 +58,19 @@ class BreakpointQueueTest {
 
     private val requestSnapshot = PausedSnapshot("request", requestBodyEditable = true, responseBodyEditable = false)
 
-    private class Fixture(val queue: BreakpointQueue, val connection: FakeConnection)
+    private class Fixture(val queue: BreakpointQueue, val connection: FakeConnection, val wall: WallClock)
 
-    private fun TestScope.fixture(connected: Boolean = true): Fixture {
+    /** Follows virtual time; [offset] simulates the user changing the device clock. */
+    private class WallClock(private val scope: TestScope, private val base: Long) : Clock {
+        var offset = 0L
+        override fun nowEpochMilliseconds(): Long = base + scope.testScheduler.currentTime + offset
+    }
+
+    private fun TestScope.fixture(connected: Boolean = true, timeoutMilliseconds: Long = 30_000): Fixture {
         val connection = FakeConnection(connected)
-        val clock = object : Clock {
-            override fun nowEpochMilliseconds(): Long = base + testScheduler.currentTime
-        }
+        val clock = WallClock(this, base)
         val gate = Gate(connection, 0, backgroundScope)
-        return Fixture(BreakpointQueue(clock, 30_000, gate), connection)
+        return Fixture(BreakpointQueue(clock, testScheduler.timeSource, timeoutMilliseconds, gate), connection, clock)
     }
 
     private fun TestScope.collect(queue: BreakpointQueue): MutableList<JsonObject> {
@@ -331,6 +336,38 @@ class BreakpointQueueTest {
         assertEquals(JsonPrimitive(base), intercept["pausedAtMilliseconds"])
     }
 
+    /** Remaining time is measured on a monotonic clock; deadlineAt is the wall clock now plus that remaining time. */
+    @Test fun wallClockChangeDoesNotChangeRemaining() = runTest {
+        val f = fixture()
+        startPause(f.queue)
+        runCurrent()
+        advanceTimeBy(10_000)
+        runCurrent()
+        for (offset in listOf(-3_600_000L, 3_600_000L)) {
+            f.wall.offset = offset
+            val intercept = collect(f.queue).single()["intercept"]!!.jsonObject
+            assertEquals(JsonPrimitive(20_000L), intercept["remainingMilliseconds"], "offset $offset")
+            assertEquals(JsonPrimitive(f.wall.nowEpochMilliseconds() + 20_000), intercept["deadlineAtMilliseconds"], "offset $offset")
+            assertEquals(JsonPrimitive(base), intercept["pausedAtMilliseconds"])
+        }
+    }
+
+    @Test fun hugeTimeoutDoesNotOverflowTheDeadline() = runTest {
+        val f = fixture(timeoutMilliseconds = Long.MAX_VALUE)
+        val events = collect(f.queue)
+        startPause(f.queue)
+        runCurrent()
+        advanceTimeBy(1_000)
+        val intercept = events.single()["intercept"]!!.jsonObject
+        assertEquals(JsonPrimitive(Long.MAX_VALUE), intercept["deadlineAtMilliseconds"])
+        assertEquals(JsonPrimitive(Long.MAX_VALUE), intercept["remainingMilliseconds"])
+        val late = collect(f.queue).single()["intercept"]!!.jsonObject
+        assertEquals(JsonPrimitive(Long.MAX_VALUE - 1_000), late["remainingMilliseconds"])
+        assertEquals(JsonPrimitive(Long.MAX_VALUE), late["deadlineAtMilliseconds"])
+        // The pause never times out on its own; end it so the test finishes.
+        f.queue.resume(parse("""{"interceptId":"${pausedId(events[0])}","action":"continue"}"""))
+    }
+
     @Test fun endedPausesAreNotInSnapshot() = runTest {
         val f = fixture()
         val first = collect(f.queue)
@@ -356,7 +393,7 @@ class BreakpointQueueTest {
                 val scope = CoroutineScope(Dispatchers.Default + Job())
                 try {
                     val gate = Gate(FakeConnection(true), 0, scope)
-                    val queue = BreakpointQueue(Clock.System, 30_000, gate)
+                    val queue = BreakpointQueue(Clock.System, TimeSource.Monotonic, 30_000, gate)
                     // The observer and the pause start at the same time on different threads.
                     val observed = scope.async {
                         queue.observe().takeWhile { it.jsonObject["type"] != JsonPrimitive("ended") }.toList()

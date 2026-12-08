@@ -192,11 +192,12 @@ public interface InterceptorLogger { public fun log(level: Level, message: Strin
 public interface Clock { public fun nowEpochMilliseconds(): Long }            // 시각 표시용. 대기는 코루틴 시간
 public class InterceptedCall internal constructor(/* id, state, method, url, ... */)   // 코어만 만든다
 public class NetworkInterceptorConfig private constructor(builder: Builder) {
-    public val startupWaitMilliseconds: Long        // 기본 3_000
-    public val breakpointTimeoutMilliseconds: Long  // 기본 30_000
+    public val startupWaitMilliseconds: Long        // 기본 3_000, 0 이상(아니면 build()가 IllegalArgumentException)
+    public val breakpointTimeoutMilliseconds: Long  // 기본 30_000, 1 이상. Long.MAX_VALUE까지 허용(마감 시각은 포화)
     public val reporter: CallReporter?              // 기본 null
     public val logger: InterceptorLogger?           // 기본 null(플랫폼 기본: 코어는 없음, :necto는 Logcat)
-    public val clock: Clock                         // 기본 Clock.System
+    public val clock: Clock                         // 기본 Clock.System. 절대 시각(시작·멈춤·마감 시각)에만 쓴다
+    public val timeSource: TimeSource               // 기본 TimeSource.Monotonic. 걸린 시간·남은 시간에 쓴다
     public val scope: CoroutineScope?               // 기본 null(코어가 SupervisorJob + Dispatchers.Default로 만듦)
     public fun toBuilder(): Builder
     public class Builder() { /* 같은 이름의 var들 */ public fun build(): NetworkInterceptorConfig }
@@ -212,7 +213,7 @@ public class NetworkInterceptorCore(storage: RuleStorage, connection: Connection
 - 모든 모듈의 JVM/Android 컴파일은 `-Xjvm-default=all`로 해서, 앱이 구현하는 공개 인터페이스(`RuleStorage`, `CallReporter`, `ConnectionState`, `Clock`, `InterceptorLogger`)에 기본 구현이 있는 메서드를 더해도 바이너리 호환이 유지된다.
 - `scope`가 취소되면(코어 생성 전이어도) 호출은 기다리지 않고 진행하고, 저장 규칙을 아직 읽지 못했으면 그 세션에는 저장 파일을 쓰지 않는다.
 
-- 대기(시작 대기, 중단점 타임아웃)는 코루틴 `delay`·`withTimeout`으로 해서 `kotlinx-coroutines-test` 가상 시간으로 시험한다. 이벤트의 `pausedAtMilliseconds` 같은 표시 시각만 `Clock`에서 읽는다.
+- 대기(시작 대기, 중단점 타임아웃)는 코루틴 `delay`·`withTimeout`으로 해서 `kotlinx-coroutines-test` 가상 시간으로 시험한다. 걸린 시간(`durationMilliseconds`)과 남은 시간(`remainingMilliseconds`)은 단조 시계 `timeSource`로 재서, 기기 시계를 바꿔도 실제 타임아웃과 어긋나지 않는다(테스트는 `testScheduler.timeSource`를 넣는다). `Clock`에서는 계약이 Unix epoch로 정한 절대 시각만 읽는다: 시작 시각, `pausedAtMilliseconds`, 그리고 `deadlineAtMilliseconds`(= 보낼 때의 벽시계 + 단조 시계로 잰 남은 시간, `Long.MAX_VALUE`에서 포화).
 - 코어는 자체 `CoroutineScope`(SupervisorJob)를 가진다. 연결 상태 구독, 저장 쓰기, 타임아웃이 여기서 돈다.
 
 ### 어댑터↔코어 인터페이스 (Kotlin 형태)

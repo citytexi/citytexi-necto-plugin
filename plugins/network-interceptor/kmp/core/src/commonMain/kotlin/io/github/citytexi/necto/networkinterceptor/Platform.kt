@@ -2,6 +2,7 @@ package io.github.citytexi.necto.networkinterceptor
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.time.TimeSource
 
 public interface ConnectionState {
     public val isConnected: StateFlow<Boolean>
@@ -70,11 +71,22 @@ internal expect fun currentEpochMilliseconds(): Long
  * property, so adding options never changes an existing constructor or function signature.
  */
 public class NetworkInterceptorConfig private constructor(builder: Builder) {
-    /** Contract section 2 startup wait: how long a matching call waits for Necto after the core is created. */
-    public val startupWaitMilliseconds: Long = builder.startupWaitMilliseconds
+    /**
+     * Contract section 2 startup wait: how long a matching call waits for Necto after the core is created. 0 or more;
+     * [Builder.build] throws [IllegalArgumentException] for a negative value.
+     */
+    public val startupWaitMilliseconds: Long = builder.startupWaitMilliseconds.also {
+        require(it >= 0) { "startupWaitMilliseconds must be 0 or more: $it" }
+    }
 
-    /** Contract section 7: how long a breakpoint stays paused before it ends as `timeout`. */
-    public val breakpointTimeoutMilliseconds: Long = builder.breakpointTimeoutMilliseconds
+    /**
+     * Contract section 7: how long a breakpoint stays paused before it ends as `timeout`. 1 or more; [Builder.build]
+     * throws [IllegalArgumentException] otherwise. A huge value (up to [Long.MAX_VALUE]) is allowed: the reported
+     * `deadlineAtMilliseconds` then saturates at [Long.MAX_VALUE] instead of overflowing.
+     */
+    public val breakpointTimeoutMilliseconds: Long = builder.breakpointTimeoutMilliseconds.also {
+        require(it > 0) { "breakpointTimeoutMilliseconds must be 1 or more: $it" }
+    }
 
     /** Where calls that a rule changed are reported. Null reports nothing. */
     public val reporter: CallReporter? = builder.reporter
@@ -82,8 +94,19 @@ public class NetworkInterceptorConfig private constructor(builder: Builder) {
     /** Where the core logs. Null means the platform default: nothing for the core alone, Logcat in `:necto`. */
     public val logger: InterceptorLogger? = builder.logger
 
-    /** Wall clock for displayed times. Waiting uses coroutine time, not this clock. */
+    /**
+     * Wall clock, read only for the absolute times the contract defines as Unix epoch times: a call's start time,
+     * a breakpoint's `pausedAtMilliseconds`, and `deadlineAtMilliseconds` (wall clock now plus the remaining time).
+     * Changing the device clock moves these times only. Waiting uses coroutine time, and durations use [timeSource].
+     */
     public val clock: Clock = builder.clock
+
+    /**
+     * Monotonic time for elapsed and remaining times: a reported call's `durationMilliseconds` and a breakpoint's
+     * `remainingMilliseconds`, so a device clock change does not move them. Defaults to [TimeSource.Monotonic];
+     * tests can pass the virtual time source of `kotlinx-coroutines-test` (`testScheduler.timeSource`).
+     */
+    public val timeSource: TimeSource = builder.timeSource
 
     /**
      * Runs rule loading, the startup wait timer, connection tracking and debounced saves. Null means the core
@@ -104,6 +127,7 @@ public class NetworkInterceptorConfig private constructor(builder: Builder) {
             reporter = config.reporter
             logger = config.logger
             clock = config.clock
+            timeSource = config.timeSource
             scope = config.scope
         }
 
@@ -121,6 +145,9 @@ public class NetworkInterceptorConfig private constructor(builder: Builder) {
 
         /** See [NetworkInterceptorConfig.clock]. */
         public var clock: Clock = Clock.System
+
+        /** See [NetworkInterceptorConfig.timeSource]. */
+        public var timeSource: TimeSource = TimeSource.Monotonic
 
         /** See [NetworkInterceptorConfig.scope]. */
         public var scope: CoroutineScope? = null

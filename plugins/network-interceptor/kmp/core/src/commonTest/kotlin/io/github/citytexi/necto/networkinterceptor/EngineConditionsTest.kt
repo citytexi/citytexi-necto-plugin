@@ -155,6 +155,20 @@ class EngineConditionsTest {
         assertEquals(BASE_TIME, completed.startedAtMilliseconds)
     }
 
+    /** Contract section 8: the duration is elapsed time, so a device clock change during the call does not move it. */
+    @Test fun reportedDurationIgnoresWallClockChanges() = runTest {
+        val f = engineFixture()
+        f.addRule(modifyRule("m", "request", setHeaderOp("X-A", "1")))
+        assertIs<RequestDecision.Proceed>(f.core.beginCall("c1", request()))
+        advanceTimeBy(500)
+        f.wall.offsetMilliseconds = -3_600_000 // the user set the clock back an hour
+        assertIs<ResponseDecision.Deliver>(f.core.receiveResponse("c1", response(204)))
+        f.core.endCall("c1", CallOutcome.COMPLETED)
+        val completed = f.reporter.calls.last()
+        assertEquals(BASE_TIME, completed.startedAtMilliseconds)
+        assertEquals(500L, completed.durationMilliseconds)
+    }
+
     @Test fun reporterGetsFailedForAbortedCall() = runTest {
         val f = engineFixture()
         f.addRule(breakpointRule("bp", "request"))

@@ -33,6 +33,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /** Which message a stage works on. [wire] is the contract's `target` value. */
 internal enum class Target(val wire: String) { REQUEST("request"), RESPONSE("response") }
@@ -96,7 +98,13 @@ internal class Side(val presence: BodyPresence, var message: Message) {
 }
 
 /** Per-call state, keyed by `callId`. Matching always uses [original] (contract section 6 "매칭은 원래 값으로"). */
-internal class CallState(val callId: String, val original: RequestHead, val startedAtMilliseconds: Long) {
+internal class CallState(
+    val callId: String,
+    val original: RequestHead,
+    val startedAtMilliseconds: Long,
+    /** Monotonic start, for the duration: a wall clock change during the call must not move it. */
+    val startMark: TimeMark,
+) {
     val normalizedUrl: String = normalizeUrl(original.url)
     var method: String = original.method
     var url: String = original.url
@@ -158,6 +166,7 @@ internal class Engine(
     private val reporter: CallReporter?,
     private val logger: InterceptorLogger,
     private val clock: Clock,
+    private val timeSource: TimeSource,
     private val awaitLoaded: suspend () -> Unit,
 ) {
     private val lock = SynchronizedObject()
@@ -167,7 +176,7 @@ internal class Engine(
     private val responseStages: List<Stage> = listOf(ModifyStage(Target.RESPONSE), BreakpointStage(Target.RESPONSE))
 
     suspend fun beginCall(callId: String, head: RequestHead): RequestStep {
-        val call = CallState(callId, head, clock.nowEpochMilliseconds())
+        val call = CallState(callId, head, clock.nowEpochMilliseconds(), timeSource.markNow())
         synchronized(lock) { calls[callId] = call }
         awaitLoaded()
         if (!gate.isConnected) {
@@ -383,7 +392,7 @@ internal class Engine(
             responseBody = response?.let { side ->
                 side.currentBody() ?: call.mockBytes?.takeIf { side.needsCapture }?.let { CapturedBody { bytes = it } }
             },
-            durationMilliseconds = if (isEnd) clock.nowEpochMilliseconds() - call.startedAtMilliseconds else null,
+            durationMilliseconds = if (isEnd) call.startMark.elapsedNow().inWholeMilliseconds else null,
             errorSummary = errorSummary,
         )
         try {

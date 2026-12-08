@@ -52,8 +52,8 @@ public class NetworkInterceptorCore(
 
     // Created here so the startup wait window opens when the core is created (contract section 2).
     private val gate = Gate(connection, config.startupWaitMilliseconds, scope)
-    private val breakpoints = BreakpointQueue(clock, config.breakpointTimeoutMilliseconds, gate)
-    private val engine = Engine(store, gate, breakpoints, PassThroughTokens(), config.reporter, logger, clock) { loaded.await() }
+    private val breakpoints = BreakpointQueue(clock, config.timeSource, config.breakpointTimeoutMilliseconds, gate)
+    private val engine = Engine(store, gate, breakpoints, PassThroughTokens(), config.reporter, logger, clock, config.timeSource) { loaded.await() }
 
     public val handlers: InterceptorHandlers = CoreHandlers(store, breakpoints) { loaded.await() }
 

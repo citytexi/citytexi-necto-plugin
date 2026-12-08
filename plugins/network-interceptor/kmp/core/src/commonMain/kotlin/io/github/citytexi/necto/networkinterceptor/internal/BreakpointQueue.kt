@@ -20,6 +20,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.random.Random
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /** How a paused call continues (contract section 7). */
 internal sealed class PauseResult {
@@ -46,6 +48,7 @@ internal sealed class PauseResult {
  */
 internal class BreakpointQueue(
     private val clock: Clock,
+    private val timeSource: TimeSource,
     private val timeoutMilliseconds: Long,
     private val gate: Gate,
 ) {
@@ -57,7 +60,8 @@ internal class BreakpointQueue(
         val response: JsonObject?,
         val snapshot: PausedSnapshot,
         val pausedAtMilliseconds: Long,
-        val deadlineAtMilliseconds: Long,
+        /** Monotonic pause time: remaining time is measured from it, never from the wall clock. */
+        val pausedMark: TimeMark,
         val disconnectEpoch: Long,
     ) {
         val outcome = CompletableDeferred<PauseResult>()
@@ -88,7 +92,6 @@ internal class BreakpointQueue(
         response: JsonObject?,
         snapshot: PausedSnapshot,
     ): PauseResult {
-        val now = clock.nowEpochMilliseconds()
         val entry = Pending(
             id = newInterceptId(idPrefix),
             ruleId = ruleId,
@@ -96,8 +99,8 @@ internal class BreakpointQueue(
             request = request,
             response = response,
             snapshot = snapshot,
-            pausedAtMilliseconds = now,
-            deadlineAtMilliseconds = now + timeoutMilliseconds,
+            pausedAtMilliseconds = clock.nowEpochMilliseconds(),
+            pausedMark = timeSource.markNow(),
             // Read before registering: any disconnect from here on grows the epoch past this value.
             disconnectEpoch = gate.disconnectEpoch.value,
         )
@@ -197,13 +200,18 @@ internal class BreakpointQueue(
     }
 
     private fun pausedJson(entry: Pending): JsonObject {
-        val remaining = (entry.deadlineAtMilliseconds - clock.nowEpochMilliseconds()).coerceAtLeast(0)
+        // Contract section 7: remaining = deadlineAt - send time, both in wall clock terms. The remaining time comes
+        // from the monotonic mark (as the real timeout does), and deadlineAt is the wall clock now plus it, so a device
+        // clock change moves only deadlineAt, the way the contract defines it.
+        val elapsed = entry.pausedMark.elapsedNow().inWholeMilliseconds.coerceAtLeast(0)
+        val remaining = (timeoutMilliseconds - elapsed).coerceAtLeast(0)
+        val deadlineAt = saturatingAdd(clock.nowEpochMilliseconds(), remaining)
         val intercept = buildMap<String, JsonElement> {
             put("id", JsonPrimitive(entry.id))
             put("ruleId", JsonPrimitive(entry.ruleId))
             put("target", JsonPrimitive(entry.target))
             put("pausedAtMilliseconds", JsonPrimitive(entry.pausedAtMilliseconds))
-            put("deadlineAtMilliseconds", JsonPrimitive(entry.deadlineAtMilliseconds))
+            put("deadlineAtMilliseconds", JsonPrimitive(deadlineAt))
             put("remainingMilliseconds", JsonPrimitive(remaining))
             put("request", entry.request)
             entry.response?.let { put("response", it) }
@@ -235,6 +243,9 @@ internal class BreakpointQueue(
             val hex = hex(bytes)
             return "$prefix-${hex.substring(0, 4)}-${hex.substring(4, 8)}-${hex.substring(8, 12)}-${hex.substring(12)}"
         }
+
+        /** [a] + [b] for b >= 0, held at [Long.MAX_VALUE] instead of wrapping to a negative number. */
+        fun saturatingAdd(a: Long, b: Long): Long = if (a > Long.MAX_VALUE - b) Long.MAX_VALUE else a + b
 
         fun randomHex(byteCount: Int): String = hex(Random.Default.nextBytes(byteCount))
 
