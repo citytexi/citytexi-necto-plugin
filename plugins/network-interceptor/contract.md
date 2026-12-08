@@ -463,7 +463,7 @@ RFC 6902 operation은 `{ "op": "add" | "remove" | "replace" | "move" | "copy" | 
 | `streamingBody` | 바디 내용이 필요한데 스트리밍 바디라 읽지 않았다 |
 | `bodyNotReadable` | 바디 내용이 필요한데 어댑터가 바디를 볼 수 없다(`bodyUnavailable: "notReadable"`) |
 | `unsupportedOperation` | 이 앱 버전이 모르거나 형식이 맞지 않는 operation이 있다. 규칙은 적용하지 않는다 |
-| `unsupportedAction` | 이 앱 버전이 모르는 `action.type`이다. 규칙은 적용하지 않고 `remaining`을 소비하지 않는다 |
+| `unsupportedAction` | 이 앱 버전이 모르는 `action.type`이거나, 저장된 `mock` 응답을 쓸 수 없다(다른 앱 버전이 저장한 형식이 맞지 않음). 규칙은 적용하지 않고 `remaining`을 소비하지 않는다 |
 
 값은 나중에 늘 수 있다. 패널은 모르는 값을 그대로 보여 주고, `message`(사람이 읽는 설명)를 함께 보여 준다. `atMilliseconds`는 실패 시각(Unix epoch 밀리초)이다.
 

@@ -71,5 +71,6 @@ fun createClient(core: NetworkInterceptorCore?): HttpClient = HttpClient {
 - 직접 만든 `HttpResponseValidator { validateResponse { ... } }`는 규칙이 적용되기 전의 서버 응답을 본다.
 - 목 응답으로 만든 3xx는 따라가지 않는다.
 - 중단점에서 멈춘 시간은 `HttpTimeout`이 세지 않는다.
+- `expectSuccess`일 때 실패 응답 예외(`ResponseException`)는 플러그인이 체인 밖에서 던지므로 `HttpRequestRetry`의 `retryOnException`은 이 예외를 보지 않는다. `retryOnServerErrors`는 영향이 없다.
 - 목 응답이나 바꾼 응답은 `receivePipeline`을 보는 관찰자(예: `Logging`의 응답 훅)에 보이지 않는다.
 - iOS에서는 `Content-Encoding`이 있는 응답을 당분간 읽을 수 없는 바디로 보고한다(Darwin 후속 작업 #8).

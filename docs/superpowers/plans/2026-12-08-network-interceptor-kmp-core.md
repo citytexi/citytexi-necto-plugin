@@ -4,7 +4,7 @@
 
 **Goal:** 계약(`plugins/network-interceptor/contract.md`)을 구현한 Kotlin 코어, Ktor 어댑터, Android Necto 등록 모듈을 `io.github.citytexi:network-interceptor-{core,ktor,necto}`로 빌드·테스트할 수 있게 만든다.
 
-**Architecture:** `:core`는 Necto를 모르는 순수 KMP 엔진(규칙 저장, 매칭, 적용 순서, 중단점, 핸들러 로직)이다. `:ktor`는 `:core`에만 의존하는 Ktor `on(Send)` 플러그인이다. `:necto`는 Android 전용으로 `NectoPlugin` 등록·패널 리소스·연결 판정·보고를 맡고 앱은 `debugImplementation`으로 넣는다.
+**Architecture:** `:core`는 Necto를 모르는 순수 KMP 엔진(규칙 저장, 매칭, 적용 순서, 중단점, 핸들러 로직)이다. `:ktor`는 `:core`에만 의존하는 Ktor 플러그인으로, `HttpRequestPipeline.Send` 바로 앞에 끼운 자체 단계에서 일한다. `:necto`는 Android 전용으로 `NectoPlugin` 등록·패널 리소스·연결 판정·보고를 맡고 앱은 `debugImplementation`으로 넣는다.
 
 **Tech Stack:** Kotlin 2.0.21 Multiplatform, AGP 8.7.3, Gradle 8.14.3, JDK 17, kotlinx-coroutines 1.9.0, kotlinx-serialization-json 1.7.3, kotlinx-atomicfu 0.26.1(공통 코드 잠금), Ktor 3.0.3, OkHttp 4.12.0, Necto Android SDK 0.3.2(JitPack), `com.vanniktech.maven.publish` 0.30.0.
 
