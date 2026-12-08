@@ -48,7 +48,11 @@ public class NetworkInterceptorCore(
     /** A core with every option at its default ([NetworkInterceptorConfig.Default]). */
     public constructor(storage: RuleStorage, connection: ConnectionState) : this(storage, connection, NetworkInterceptorConfig.Default)
 
-    private val logger = config.logger ?: InterceptorLogger.None
+    /**
+     * The app's logger ([NetworkInterceptorConfig.logger]), or one that drops everything. Adapters log through it
+     * too, so the app sees the core's and the adapters' messages in one place.
+     */
+    public val logger: InterceptorLogger = config.logger ?: InterceptorLogger.None
     private val clock = config.clock
     /** The scope this core made because none was injected; null when [NetworkInterceptorConfig.scope] was given. */
     private val ownScope: CoroutineScope? = if (config.scope == null) CoroutineScope(SupervisorJob() + Dispatchers.Default) else null

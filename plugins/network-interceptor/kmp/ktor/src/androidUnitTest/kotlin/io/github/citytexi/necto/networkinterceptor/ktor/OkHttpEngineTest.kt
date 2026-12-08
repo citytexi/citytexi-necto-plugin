@@ -9,10 +9,14 @@ import io.ktor.client.engine.okhttp.OkHttpConfig
 import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.compression.ContentEncoding
 import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.contentType
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -248,5 +252,34 @@ class OkHttpEngineTest {
         }
         observer.cancel()
         assertEquals(0, server.requestCount)
+    }
+
+    @Test fun editedContentTypeReachesTheServer() = runBlocking {
+        // A header-only edit on a bytes body: OkHttp's engine must not fall back to the original body's media type.
+        t.addRule(modifyRule("req", base, "request", """[{"op":"setHeader","name":"Content-Type","value":"application/json"}]"""))
+        server.enqueue(MockResponse().setBody("ok"))
+        client().use { client ->
+            client.post("${base}ct") {
+                contentType(ContentType.Text.Plain)
+                setBody("{}")
+            }
+        }
+        assertEquals(listOf("application/json"), takeRequest().headers.values(HttpHeaders.ContentType))
+    }
+
+    @Test fun unparsableEditedContentTypeReachesTheServerAsGiven() = runBlocking {
+        t.addRule(modifyRule("req", base, "request", """[{"op":"setHeader","name":"Content-Type","value":"json"}]"""))
+        server.enqueue(MockResponse().setBody("ok"))
+        client().use { client ->
+            val response = client.post("${base}ct") {
+                contentType(ContentType.Text.Plain)
+                setBody("hello")
+            }
+            assertEquals("ok", response.bodyAsText())
+        }
+        val request = takeRequest()
+        assertEquals(listOf("json"), request.headers.values(HttpHeaders.ContentType))
+        assertEquals("hello", request.body.readUtf8())
+        assertEquals(1, t.hitCount("req"))
     }
 }

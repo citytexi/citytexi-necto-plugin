@@ -206,6 +206,7 @@ public class NetworkInterceptorConfig private constructor(builder: Builder) {
 public fun NetworkInterceptorConfig(block: NetworkInterceptorConfig.Builder.() -> Unit): NetworkInterceptorConfig
 public class NetworkInterceptorCore(storage: RuleStorage, connection: ConnectionState, config: NetworkInterceptorConfig) {
     public constructor(storage: RuleStorage, connection: ConnectionState)  // NetworkInterceptorConfig.Default
+    public val logger: InterceptorLogger   // config.logger, 없으면 InterceptorLogger.None. 어댑터도 이것으로 로그를 남긴다
     override fun close()   // AutoCloseable: 코어가 직접 만든 scope만 취소한다. 넘긴 scope는 그대로. 여러 번 불러도 된다
 }
 ```
@@ -356,6 +357,7 @@ public val NetworkInterceptorKtor: ClientPlugin<NetworkInterceptorKtorConfig>
 - 위치: `HttpRequestPipeline.Send` 바로 앞에 끼운 requestPipeline 단계. `on(Send)`는 쓰지 않는다. Ktor는 `HttpRedirect`를 사용자 플러그인보다 먼저 설치하므로 `on(Send)` 훅은 리다이렉트 루프 안쪽이 되기 때문이다. 이 단계는 `HttpSend` 인터셉터(`HttpRedirect`, `HttpRequestRetry`) 전부의 바깥이라 설치 순서와 관계없이 앱 코드가 만든 요청으로 한 번 매칭하고 최종 응답에 규칙을 적용한다(계약 6절 "호출 단위"). 필요한 설치 순서는 없다.
 - `expectSuccess`: 안쪽 체인은 `expectSuccess = false`로 돌려 서버의 오류 응답도 응답 규칙을 거치게 한다. 앱 요청이 `expectSuccess`이고 앱이 받는 최종 응답의 상태가 300 이상이면 플러그인이 그 상태에 맞는 Ktor 자체 응답 예외를 던진다.
 - 요청: `HttpRequestBuilder`의 메서드, URL(정규화), 앱이 설정한 헤더로 `RequestHead`를 만든다. `BodyPresence`는 `OutgoingContent` 종류로 정한다(`NoContent` → NONE, `ProtocolUpgrade` → STREAMING, 그 밖 → READABLE).
+- 바뀐 요청 헤드의 `Content-Type`: Ktor `ContentType`으로 파싱되면 바디의 content type으로 쓴다. 파싱되지 않는 값(`json`처럼 코어의 헤더 검사는 통과하지만 미디어 타입 형식이 아닌 값)은 버리지 않고 바디의 content 헤더로 그대로 보내고(엔진은 파싱된 content type이 없으면 이 헤더를 쓴다) `logger`에 WARN을 남긴다. 바이트 바디는 래퍼가 아니라 새 바이트 바디로 감싼다. OkHttp 엔진은 래퍼를 벗겨 원래 바디의 미디어 타입을 쓰므로, 래퍼로 두면 수정한 `Content-Type`이 원래 값으로 덮인다.
 - `NeedBody`일 때만 요청 바디를 524288 + 1바이트까지 읽고, `Unchanged`면 읽은 앞부분과 나머지를 이어 원래 바디 전체를 보낸다.
 - `Respond`(목): 서버로 보내지 않고 응답을 만든 뒤 그 헤드로 `receiveResponse`를 부른다.
 - 응답: `NeedBody`일 때만 응답 바디를 읽는다. `Unchanged`면 앞부분과 나머지 채널을 이어 넘긴다. 바디 내용이 필요 없으면 스트리밍을 건드리지 않는다.

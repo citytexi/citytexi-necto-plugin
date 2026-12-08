@@ -7,6 +7,7 @@ import io.github.citytexi.necto.networkinterceptor.BodyPresence
 import io.github.citytexi.necto.networkinterceptor.CallOutcome
 import io.github.citytexi.necto.networkinterceptor.CapturedBody
 import io.github.citytexi.necto.networkinterceptor.Header
+import io.github.citytexi.necto.networkinterceptor.InterceptorLogger
 import io.github.citytexi.necto.networkinterceptor.NetworkInterceptorCore
 import io.github.citytexi.necto.networkinterceptor.PASS_THROUGH_HEADER
 import io.github.citytexi.necto.networkinterceptor.RequestDecision
@@ -247,7 +248,20 @@ private class KtorCall(
             for (header in head.headers) {
                 when (header.name.lowercase()) {
                     !in CONTENT_HEADERS -> request.headers.append(header.name, header.value)
-                    HttpHeaders.ContentType.lowercase() -> contentType = parseContentType(header.value)
+                    HttpHeaders.ContentType.lowercase() -> {
+                        val parsed = parseContentType(header.value)
+                        if (parsed != null) {
+                            contentType = parsed
+                        } else {
+                            // Passes the core's header check but is not a media type Ktor can parse ("json"). Sent
+                            // as given: engines take a content header when the body has no parsed content type.
+                            append(header.name, header.value)
+                            core.logger.log(
+                                InterceptorLogger.Level.WARN,
+                                "network-interceptor: Content-Type \"${header.value}\" is not a media type Ktor can parse; sending it as given",
+                            )
+                        }
+                    }
                     HttpHeaders.ContentLength.lowercase() -> Unit // Ktor sets it from the body.
                     else -> append(header.name, header.value)
                 }

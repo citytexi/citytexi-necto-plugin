@@ -6,6 +6,7 @@ import io.github.citytexi.necto.networkinterceptor.CallReporter
 import io.github.citytexi.necto.networkinterceptor.Clock
 import io.github.citytexi.necto.networkinterceptor.ConnectionState
 import io.github.citytexi.necto.networkinterceptor.InterceptedCall
+import io.github.citytexi.necto.networkinterceptor.InterceptorLogger
 import io.github.citytexi.necto.networkinterceptor.NetworkInterceptorConfig
 import io.github.citytexi.necto.networkinterceptor.NetworkInterceptorCore
 import io.github.citytexi.necto.networkinterceptor.RuleStorage
@@ -15,6 +16,7 @@ import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.engine.mergeHeaders
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.ServerResponseException
@@ -84,10 +86,18 @@ private class RecordingReporter : CallReporter {
 
 private const val URL = "https://api.example.com/users/1"
 
-private class Fixture(val core: NetworkInterceptorCore, val reporter: RecordingReporter)
+private class RecordingLogger : InterceptorLogger {
+    val lines = mutableListOf<Pair<InterceptorLogger.Level, String>>()
+    override fun log(level: InterceptorLogger.Level, message: String) {
+        lines += level to message
+    }
+}
+
+private class Fixture(val core: NetworkInterceptorCore, val reporter: RecordingReporter, val logger: RecordingLogger)
 
 private fun TestScope.fixture(connected: Boolean = true): Fixture {
     val reporter = RecordingReporter()
+    val logger = RecordingLogger()
     val clock = object : Clock {
         override fun nowEpochMilliseconds(): Long = testScheduler.currentTime
     }
@@ -97,11 +107,12 @@ private fun TestScope.fixture(connected: Boolean = true): Fixture {
         config = NetworkInterceptorConfig {
             startupWaitMilliseconds = 0
             this.reporter = reporter
+            this.logger = logger
             this.clock = clock
             scope = backgroundScope
         },
     )
-    return Fixture(core, reporter)
+    return Fixture(core, reporter, logger)
 }
 
 private fun TestScope.mockEngine(
@@ -211,6 +222,29 @@ class KtorPluginTest {
         assertEquals("1", sent.headers["X-Added"])
         assertEquals("hello", sent.body.toByteArray().decodeToString())
         assertEquals(ContentType.Text.Plain, sent.body.contentType?.withoutParameters())
+    }
+
+    @Test fun unparsableEditedContentTypeIsSentAsGiven() = runTest {
+        val f = fixture()
+        // Passes the core's header check (visible ASCII) but is not a media type Ktor's ContentType can parse.
+        f.addRule(modifyRule("r", "request", """[{"op":"setHeader","name":"Content-Type","value":"json"}]"""))
+        val engine = mockEngine { respond("ok") }
+        client(engine, f.core).post(URL) {
+            contentType(ContentType.Text.Plain)
+            setBody("hello")
+        }
+        val sent = engine.requestHistory.single()
+        // What an engine puts on the wire: Ktor engines build their headers with mergeHeaders.
+        val wire = mutableListOf<Pair<String, String>>()
+        @OptIn(io.ktor.utils.io.InternalAPI::class)
+        mergeHeaders(sent.headers, sent.body) { name, value -> wire += name to value }
+        assertEquals(listOf("json"), wire.filter { it.first.equals(HttpHeaders.ContentType, ignoreCase = true) }.map { it.second })
+        assertEquals("hello", sent.body.toByteArray().decodeToString())
+        assertEquals(1, f.hitCount("r"))
+        assertTrue(
+            f.logger.lines.any { (level, line) -> level == InterceptorLogger.Level.WARN && line.contains("\"json\"") },
+            "logs: ${f.logger.lines}",
+        )
     }
 
     @Test fun responseModifyReachesApp() = runTest {

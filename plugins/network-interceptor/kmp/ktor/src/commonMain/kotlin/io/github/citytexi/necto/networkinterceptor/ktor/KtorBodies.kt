@@ -113,8 +113,13 @@ internal object KtorBodies {
 
     fun replacedRequest(bytes: ByteArray, meta: BodyMeta): OutgoingContent = BytesContent(bytes, meta)
 
-    /** [original] with the content type and content headers of a changed request head. */
-    fun withMeta(original: OutgoingContent, meta: BodyMeta): OutgoingContent = MetaContent(original, meta)
+    /**
+     * [original] with the content type and content headers of a changed request head. A bytes body becomes a new
+     * bytes body, not a wrapper: engines unwrap a [OutgoingContent.ContentWrapper] and the OkHttp engine then takes
+     * the media type of the wrapped body, which would undo an edited `Content-Type`.
+     */
+    fun withMeta(original: OutgoingContent, meta: BodyMeta): OutgoingContent =
+        bytesOf(original)?.let { BytesContent(it, meta) } ?: MetaContent(original, meta)
 
     /** The response body as the engine gave it, before the receive pipeline decodes anything. */
     @OptIn(InternalAPI::class)
