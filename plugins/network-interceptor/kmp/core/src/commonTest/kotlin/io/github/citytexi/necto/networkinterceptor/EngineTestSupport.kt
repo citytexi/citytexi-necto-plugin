@@ -65,11 +65,13 @@ internal fun TestScope.engineFixture(
     val core = NetworkInterceptorCore(
         storage = storage,
         connection = connection,
-        config = NetworkInterceptorConfig(startupWaitMilliseconds = startupWaitMilliseconds),
-        reporter = reporter,
-        logger = logger,
-        clock = clock,
-        scope = backgroundScope,
+        config = NetworkInterceptorConfig {
+            this.startupWaitMilliseconds = startupWaitMilliseconds
+            this.reporter = reporter
+            this.logger = logger
+            this.clock = clock
+            scope = backgroundScope
+        },
     )
     return EngineFixture(core, connection, reporter, logger)
 }

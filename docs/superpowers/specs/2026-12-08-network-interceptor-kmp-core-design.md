@@ -187,14 +187,30 @@ NetworkInterceptorCore          // 앱에 하나. 아래를 묶고 어댑터·�
 ```kotlin
 public interface ConnectionState { public val isConnected: StateFlow<Boolean> }
 public interface RuleStorage { public suspend fun read(): ByteArray?; public suspend fun write(bytes: ByteArray) }
-public interface CallReporter { public fun report(record: InterceptedCall) }   // Android: NectoNetworkReporting으로 변환
+public interface CallReporter { public fun report(call: InterceptedCall) }     // Android: NectoNetworkReporting으로 변환
 public interface InterceptorLogger { public fun log(level: Level, message: String) }
 public interface Clock { public fun nowEpochMilliseconds(): Long }            // 시각 표시용. 대기는 코루틴 시간
-public class NetworkInterceptorConfig(
-    public val startupWaitMilliseconds: Long = 3_000,
-    public val breakpointTimeoutMilliseconds: Long = 30_000,
-)
+public class InterceptedCall internal constructor(/* id, state, method, url, ... */)   // 코어만 만든다
+public class NetworkInterceptorConfig private constructor(builder: Builder) {
+    public val startupWaitMilliseconds: Long        // 기본 3_000
+    public val breakpointTimeoutMilliseconds: Long  // 기본 30_000
+    public val reporter: CallReporter?              // 기본 null
+    public val logger: InterceptorLogger?           // 기본 null(플랫폼 기본: 코어는 없음, :necto는 Logcat)
+    public val clock: Clock                         // 기본 Clock.System
+    public val scope: CoroutineScope?               // 기본 null(코어가 SupervisorJob + Dispatchers.Default로 만듦)
+    public fun toBuilder(): Builder
+    public class Builder() { /* 같은 이름의 var들 */ public fun build(): NetworkInterceptorConfig }
+    public companion object { public val Default: NetworkInterceptorConfig }
+}
+public fun NetworkInterceptorConfig(block: NetworkInterceptorConfig.Builder.() -> Unit): NetworkInterceptorConfig
+public class NetworkInterceptorCore(storage: RuleStorage, connection: ConnectionState, config: NetworkInterceptorConfig) {
+    public constructor(storage: RuleStorage, connection: ConnectionState)  // NetworkInterceptorConfig.Default
+}
 ```
+
+- 선택 협력자(reporter, logger, clock, scope)와 설정은 모두 `NetworkInterceptorConfig`에 둔다. 새 옵션은 빌더 속성으로만 더하므로 기존 생성자·함수의 JVM 시그니처가 바뀌지 않는다. Kotlin 기본 인자 생성자는 인자를 더하면 합성 `$default` 시그니처가 바뀌어 이미 컴파일된 앱이 깨지므로 공개 생성자에 기본 인자를 쓰지 않는다(내 판단).
+- 모든 모듈의 JVM/Android 컴파일은 `-Xjvm-default=all`로 해서, 앱이 구현하는 공개 인터페이스(`RuleStorage`, `CallReporter`, `ConnectionState`, `Clock`, `InterceptorLogger`)에 기본 구현이 있는 메서드를 더해도 바이너리 호환이 유지된다.
+- `scope`가 취소되면(코어 생성 전이어도) 호출은 기다리지 않고 진행하고, 저장 규칙을 아직 읽지 못했으면 그 세션에는 저장 파일을 쓰지 않는다.
 
 - 대기(시작 대기, 중단점 타임아웃)는 코루틴 `delay`·`withTimeout`으로 해서 `kotlinx-coroutines-test` 가상 시간으로 시험한다. 이벤트의 `pausedAtMilliseconds` 같은 표시 시각만 `Clock`에서 읽는다.
 - 코어는 자체 `CoroutineScope`(SupervisorJob)를 가진다. 연결 상태 구독, 저장 쓰기, 타임아웃이 여기서 돈다.
@@ -293,17 +309,17 @@ public enum class CallOutcome { COMPLETED, FAILED, CANCELLED }
 ### Android 등록 (`:necto`)
 
 ```kotlin
-public class NetworkInterceptorPlugin(
-    context: Context,
-    config: NetworkInterceptorConfig = NetworkInterceptorConfig(),
-    reporting: NectoNetworkReporting? = null,
-) : NectoPlugin {
+public class NetworkInterceptorPlugin : NectoPlugin {
+    public constructor(context: Context)
+    public constructor(context: Context, config: NetworkInterceptorConfig)
+    public constructor(context: Context, reporting: NectoNetworkReporting?)
+    public constructor(context: Context, config: NetworkInterceptorConfig, reporting: NectoNetworkReporting?)
     public val core: NetworkInterceptorCore
     override val id: String = "com.citytexi.network-interceptor"
     override val panel: NectoPluginPanel = NectoPluginPanel.resources("necto-panels/com.citytexi.network-interceptor", …)
     override fun register(necto: NectoRegistrar)
 }
-// 앱(debug 소스셋): NectoAndroid.start(app, listOf(NetworkInterceptorPlugin(app, reporting = networkPlugin)))
+// 앱(debug 소스셋): NectoAndroid.start(app, listOf(NetworkInterceptorPlugin(app, networkPlugin)))
 ```
 
 - `register`는 manifest의 operation 5개를 `handle`/`stream`으로 등록한다. 각 operation의 `inputSchema`·`outputSchema`는 패키지된 `manifest.json`에서 읽어 넘긴다(내 판단: 스키마 원본을 하나로 유지해 드리프트를 막음).

@@ -4,6 +4,7 @@ import im.toss.necto.plugins.NectoNetworkRecord
 import im.toss.necto.plugins.NectoNetworkReporting
 import io.github.citytexi.necto.networkinterceptor.BodyPresence
 import io.github.citytexi.necto.networkinterceptor.CallOutcome
+import io.github.citytexi.necto.networkinterceptor.CallReporter
 import io.github.citytexi.necto.networkinterceptor.CapturedBody
 import io.github.citytexi.necto.networkinterceptor.Header
 import io.github.citytexi.necto.networkinterceptor.InterceptedCall
@@ -35,7 +36,7 @@ class NectoReportingTest {
         responseBody: CapturedBody? = null,
         duration: Long? = null,
         error: String? = null,
-    ) = InterceptedCall(
+    ) = nectoRecord(
         id = "call-1",
         state = state,
         method = "POST",
@@ -52,10 +53,9 @@ class NectoReportingTest {
 
     @Test fun startAndEndReportsBecomeTwoRecordsWithTheSameId() {
         val reporting = RecordingReporting()
-        val reporter = NectoCallReporter(reporting)
-        reporter.report(call(InterceptedCall.State.STARTED))
+        reporting.report(call(InterceptedCall.State.STARTED))
         val bytes = "ok".encodeToByteArray()
-        reporter.report(
+        reporting.report(
             call(
                 InterceptedCall.State.COMPLETED,
                 status = 201,
@@ -92,7 +92,7 @@ class NectoReportingTest {
 
     @Test fun failedCallKeepsItsSummary() {
         val reporting = RecordingReporting()
-        NectoCallReporter(reporting).report(call(InterceptedCall.State.FAILED, duration = 5, error = "aborted"))
+        reporting.report(call(InterceptedCall.State.FAILED, duration = 5, error = "aborted"))
         val record = reporting.records.single()
         assertEquals(NectoNetworkRecord.State.FAILED, record.state)
         assertEquals("aborted", record.errorSummary)
@@ -105,10 +105,12 @@ class NectoReportingTest {
         val plugin = NetworkInterceptorPlugin(
             storage = MemoryRuleStorage(),
             connection = { FakeConnection(true) },
-            config = NetworkInterceptorConfig(startupWaitMilliseconds = 0),
+            config = NetworkInterceptorConfig {
+                startupWaitMilliseconds = 0
+                scope = backgroundScope
+            },
             reporting = reporting,
-            logger = InterceptorLogger.None,
-            scope = backgroundScope,
+            defaultLogger = InterceptorLogger.None,
         )
         plugin.core.handlers.rulesSet(
             json(
@@ -128,5 +130,36 @@ class NectoReportingTest {
         )
         assertEquals("1", reporting.records[0].requestHeaders["X-A"])
         assertEquals(204, reporting.records[1].statusCode)
+    }
+
+    @Test fun configReporterAndNectoReportingBothGetReports() = runTest {
+        val reporting = RecordingReporting()
+        val own = mutableListOf<InterceptedCall>()
+        val plugin = NetworkInterceptorPlugin(
+            storage = MemoryRuleStorage(),
+            connection = { FakeConnection(true) },
+            config = NetworkInterceptorConfig {
+                startupWaitMilliseconds = 0
+                scope = backgroundScope
+                reporter = object : CallReporter {
+                    override fun report(call: InterceptedCall) {
+                        own += call
+                    }
+                }
+            },
+            reporting = reporting,
+            defaultLogger = InterceptorLogger.None,
+        )
+        plugin.core.handlers.rulesSet(
+            json(
+                """{"rule":{"id":"m","enabled":true,"match":{"url":{"type":"glob","value":"*"}},
+                "action":{"type":"modify","target":"request","operations":[{"op":"setHeader","name":"X-A","value":"1"}]}}}""",
+            ),
+        )
+        val head = RequestHead("GET", "https://api.example.com/users/1", emptyList(), BodyPresence.NONE)
+        assertIs<RequestDecision.Proceed>(plugin.core.beginCall("c1", head))
+        plugin.core.endCall("c1", CallOutcome.COMPLETED)
+        assertEquals(2, own.size)
+        assertEquals(own.map { it.id }, reporting.records.map { it.id })
     }
 }

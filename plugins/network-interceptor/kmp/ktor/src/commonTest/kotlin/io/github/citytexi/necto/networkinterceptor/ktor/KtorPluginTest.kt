@@ -94,10 +94,12 @@ private fun TestScope.fixture(connected: Boolean = true): Fixture {
     val core = NetworkInterceptorCore(
         storage = MemoryRuleStorage(),
         connection = FakeConnection(connected),
-        config = NetworkInterceptorConfig(startupWaitMilliseconds = 0),
-        reporter = reporter,
-        clock = clock,
-        scope = backgroundScope,
+        config = NetworkInterceptorConfig {
+            startupWaitMilliseconds = 0
+            this.reporter = reporter
+            this.clock = clock
+            scope = backgroundScope
+        },
     )
     return Fixture(core, reporter)
 }

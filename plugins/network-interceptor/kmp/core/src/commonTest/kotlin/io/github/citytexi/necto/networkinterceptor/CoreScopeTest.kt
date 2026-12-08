@@ -38,8 +38,10 @@ class CoreScopeTest {
         NetworkInterceptorCore(
             storage = storage,
             connection = connection,
-            config = NetworkInterceptorConfig(startupWaitMilliseconds = startupWaitMilliseconds),
-            scope = scope,
+            config = NetworkInterceptorConfig {
+                this.startupWaitMilliseconds = startupWaitMilliseconds
+                this.scope = scope
+            },
         )
 
     private suspend fun NetworkInterceptorCore.ruleCount(): Int =

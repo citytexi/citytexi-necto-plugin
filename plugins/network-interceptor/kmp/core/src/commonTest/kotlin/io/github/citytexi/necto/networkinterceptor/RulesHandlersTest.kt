@@ -39,7 +39,7 @@ private fun setInput(id: String, extra: String = "", index: Int? = null): JsonOb
 
 class RulesHandlersTest {
     private fun TestScope.core(storage: MemStorage = MemStorage()) =
-        NetworkInterceptorCore(storage, Connected, scope = backgroundScope)
+        NetworkInterceptorCore(storage, Connected, NetworkInterceptorConfig { scope = backgroundScope })
 
     private suspend fun InterceptorHandlers.ids(): List<String> =
         rulesList(JsonObject(emptyMap())).jsonObject["rules"]!!.jsonArray.map { it.jsonObject["id"].toString().trim('"') }

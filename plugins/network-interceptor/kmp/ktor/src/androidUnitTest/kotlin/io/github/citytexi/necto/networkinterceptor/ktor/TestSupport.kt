@@ -41,8 +41,10 @@ internal class TestCore {
     val core = NetworkInterceptorCore(
         storage = TestStorage(),
         connection = TestConnection(),
-        config = NetworkInterceptorConfig(startupWaitMilliseconds = 0),
-        scope = scope,
+        config = NetworkInterceptorConfig {
+            startupWaitMilliseconds = 0
+            scope = this@TestCore.scope
+        },
     )
 
     suspend fun addRule(rule: String) {

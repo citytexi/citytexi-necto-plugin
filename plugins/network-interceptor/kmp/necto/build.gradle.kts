@@ -6,7 +6,11 @@ plugins {
 
 kotlin {
     explicitApi()
-    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        // Interface default methods compile to Java default methods (binary-compatible additions).
+        freeCompilerArgs.add("-Xjvm-default=all")
+    }
 }
 
 val panelDirectory: File = rootProject.file("../panel")

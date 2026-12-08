@@ -7,7 +7,12 @@ plugins {
 kotlin {
     explicitApi()
     androidTarget {
-        compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+            // Interface default methods compile to Java default methods, so a method added to a public interface
+            // with a default body stays binary compatible for apps that implement it.
+            freeCompilerArgs.add("-Xjvm-default=all")
+        }
         publishLibraryVariants("release")
     }
     iosArm64()

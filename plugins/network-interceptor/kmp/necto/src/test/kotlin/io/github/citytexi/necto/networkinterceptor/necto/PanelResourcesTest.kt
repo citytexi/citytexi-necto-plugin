@@ -38,10 +38,9 @@ class PanelResourcesTest {
         val plugin = NetworkInterceptorPlugin(
             storage = MemoryRuleStorage(),
             connection = { FakeConnection(true) },
-            config = NetworkInterceptorConfig(),
+            config = NetworkInterceptorConfig { scope = backgroundScope },
             reporting = null,
-            logger = InterceptorLogger.None,
-            scope = backgroundScope,
+            defaultLogger = InterceptorLogger.None,
         )
         assertEquals(PLUGIN_ID, plugin.id)
         val archive = assertNotNull(plugin.panel).read()

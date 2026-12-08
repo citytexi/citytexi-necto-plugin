@@ -14,9 +14,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 
-/** Entry points the platform registration calls with the JSON the Necto panel sends. */
 /**
- * Sealed so new contract operations can be added without breaking implementers outside this module.
+ * Entry points the platform registration calls with the JSON the Necto panel sends. Sealed so new contract
+ * operations can be added without breaking implementers outside this module.
  */
 public sealed interface InterceptorHandlers {
     public suspend fun rulesList(input: JsonElement): JsonElement
@@ -32,27 +32,28 @@ public sealed interface InterceptorHandlers {
  * The interceptor core: one per app. Holds the rules, applies them to calls through the adapter functions
  * (contract section 8), and serves the bridge [handlers].
  *
- * @param scope runs rule loading, the startup wait timer, connection tracking and debounced saves. Keep it alive
- *   as long as the core is used. If it is cancelled (even before the core is created), calls go on without
- *   waiting, and when the stored rules were not loaded yet they stay on disk untouched: nothing is written for the
- *   rest of the session.
+ * Optional collaborators (reporter, logger, clock, coroutine scope) and settings come in [config]; new options
+ * are added there, so these constructors keep their signatures. See [NetworkInterceptorConfig.scope] for what
+ * happens when the scope is cancelled.
  */
 public class NetworkInterceptorCore(
     storage: RuleStorage,
     connection: ConnectionState,
-    config: NetworkInterceptorConfig = NetworkInterceptorConfig(),
-    reporter: CallReporter? = null,
-    logger: InterceptorLogger = InterceptorLogger.None,
-    clock: Clock = Clock.System,
-    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    config: NetworkInterceptorConfig,
 ) {
+    /** A core with every option at its default ([NetworkInterceptorConfig.Default]). */
+    public constructor(storage: RuleStorage, connection: ConnectionState) : this(storage, connection, NetworkInterceptorConfig.Default)
+
+    private val logger = config.logger ?: InterceptorLogger.None
+    private val clock = config.clock
+    private val scope = config.scope ?: CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val store = RuleStore(storage, clock, logger, scope)
     private val loaded = CompletableDeferred<Unit>()
 
     // Created here so the startup wait window opens when the core is created (contract section 2).
     private val gate = Gate(connection, config.startupWaitMilliseconds, scope)
     private val breakpoints = BreakpointQueue(clock, config.breakpointTimeoutMilliseconds, gate)
-    private val engine = Engine(store, gate, breakpoints, PassThroughTokens(), reporter, logger, clock) { loaded.await() }
+    private val engine = Engine(store, gate, breakpoints, PassThroughTokens(), config.reporter, logger, clock) { loaded.await() }
 
     public val handlers: InterceptorHandlers = CoreHandlers(store, breakpoints) { loaded.await() }
 

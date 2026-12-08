@@ -34,12 +34,14 @@ internal fun testCore(scope: CoroutineScope, reporter: CallReporter? = null): Ne
     NetworkInterceptorCore(
         storage = MemoryRuleStorage(),
         connection = FakeConnection(true),
-        config = NetworkInterceptorConfig(startupWaitMilliseconds = 0),
-        reporter = reporter,
-        clock = object : Clock {
-            override fun nowEpochMilliseconds(): Long = BASE_TIME
+        config = NetworkInterceptorConfig {
+            startupWaitMilliseconds = 0
+            this.reporter = reporter
+            clock = object : Clock {
+                override fun nowEpochMilliseconds(): Long = BASE_TIME
+            }
+            this.scope = scope
         },
-        scope = scope,
     )
 
 internal fun repoFile(property: String): File =

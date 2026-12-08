@@ -390,7 +390,7 @@ class BreakpointQueueTest {
     }
 
     @Test fun coreHandlersRouteIntercepts() = runTest {
-        val core = NetworkInterceptorCore(MemoryStorage(), FakeConnection(true), scope = backgroundScope)
+        val core = NetworkInterceptorCore(MemoryStorage(), FakeConnection(true), NetworkInterceptorConfig { scope = backgroundScope })
         val out = core.handlers.interceptsResume(parse("""{"interceptId":"nope","action":"continue"}"""))
         assertEquals(parse("""{"resumed":false,"reason":"notFound"}"""), out)
         assertFailsWith<InvalidInputException> { core.handlers.interceptsResume(JsonPrimitive(1)) }

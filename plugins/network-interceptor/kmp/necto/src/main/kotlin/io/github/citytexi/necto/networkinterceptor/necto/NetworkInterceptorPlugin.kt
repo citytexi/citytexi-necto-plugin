@@ -43,38 +43,47 @@ internal const val PANEL_RESOURCE_ROOT: String = "necto-panels/$PLUGIN_ID"
  * (or that `NectoSDK.plugins` contains this instance) where you register plugins yourself. Registration logs an
  * error when it detects a binding registered twice.
  *
+ * @param config core options. Its `logger` defaults to Logcat here, and its `scope` to a scope this plugin makes.
  * @param reporting where calls that a rule changed are reported (Necto's Network panel, `NectoNetworkPlugin`),
- *   so the panel shows what the app actually received. Null reports nothing.
+ *   so the panel shows what the app actually received. Null reports nothing. When [config] also has a
+ *   `reporter`, both get every report.
+ *
+ * The constructors are explicit overloads without default arguments, so a later option (added to
+ * [NetworkInterceptorConfig]) never changes their signatures.
  */
 public class NetworkInterceptorPlugin internal constructor(
     storage: RuleStorage,
     connection: (CoroutineScope) -> ConnectionState,
     config: NetworkInterceptorConfig,
     reporting: NectoNetworkReporting?,
-    private val logger: InterceptorLogger,
-    scope: CoroutineScope,
+    defaultLogger: InterceptorLogger,
 ) : NectoPlugin {
 
-    public constructor(
-        context: Context,
-        config: NetworkInterceptorConfig = NetworkInterceptorConfig(),
-        reporting: NectoNetworkReporting? = null,
-    ) : this(
+    public constructor(context: Context) : this(context, NetworkInterceptorConfig.Default, null)
+
+    public constructor(context: Context, config: NetworkInterceptorConfig) : this(context, config, null)
+
+    public constructor(context: Context, reporting: NectoNetworkReporting?) : this(context, NetworkInterceptorConfig.Default, reporting)
+
+    public constructor(context: Context, config: NetworkInterceptorConfig, reporting: NectoNetworkReporting?) : this(
         storage = FileRuleStorage.default(context),
         connection = { scope -> nectoConnection(NectoSDK.status, { NectoSDK.host }, scope) },
         config = config,
         reporting = reporting,
-        logger = AndroidLogger,
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        defaultLogger = AndroidLogger,
     )
+
+    private val logger: InterceptorLogger = config.logger ?: defaultLogger
+    private val scope: CoroutineScope = config.scope ?: CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     public val core: NetworkInterceptorCore = NetworkInterceptorCore(
         storage = storage,
         connection = connection(scope),
-        config = config,
-        reporter = reporting?.let(::NectoCallReporter),
-        logger = logger,
-        scope = scope,
+        config = config.toBuilder().apply {
+            logger = this@NetworkInterceptorPlugin.logger
+            scope = this@NetworkInterceptorPlugin.scope
+            reporter = combinedReporter(config.reporter, reporting?.let(::NectoCallReporter))
+        }.build(),
     )
 
     override val id: String = PLUGIN_ID
