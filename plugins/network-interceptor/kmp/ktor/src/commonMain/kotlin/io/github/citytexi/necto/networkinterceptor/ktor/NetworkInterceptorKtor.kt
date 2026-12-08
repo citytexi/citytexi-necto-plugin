@@ -190,7 +190,20 @@ private class KtorCall(
                 val body = prepare(request, content, head, decision, capture, requestScope)
                 // Redirect and retry requests copy the headers, so every engine request of this call carries it.
                 if (marksCalls) request.headers[PASS_THROUGH_HEADER] = core.issuePassThroughToken(callId)
-                receive(send(body))
+                val edited = decision.head !== head || decision.body !== BodyChoice.Unchanged
+                val call = try {
+                    send(body)
+                } catch (e: IllegalArgumentException) {
+                    // The core checks what it can (contract section 9) but not every rule of every client, such as
+                    // OkHttp's full IDNA host check. A request the app made itself keeps the client's own failure;
+                    // a request a rule or an edit changed fails like any network failure instead (an IOException).
+                    if (!edited) throw e
+                    throw NetworkInterceptorAbortedException(
+                        "network-interceptor: the HTTP client refused the edited request: ${e.message}",
+                        e,
+                    )
+                }
+                receive(call)
             }
         }
     }
@@ -375,9 +388,15 @@ private class KtorCall(
 }
 
 /**
- * Sets [url] on [request]. The core accepts only URLs every adapter parses (contract section 9), so a failure here
- * is a gap in that check: the call fails with [NetworkInterceptorAbortedException], an IOException like every
- * other network failure, instead of letting Ktor's parser exception reach the app.
+ * Sets [url], a URL from a rule or a breakpoint edit, on [request].
+ *
+ * What is guaranteed: the core passes only absolute http or https URLs whose authority, port and host pass its
+ * check (contract section 9; IPv6 literal syntax, percent-escapes, label and name lengths, RFC 3491 prohibited code
+ * points). It does not apply every rule of every client: the full IDNA mapping, unassigned code points and the bidi
+ * rule are not checked. So Ktor's parser can still refuse a URL here, and the engine can still refuse the request
+ * later (handled where the request is sent). Either way the call fails with [NetworkInterceptorAbortedException], an
+ * IOException like every other network failure, instead of letting the client's IllegalArgumentException reach the
+ * app.
  */
 internal fun applyUrl(request: HttpRequestBuilder, url: String) {
     try {
@@ -392,7 +411,7 @@ internal fun applyUrl(request: HttpRequestBuilder, url: String) {
 }
 
 private fun unusableUrl(url: String, cause: Exception) =
-    NetworkInterceptorAbortedException("network-interceptor: the request URL $url cannot be used: ${cause.message}")
+    NetworkInterceptorAbortedException("network-interceptor: the request URL $url cannot be used: ${cause.message}", cause)
 
 private fun flatten(headers: Headers): List<Header> {
     val list = ArrayList<Header>()

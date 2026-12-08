@@ -361,6 +361,7 @@ public val NetworkInterceptorKtor: ClientPlugin<NetworkInterceptorKtorConfig>
 - 응답: `NeedBody`일 때만 응답 바디를 읽는다. `Unchanged`면 앞부분과 나머지 채널을 이어 넘긴다. 바디 내용이 필요 없으면 스트리밍을 건드리지 않는다.
 - 압축: 응답에 `Content-Encoding`이 있으면 Ktor가 디코더를 제공하는 인코딩(gzip, deflate)은 풀어서 코어에 넘긴다(계약 4절 "디코딩된 바이트"). 디코더가 없는 인코딩은 `NOT_READABLE`로 넘긴다. 디코더 유무는 내부 `expect` 함수 `supportsContentEncoding`이 정한다(Android는 gzip·deflate, iOS는 없음). `Replaced`면 `Content-Encoding`을 지우고 `Content-Length`를 맞춘다.
 - `Fail`: `NetworkInterceptorAbortedException`(kotlinx-io `IOException` 하위, 메시지에 network-interceptor가 중단했다고 적음)을 던진다.
+- 클라이언트가 바뀐 요청을 거부할 때: 코어의 URL 검사(계약 9절)는 모든 클라이언트의 규칙을 다 보지 못한다(전체 IDNA 매핑, 미할당 코드 포인트, bidi 규칙). 규칙이나 중단점 수정으로 바뀐 요청을 Ktor 파서나 엔진이 `IllegalArgumentException`으로 거부하면, 그 예외를 `cause`로 단 `NetworkInterceptorAbortedException`으로 호출을 실패시킨다. 앱이 만든 그대로인 요청에서 난 예외는 바꾸지 않는다(플러그인이 없을 때와 같다).
 - `endCall`: 성공·실패·취소 모든 경로에서 정확히 한 번(`try/finally`, 취소는 `CancellationException`으로 구분).
 - Ktor 내부 API(`@InternalAPI`) 사용은 최소화한다. 목 응답과 바뀐 응답을 만들 공개 API가 부족하면 쓰되, 쓰는 곳을 한 파일에 모으고 Ktor 버전 매트릭스 테스트로 지킨다(아래 "테스트").
 

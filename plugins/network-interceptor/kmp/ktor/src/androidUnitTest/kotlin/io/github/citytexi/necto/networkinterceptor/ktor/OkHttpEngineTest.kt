@@ -13,7 +13,15 @@ import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -32,6 +40,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.assertContentEquals
+import kotlin.test.assertIs
 
 private const val PATCH_A = """[{"op":"patchJson","patch":[{"op":"replace","path":"/a","value":2}]}]"""
 
@@ -211,5 +220,33 @@ class OkHttpEngineTest {
         val request = takeRequest()
         assertNull(request.getHeader(PASS_THROUGH_HEADER))
         assertEquals("1", request.getHeader("X-Req"))
+    }
+
+    @Test fun okHttpRejectingTheEditedUrlFailsWithAbortedException() = runBlocking {
+        t.addRule(
+            """{"id":"bp","enabled":true,"match":{"url":{"type":"glob","value":"$base*"}},
+               "action":{"type":"breakpoint","target":"request"}}""",
+        )
+        val paused = Channel<JsonObject>(Channel.UNLIMITED)
+        val observer = launch { t.core.handlers.interceptsObserve(JsonObject(emptyMap())).collect { paused.send(it.jsonObject) } }
+        repeat(3) { yield() } // Lets the observer subscribe before the call reaches the breakpoint.
+        client().use { client ->
+            val call = async { runCatching { client.get("${base}start") } }
+            val event = withTimeout(5_000) { paused.receive() }
+            val id = (event["intercept"]!!.jsonObject["id"] as JsonPrimitive).content
+            // U+0378 is unassigned: the core's host check lets it through (no Unicode tables in common Kotlin), but
+            // OkHttp's IDNA check refuses it with IllegalArgumentException inside the engine.
+            val edited = "http://a\u0378b.example/x"
+            val result = t.core.handlers.interceptsResume(
+                Json.parseToJsonElement("""{"interceptId":"$id","action":"continue","request":{"url":"$edited"}}"""),
+            )
+            assertEquals(JsonPrimitive(true), result.jsonObject["resumed"], "resume: $result")
+            val error = withTimeout(5_000) { call.await() }.exceptionOrNull()
+            val aborted = assertIs<NetworkInterceptorAbortedException>(error, "got $error")
+            assertTrue(aborted.message!!.startsWith("network-interceptor"), aborted.message)
+            assertIs<IllegalArgumentException>(aborted.cause)
+        }
+        observer.cancel()
+        assertEquals(0, server.requestCount)
     }
 }

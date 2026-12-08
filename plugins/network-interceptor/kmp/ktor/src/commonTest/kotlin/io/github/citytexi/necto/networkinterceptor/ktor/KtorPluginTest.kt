@@ -261,6 +261,42 @@ class KtorPluginTest {
         assertEquals(ContentType.Text.Plain, sent.body.contentType?.withoutParameters())
     }
 
+    @Test fun engineRejectingTheEditedRequestFailsWithAbortedException() = runTest {
+        val f = fixture()
+        f.addRule(breakpointRule("bp", "request"))
+        val events = observe(f)
+        // Stands in for a client rule the core cannot check, such as OkHttp's full IDNA host check.
+        val rejection = IllegalArgumentException("Invalid URL host")
+        val engine = mockEngine { request ->
+            if (request.url.encodedPath == "/edited") throw rejection
+            respond("ok")
+        }
+        val call = async { runCatching { client(engine, f.core).get(URL) } }
+        runCurrent()
+        f.core.handlers.interceptsResume(
+            json("""{"interceptId":"${pausedId(events.single())}","action":"continue","request":{"url":"https://api.example.com/edited"}}"""),
+        )
+        val error = call.await().exceptionOrNull()
+        val aborted = assertIs<NetworkInterceptorAbortedException>(error, "got $error")
+        assertIs<IOException>(aborted)
+        assertTrue(aborted.message!!.startsWith("network-interceptor"), aborted.message)
+        assertTrue(aborted.message!!.contains("Invalid URL host"), aborted.message)
+        // Coroutines may hand on a copy of the engine's exception (stack trace recovery): compare type and message.
+        val cause = assertIs<IllegalArgumentException>(aborted.cause)
+        assertEquals(rejection.message, cause.message)
+        assertEquals(InterceptedCall.State.FAILED, f.reporter.calls.last().state)
+    }
+
+    @Test fun engineRejectingAnUneditedRequestKeepsItsException() = runTest {
+        val f = fixture()
+        f.addRule(modifyRule("res", "response", """[{"op":"setHeader","name":"X-Res","value":"1"}]"""))
+        val engine = mockEngine { throw IllegalArgumentException("engine says no") }
+        val error = runCatching { client(engine, f.core).get(URL) }.exceptionOrNull()
+        // The app made this request itself: it gets what the engine threw, as without the plugin.
+        assertIs<IllegalArgumentException>(error, "got $error")
+        assertEquals("engine says no", error.message)
+    }
+
     @Test fun abortThrowsAbortedException() = runTest {
         val f = fixture()
         f.addRule(breakpointRule("bp", "request"))

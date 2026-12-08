@@ -13,6 +13,7 @@ class ApplyUrlTest {
         for (url in listOf("http://host:abc/", "http://host:99999/")) {
             val e = assertFailsWith<NetworkInterceptorAbortedException> { applyUrl(HttpRequestBuilder(), url) }
             assertTrue(e.message!!.startsWith("network-interceptor"), e.message)
+            assertTrue(e.cause is IllegalArgumentException || e.cause is IllegalStateException, "cause ${e.cause}")
         }
     }
 
