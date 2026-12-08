@@ -115,7 +115,7 @@
 
 **Interfaces:**
 - Consumes: `productionFiles`, `moduleOf`, `isInPackage`, `BASE_PACKAGE`.
-- Produces (`internal` in the same file): `val FORBIDDEN_IMPORTS: Map<String, List<String>>` = `core` → [`$BASE_PACKAGE.ktor`, `$BASE_PACKAGE.necto`], `ktor` → [`$BASE_PACKAGE.necto`], `necto` → [`$BASE_PACKAGE.ktor`]; `fun forbiddenImports(module: String, imports: List<String>): List<String>`.
+- Produces (`internal` in the same file): `val FORBIDDEN_IMPORTS: Map<String, List<String>>` = `core` → [`$BASE_PACKAGE.ktor`, `$BASE_PACKAGE.necto`], `ktor` → [`$BASE_PACKAGE.necto`], `necto` → [`$BASE_PACKAGE.ktor`]; `fun forbiddenImports(module: String, imports: List<String>): List<String>`; `val MODULE_PACKAGES: Map<String, String>` = `core` → `$BASE_PACKAGE`, `ktor` → `$BASE_PACKAGE.ktor`, `necto` → `$BASE_PACKAGE.necto`; `fun declaresOwnModulePackage(module: String, pkg: String): Boolean` — `pkg`가 자기 모듈 패키지 아래이고, 다른 모듈 패키지 중 더 긴(더 구체적인) 것 아래가 아님(`core`가 `.ktor`·`.necto` 아래 패키지를 선언하면 false).
 
 - [ ] **Step 1: 테스트 작성**
 
@@ -125,13 +125,23 @@
         forbiddenImports("core", listOf("$BASE_PACKAGE.ktor.KtorX", "$BASE_PACKAGE.necto.*", "$BASE_PACKAGE.internal.Engine", "$BASE_PACKAGE.nectox.Y")))
     assertEquals(emptyList(), forbiddenImports("ktor", listOf("$BASE_PACKAGE.Core")))
 }
+@Test fun modulePackageOwnership() {
+    assertTrue(declaresOwnModulePackage("core", "$BASE_PACKAGE.internal"))
+    assertFalse(declaresOwnModulePackage("core", "$BASE_PACKAGE.ktor"))
+    assertTrue(declaresOwnModulePackage("ktor", "$BASE_PACKAGE.ktor"))
+    assertFalse(declaresOwnModulePackage("ktor", "$BASE_PACKAGE.necto.x"))
+}
+@Test fun filesDeclareTheirOwnModulePackage() {
+    // MODULE_PACKAGES의 각 모듈 productionFiles 패키지가 declaresOwnModulePackage를 만족해야 함.
+    // 규칙 1은 패키지 = 모듈을 전제하므로 이 단정이 그 전제를 지킨다.
+}
 @Test fun modulesDoNotImportForbiddenModules() {
     // FORBIDDEN_IMPORTS 각 모듈의 productionFiles가 비면 실패("no <m> sources found, scope is wrong")
     // 위반: "<projectPath>: <import>" 목록이 비어야 함
 }
 ```
 
-- [ ] **Step 2: FAIL 확인 → 구현 → `./gradlew :konsist:test --tests '*ModuleImportRulesTest'` PASS**
+- [ ] **Step 2: FAIL 확인(지금 코드에 위반이 없으므로 기대 실패는 미정의 함수로 인한 컴파일 실패) → 구현 → `./gradlew :konsist:test --tests '*ModuleImportRulesTest'` PASS. 규칙 테스트가 위반으로 실패하는 것은 Task 5 Step 1 항목 1에서 확인한다.**
 - [ ] **Step 3: 커밋** `test: core·어댑터 모듈 import 경계 Konsist 규칙을 추가한다 (#21)`
 
 ### Task 3: 규칙 2 — internal 패키지 비공개
@@ -170,7 +180,7 @@
 }
 ```
 
-- [ ] **Step 2: FAIL → 구현 → `--tests '*InternalVisibilityRulesTest'` PASS**
+- [ ] **Step 2: FAIL(컴파일 실패가 기대 결과) → 구현 → `--tests '*InternalVisibilityRulesTest'` PASS. 위반으로 실패하는 것은 Task 5 Step 1 항목 2에서 확인한다.**
 - [ ] **Step 3: 커밋** `test: internal 패키지 비공개 Konsist 규칙을 추가한다 (#21)`
 
 ### Task 4: 규칙 3 — 로컬 함수 금지와 기존 위반 수정
@@ -184,7 +194,7 @@
 **Interfaces:**
 - Consumes: `projectFiles`, `isBuildOutput`.
 
-- [ ] **Step 1: `RuleOperationsTest`에 메시지 회귀 테스트 추가** — 첫 op는 유효한 `setStatus`, 두 번째 op는 `{"op":"setHeader"}`(필드 누락)일 때 `OperationResult.Failed`의 메시지가 정확히 `"Unsupported or malformed operation at index 1: setHeader"`이고 reason이 `"unsupportedOperation"`. `./gradlew :core:testDebugUnitTest --tests '*RuleOperationsTest'` PASS(현 코드 기준).
+- [ ] **Step 1: `RuleOperationsTest`에 메시지 회귀 테스트 추가** — 첫 op는 유효한 `setStatus`, 두 번째 op는 `{"op":"setHeader"}`(필드 누락)일 때 `OperationResult.Failed`의 메시지가 정확히 `"Unsupported or malformed operation at index 1: setHeader"`이고 reason이 `"unsupportedOperation"`. 같은 테스트 파일에 두 경우를 더한다: 두 번째 op가 `{}`(op 필드 없음)일 때와 두 번째 op가 `1`(객체 아님)일 때 메시지가 정확히 `"Unsupported or malformed operation at index 1: ?"`, reason `"unsupportedOperation"`. `./gradlew :core:testDebugUnitTest --tests '*RuleOperationsTest'` PASS(현 코드 기준).
 - [ ] **Step 2: `unsupported`를 `private fun unsupported(index: Int, name: String?): OperationResult`(같은 파일 top-level)로 빼고 호출부를 `unsupported(i, name)`으로 바꾼다. Step 1 테스트 PASS.**
 - [ ] **Step 3: 커밋** `refactor: RuleOperations의 로컬 함수를 private 함수로 뺀다 (#21)`
 - [ ] **Step 4: `LocalFunctionRulesTest` 작성** — Pushlog `konsist/src/test/kotlin/com/citytexi/pushlog/konsist/LocalFunctionRulesTest.kt`를 옮긴다: 테스트 `no function declares a local function`, `text scan flags local functions only`(같은 픽스처, 기대값 `listOf("inBody", "inLambda", "inObjectMember")`). 파일 필터는 `projectFiles()`, 텍스트 스캔 루트 산출과 `projectSources`·스캐너 함수는 그대로. 패키지만 바꾼다.
