@@ -7,7 +7,8 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -58,6 +59,10 @@ internal class RuleStore(
     private var topExtra = JsonObject(emptyMap())
     private var formatVersion = StorageFormat.CURRENT_VERSION
     private var savePending = false
+
+    /** Set when the stored file could not be read or preserved: nothing is written this session. */
+    @kotlin.concurrent.Volatile
+    private var readOnly = false
     private val writeMutex = Mutex()
 
     suspend fun load() {
@@ -66,7 +71,8 @@ internal class RuleStore(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            logger.log(InterceptorLogger.Level.ERROR, "rule storage read failed: ${e.message}")
+            logger.log(InterceptorLogger.Level.ERROR, "rule storage read failed, rules stay on disk untouched this session: ${e.message}")
+            readOnly = true
             return
         } ?: return
         val decoded = try {
@@ -80,7 +86,8 @@ internal class RuleStore(
             } catch (p: CancellationException) {
                 throw p
             } catch (p: Exception) {
-                logger.log(InterceptorLogger.Level.ERROR, "could not preserve corrupt rule storage: ${p.message}")
+                logger.log(InterceptorLogger.Level.ERROR, "could not preserve corrupt rule storage, not overwriting it this session: ${p.message}")
+                readOnly = true
             }
             return
         }
@@ -118,7 +125,7 @@ internal class RuleStore(
             entries.add(position, entry)
             entry.toStored()
         }
-        persistNow()
+        persistNowUncancellable()
         return result
     }
 
@@ -128,7 +135,7 @@ internal class RuleStore(
             if (at >= 0) entries.removeAt(at)
             at >= 0
         }
-        if (removed) persistNow()
+        if (removed) persistNowUncancellable()
         return removed
     }
 
@@ -196,8 +203,14 @@ internal class RuleStore(
         }
     }
 
+    private suspend fun persistNowUncancellable() = withContext(NonCancellable) { persistNow() }
+
     /** Encodes the latest state inside the write mutex so a slower, older write never lands last. */
     private suspend fun persistNow() {
+        if (readOnly) {
+            logger.log(InterceptorLogger.Level.WARN, "rule storage is read-only this session, skipping write")
+            return
+        }
         try {
             writeMutex.withLock {
                 val bytes = synchronized(lock) {

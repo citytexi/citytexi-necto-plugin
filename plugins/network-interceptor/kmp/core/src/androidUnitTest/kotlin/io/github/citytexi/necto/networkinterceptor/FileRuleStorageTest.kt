@@ -5,7 +5,6 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 
 class FileRuleStorageTest {
@@ -30,6 +29,6 @@ class FileRuleStorageTest {
         val storage = FileRuleStorage(File(d, "rules.json"))
         storage.preserveCorrupt("bad".encodeToByteArray())
         val kept = d.listFiles()!!.single { it.name.startsWith("rules.json.corrupt-") }
-        assertTrue(kept.readText() == "bad")
+        assertEquals("bad", kept.readText())
     }
 }

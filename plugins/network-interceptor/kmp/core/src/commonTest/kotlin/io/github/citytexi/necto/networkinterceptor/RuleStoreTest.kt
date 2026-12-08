@@ -26,9 +26,11 @@ import kotlinx.serialization.json.put
 private class FakeStorage(var bytes: ByteArray? = null) : RuleStorage {
     var writes = 0
     var corrupt: ByteArray? = null
-    override suspend fun read(): ByteArray? = bytes
+    var failRead = false
+    var failPreserve = false
+    override suspend fun read(): ByteArray? { if (failRead) throw IllegalStateException("read boom"); return bytes }
     override suspend fun write(bytes: ByteArray) { this.bytes = bytes; writes++ }
-    override suspend fun preserveCorrupt(bytes: ByteArray) { corrupt = bytes }
+    override suspend fun preserveCorrupt(bytes: ByteArray) { if (failPreserve) throw IllegalStateException("preserve boom"); corrupt = bytes }
 }
 
 private class FixedClock(var now: Long = 1000) : Clock {
@@ -139,6 +141,11 @@ class RuleStoreTest {
         s.consume(r2)
         s.release(r2)
         assertTrue(s.snapshot().isEmpty())
+        s.set(rule("a", remaining = 1), null)
+        s.consume(r2)
+        s.release(r2)
+        assertEquals(0, s.snapshot().single().hitCount)
+        assertNotNull(s.reserve("a"))
     }
 
     @Test fun reserveIsExactlyOnceUnderConcurrency() = runTest {
@@ -190,5 +197,45 @@ class RuleStoreTest {
         assertEquals(JsonPrimitive(1), decoded.extra["future"]!!.jsonObject["x"])
         assertEquals(JsonPrimitive(true), decoded.rules.first().extra["extraEntry"])
         assertEquals(3, decoded.rules.first().hitCount)
+    }
+
+    @Test fun failedReadNeverOverwritesStoredFile() = runTest {
+        val storage = FakeStorage("keep".encodeToByteArray()).also { it.failRead = true }
+        val s = store(storage)
+        s.load()
+        s.set(rule("a"), null)
+        s.consume(assertNotNull(s.reserve("a")))
+        s.remove("a")
+        advanceTimeBy(1000)
+        assertEquals(0, storage.writes)
+        assertEquals("keep", storage.bytes!!.decodeToString())
+    }
+
+    @Test fun failedPreserveNeverOverwritesCorruptFile() = runTest {
+        val storage = FakeStorage("{not json".encodeToByteArray()).also { it.failPreserve = true }
+        val s = store(storage)
+        s.load()
+        s.set(rule("a"), null)
+        advanceTimeBy(1000)
+        assertEquals(0, storage.writes)
+        assertEquals(listOf("a"), s.ids())
+    }
+
+    @Test fun consumeFreesOutstandingSlot() = runTest {
+        val s = store()
+        s.set(rule("a", remaining = 3), null)
+        repeat(3) { s.consume(assertNotNull(s.reserve("a"))) }
+        assertNull(s.reserve("a"))
+        assertEquals(3, s.snapshot().single().hitCount)
+    }
+
+    @Test fun staleReleaseDoesNotFreeNewRulesSlot() = runTest {
+        val s = store()
+        s.set(rule("a", remaining = 2), null)
+        val old = assertNotNull(s.reserve("a"))
+        s.set(rule("a", remaining = 1), null)
+        assertNotNull(s.reserve("a"))
+        s.release(old)
+        assertNull(s.reserve("a"))
     }
 }

@@ -2,7 +2,13 @@
 
 package io.github.citytexi.necto.networkinterceptor
 
+import kotlinx.cinterop.ObjCObjectVar
 import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.value
+import platform.Foundation.NSError
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -19,7 +25,12 @@ import platform.posix.memcpy
 /** Stores rules in one file; `atomically = true` writes a temporary file and renames it over the target. */
 public class FileRuleStorage(private val path: String) : RuleStorage {
     override suspend fun read(): ByteArray? = withContext(Dispatchers.Default) {
-        NSData.dataWithContentsOfFile(path)?.toByteArray()
+        if (!NSFileManager.defaultManager.fileExistsAtPath(path)) return@withContext null
+        memScoped {
+            val error = alloc<ObjCObjectVar<NSError?>>()
+            val data = NSData.dataWithContentsOfFile(path, options = 0u, error = error.ptr)
+            data?.toByteArray() ?: throw IllegalStateException("could not read $path: ${error.value?.localizedDescription}")
+        }
     }
 
     override suspend fun write(bytes: ByteArray) {
