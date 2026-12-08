@@ -1,3 +1,6 @@
+import java.util.zip.ZipFile
+
+
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.library)
@@ -70,12 +73,37 @@ providers.gradleProperty("ktorTestVersion").orNull?.let { ktorTestVersion ->
 android {
     namespace = "io.github.citytexi.necto.networkinterceptor.ktor"
     compileSdk = 35
-    defaultConfig { minSdk = 26 }
+    defaultConfig {
+        minSdk = 26
+        // R8 rules for the app (shipped in the AAR as proguard.txt): see the file.
+        consumerProguardFiles("consumer-rules.pro")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+
+// The release AAR must carry consumer-rules.pro as its proguard.txt, or a minified app loses the rules
+// (ConsumerRulesTest checks the rules themselves).
+val verifyConsumerRulesInAar by tasks.registering {
+    val aar = layout.buildDirectory.file("outputs/aar/ktor-release.aar")
+    val rules = layout.projectDirectory.file("consumer-rules.pro")
+    dependsOn("bundleReleaseAar")
+    inputs.file(aar)
+    inputs.file(rules)
+    doLast {
+        val packaged = ZipFile(aar.get().asFile).use { zip ->
+            val entry = zip.getEntry("proguard.txt") ?: throw GradleException("ktor-release.aar has no proguard.txt")
+            zip.getInputStream(entry).bufferedReader().readText()
+        }
+        val expected = rules.asFile.readText().trim()
+        if (!packaged.contains(expected)) {
+            throw GradleException("ktor-release.aar proguard.txt does not contain consumer-rules.pro:\n$packaged")
+        }
+    }
+}
+tasks.named("check") { dependsOn(verifyConsumerRulesInAar) }
 
 mavenPublishing {
     coordinates("io.github.citytexi", "network-interceptor-ktor", version.toString())
