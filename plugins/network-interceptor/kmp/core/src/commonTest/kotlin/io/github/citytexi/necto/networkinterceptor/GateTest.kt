@@ -100,21 +100,18 @@ class GateTest {
         assertEquals(0, gate.subscriberCount.value)
     }
 
+    /** Breakpoints read [Gate.disconnectEpoch]; nothing can hold the connection collector back from counting drops. */
     @Test
-    fun disconnectsEmitsOncePerDrop() = runTest {
+    fun everyDropIsCountedInTheEpoch() = runTest {
         val conn = FakeConnection(true)
         val gate = Gate(conn, 3000, backgroundScope)
-        var count = 0
-        backgroundScope.launch { gate.disconnects.collect { count++ } }
-        runCurrent()
-        conn.state.value = false
-        runCurrent()
-        conn.state.value = true
-        runCurrent()
-        assertEquals(1, count)
-        conn.state.value = false
-        runCurrent()
-        assertEquals(2, count)
+        repeat(100) {
+            conn.state.value = false
+            runCurrent()
+            conn.state.value = true
+            runCurrent()
+        }
+        assertEquals(100L, gate.disconnectEpoch.value)
     }
 
     @Test
