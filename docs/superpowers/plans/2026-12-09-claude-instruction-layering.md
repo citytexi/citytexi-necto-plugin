@@ -40,8 +40,8 @@
   - `grep -nE '(^|[[:space:]])@[A-Za-z0-9_./~-]' CLAUDE.md` → 출력 없음.
   - `diff <(git show origin/develop:CLAUDE.md | sed -n '/<!-- team-plugin/,/<!-- \/team-plugin -->/p') <(sed -n '/<!-- team-plugin/,/<!-- \/team-plugin -->/p' CLAUDE.md)` → 출력 없음.
   - 표의 스킬 이름 `create-issue`, `git-flow`, `merge-pr` 각각 `.claude/skills/<이름>/SKILL.md` 존재.
-  - 상대 링크 `tools/necto-contract/` 존재.
-- [ ] **Step 3: 뺀 줄 대응표.** `git diff origin/develop -- CLAUDE.md`의 삭제 줄마다 같은 뜻이 있는 `.claude/skills/git-flow/SKILL.md` 줄 번호를 적는다(PR 본문용, 스크래치에 저장). 대응 줄이 없으면 루트 커밋 절에 남긴다.
+  - `grep -n 'network-interceptor' CLAUDE.md` → 배치 표 예시 1행과 라우팅 표 1행, 2행만 출력(플러그인 전용 맥락 0줄).
+- [ ] **Step 3: 뺀 줄 대응표.** `git diff origin/develop -- CLAUDE.md`의 삭제 줄마다 같은 뜻이 있는 곳(해당 스킬 `SKILL.md` 줄 번호 또는 라우팅 표 행)을 적는다(PR 본문용, 스크래치에 저장). 어디에도 없으면 루트 커밋 절에 남긴다.
 - [ ] **Step 4: 커밋** `docs: 루트 CLAUDE.md를 지침 배치 표와 작업별 진입점 표로 재구성 (#19)`
 
 ### Task 2: `plugins/network-interceptor/CLAUDE.md`
@@ -58,13 +58,18 @@
   - 루트: `node plugins/network-interceptor/contract/build-manifest.mjs --check`
   - 루트: `npm test`
   - `plugins/network-interceptor/kmp`: `./gradlew check`
-- [ ] **Step 4: 커밋** `docs: network-interceptor 하위 CLAUDE.md 추가 (#19)`
+- [ ] **Step 4: 두 파일의 상대 링크 일괄 검사.** 각 파일에서 `](` 뒤 `http`로 시작하지 않는 대상을 뽑아 그 파일 폴더 기준으로 `test -e` → 누락 0건.
+- [ ] **Step 5: 커밋** `docs: network-interceptor 하위 CLAUDE.md 추가 (#19)`
 
 ### Task 3: 로딩 시점 관찰과 PR 자료
 
 **Files:** 없음(스크래치에 로그만)
 
-- [ ] **Step 1: 훅 설정을 스크래치에 만든다.** `InstructionsLoaded` command 훅이 stdin JSON의 `load_reason`, `file_path`를 로그 파일에 한 줄씩 덧붙인다.
+- [ ] **Step 1: 훅 설정을 스크래치에 만든다.** `$SCRATCH/hooks.json`:
+  ```json
+  {"hooks":{"InstructionsLoaded":[{"hooks":[{"type":"command","command":"jq -r '[.load_reason,.file_path]|@tsv' >> \"$LOG\""}]}]}}
+  ```
+  실행마다 `LOG`를 새 파일로 export한다. `load_reason` 값(`session_start`, `nested_traversal`, `path_glob_match`, `include`, `compact`)은 https://code.claude.com/docs/en/hooks#instructionsloaded 기준. 프롬프트가 도구를 쓰지 말라고 해도 모델이 파일을 읽을 수 있으므로, 판정은 `session_start` 줄만 본다.
 - [ ] **Step 2: 변경 전 관찰.** `origin/develop`을 스크래치 경로에 `git worktree add --detach`로 꺼내 그곳에서 `claude -p --settings <훅> "Reply OK. Do not use tools."` → 저장소 쪽 `session_start` 파일 목록 기록. 끝나면 worktree 제거.
 - [ ] **Step 3: 변경 후 관찰.** 이 브랜치 루트에서 같은 프롬프트 → `session_start`에 루트 `CLAUDE.md`만, `plugins/network-interceptor/CLAUDE.md` 없음. 이어서 `"Read plugins/network-interceptor/contract.md with the Read tool and reply with its first line."` → `nested_traversal`로 `plugins/network-interceptor/CLAUDE.md` 추가.
 - [ ] **Step 4: 루트 줄 수** `git show origin/develop:CLAUDE.md | wc -l`, `wc -l < CLAUDE.md` 기록.
