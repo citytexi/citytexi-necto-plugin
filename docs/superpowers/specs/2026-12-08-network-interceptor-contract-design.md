@@ -293,10 +293,12 @@ E의 시작 대기는 위험이 아니라 동작 명세다. 개발자가 로그�
 - **스트리밍·볼 수 없는 바디**: OkHttp 요청 바디는 `isDuplex()`나 `isOneShot()`이면 스트리밍. iOS `httpBodyStream`은 스트리밍이 아니라 상한까지 읽는다. 어댑터가 볼 수 없는 바디(URLSession 업로드 태스크)는 `bodyUnavailable: "notReadable"`, 바디가 필요한 operation은 `lastError.reason: "bodyNotReadable"`.
 - **출력 쪽 `target`, `encoding`**: 나중에 값이 늘 수 있어 출력 스키마에서 `enum`을 뺀다. 입력은 그대로 닫는다.
 - **연결 판정은 단계마다**: `beginCall`과 `receiveResponse`에서 따로 판정한다. 응답 단계에 끊겨 있으면 응답 규칙을 적용하지 않는다. 시작 대기는 요청 단계에서만 한다.
-- **잘린 바디의 encoding**: 잘린 앞부분이 다중 바이트 문자 중간에서 끝나면 불완전한 끝 바이트를 떼고 UTF-8 유효성을 본다. `isTruncated`는 `true`, `byteCount`는 전체 크기.
+- **잘린 바디의 encoding**: 잘린 앞부분이 다중 바이트 문자 중간에서 끝나면 불완전한 끝 바이트를 떼고 UTF-8 유효성을 본다. `isTruncated`는 `true`.
+- **잘린 바디의 `byteCount`는 하한**: 어댑터는 상한까지만 읽으므로 전체 크기를 모를 수 있다. 잘렸으면 미리 아는 디코딩된 전체 크기(압축되지 않은 응답 `Content-Length`, OkHttp `contentLength()`, iOS `httpBody` 길이), 모르면 읽은 바이트 수(524289)다. 패널은 'N바이트 이상'으로 보여 준다.
 - **`rules.set`**: `index`는 결과 목록에서 그 규칙의 최종 위치다. 교체하면 `hitCount`, `lastHitAtMilliseconds`는 유지하고 `lastError`는 지운다.
 - **`remaining` 예약**: 중단점은 구독자를 확인해 실제로 멈추기로 정해졌을 때 예약한다. 구독자가 없어 통과하는 중단점은 예약하지 않는다(위 "매칭 시점에 줄인다"를 대신한다).
-- **중단점 남은 시간**: 패널은 `deadlineAtMilliseconds − pausedAtMilliseconds`를 이벤트를 받은 때부터 센다. 기기와 Mac 시계가 다를 수 있다.
+- **중단점 남은 시간**: `paused` 이벤트에 `remainingMilliseconds`(필수, 0 이상)를 더한다. 앱이 보낼 때 기기 시계로 재고, 구독 직후 다시 보내는 이벤트도 다시 잰다. 패널은 이 값을 이벤트를 받은 때부터 줄여 보여 주고, `deadlineAtMilliseconds`를 Mac 시계와 비교하지 않는다(기기와 Mac 시계가 다를 수 있다).
+- **메서드 표기**: `match.method`, `RequestEdit.method`는 소문자가 없는 RFC 9110 token(`A-Z`, `0-9`, token 기호)이다.
 - **거부 에러 코드**: 코어는 `INVALID_INPUT`을 던지지만 호스트가 다른 코드로 전달할 수 있다. 패널은 코드에 의존하지 않고 어떤 에러든 거부로 보고 메시지를 보여 준다.
 - **한 호출 한 번 표식**: OkHttp(#5)·URLSession(#6) 어댑터는 Ktor 어댑터(#7)가 표식을 계약에 더하기 전에 배포하지 않는다.
 - **빈 바디**: `data: ""`. `byteCount: 0`은 이벤트에만 있다.

@@ -54,7 +54,7 @@ test("응답 status: 출력은 범위 없음, 입력은 100–999", () => {
     type: "paused",
     intercept: {
       id: "i1", ruleId: "r1", target: "response",
-      pausedAtMilliseconds: 0, deadlineAtMilliseconds: 30000,
+      pausedAtMilliseconds: 0, deadlineAtMilliseconds: 30000, remainingMilliseconds: 30000,
       request: { method: "GET", url: "https://a", headers: [] },
       response: { status: 999, headers: [] },
     },
@@ -92,7 +92,7 @@ const pausedEvent = (requestBody) => ({
   type: "paused",
   intercept: {
     id: "i1", ruleId: "r1", target: "request",
-    pausedAtMilliseconds: 0, deadlineAtMilliseconds: 30000,
+    pausedAtMilliseconds: 0, deadlineAtMilliseconds: 30000, remainingMilliseconds: 30000,
     request: { method: "POST", url: "https://a/", headers: [], body: requestBody },
   },
 });
@@ -138,4 +138,15 @@ test("출력 쪽 target과 encoding은 미래 값을 받고, 입력 쪽은 거�
   assert.equal(validate({ rule: { ...validRuleIn, action: { type: "breakpoint", target: "futureTarget" } } }, set)?.path, "rule.action.target");
   const resume = op("intercepts.resume").inputSchema;
   assert.equal(validate({ interceptId: "i1", action: "continue", request: { body: { encoding: "futureEncoding", data: "" } } }, resume)?.path, "request.body.encoding");
+});
+
+test("observe paused 이벤트에 remainingMilliseconds가 없으면 실패", () => {
+  const out = op("intercepts.observe").outputSchema;
+  const ev = pausedEvent({ encoding: "utf8", data: "{}", byteCount: 2, isTruncated: false });
+  assert.equal(validate(ev, out), null);
+  delete ev.intercept.remainingMilliseconds;
+  assert.equal(validate(ev, out)?.path, "intercept.remainingMilliseconds");
+  const negative = pausedEvent({ encoding: "utf8", data: "{}", byteCount: 2, isTruncated: false });
+  negative.intercept.remainingMilliseconds = -1;
+  assert.equal(validate(negative, out)?.path, "intercept.remainingMilliseconds");
 });

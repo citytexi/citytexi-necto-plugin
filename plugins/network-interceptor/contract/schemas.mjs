@@ -155,9 +155,11 @@ export function interceptEvent() {
       target: target("out"),
       pausedAtMilliseconds: int(),
       deadlineAtMilliseconds: int(),
+      // 앱이 보낼 때 기기 시계로 잰 남은 시간. 패널은 기기와 Mac 시계 차이와 관계없이 이 값으로 센다.
+      remainingMilliseconds: int({ minimum: 0 }),
       request: request("out"),
       response: response("out"),
-    }, ["id", "ruleId", "target", "pausedAtMilliseconds", "deadlineAtMilliseconds", "request"]),
+    }, ["id", "ruleId", "target", "pausedAtMilliseconds", "deadlineAtMilliseconds", "remainingMilliseconds", "request"]),
     interceptId: str(),
     reason: str(),
   }, ["type"]);

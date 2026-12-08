@@ -835,6 +835,10 @@
               "deadlineAtMilliseconds": {
                 "type": "integer"
               },
+              "remainingMilliseconds": {
+                "type": "integer",
+                "minimum": 0
+              },
               "request": {
                 "type": "object",
                 "properties": {
@@ -962,6 +966,7 @@
               "target",
               "pausedAtMilliseconds",
               "deadlineAtMilliseconds",
+              "remainingMilliseconds",
               "request"
             ]
           },
