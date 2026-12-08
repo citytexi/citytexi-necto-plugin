@@ -43,6 +43,10 @@
 - 한 operation은 하나의 브리지에만, 한 브리지는 하나의 operation에만 바인딩한다.
 - 앱은 연결 상태를 안다: Android `NectoSDK.status`(StateFlow)·`NectoSDK.host`, iOS `NectoSDK.statusUpdates`·`NectoSDK.host`.
 - device 플러그인은 `necto.desktop.http.request`와 shell 브리지를 쓸 수 없다.
+- Necto의 스키마 검증기(`NectoJSONSchema.swift`, `NectoJsonSchema.kt`)는 `type`(문자열 하나), `properties`, `required`, `additionalProperties`(boolean), `items`, `enum`, `minimum`, `maximum`, `minLength`, `maxLength`, `minItems`, `maxItems`만 지원하고 나머지 키워드는 무시한다. `oneOf`, `anyOf`, `const`, `pattern`, 타입 배열(`["object","null"]`)은 검증되지 않는다. 그래서:
+  - 태그 유니온(`action`, `Operation`, 이벤트)은 판별 필드를 `enum`으로 두고, 모든 변형의 필드를 한 스키마에 선택 필드로 모은다. 변형별 필수 필드와 조합 규칙은 코어와 패널이 검사한다(`rules.set`은 에러로 거부).
+  - 값이 없음은 `null`이 아니라 필드 생략으로 표현한다(예: 바디 없음은 `body` 생략).
+  - manifest에는 지원 키워드와 `description`만 쓴다. 무시되는 키워드를 적으면 검증되는 것처럼 보여 오해를 낳는다.
 
 ## 접근 방식
 
@@ -116,11 +120,13 @@ E의 시작 대기는 위험이 아니라 동작 명세다. 개발자가 로그�
 - 어댑터는 바이트가 유효한 UTF-8이면 `utf8`, 아니면 `base64`로 보낸다. 패널은 둘 다 보낼 수 있다.
 - `byteCount`, `isTruncated`는 앱이 보내는 이벤트에만 있다. 패널 입력에서는 무시한다.
 - 상한: 512 KiB(원본 바이트 기준). Necto `NectoNetworkRecord.Body.CAPTURE_LIMIT`과 같다. 더 크면 앞부분만 보내고 `isTruncated: true`로 표시한다. 잘린 바디는 수정할 수 없다(아래 resume 참고).
-- `null` 또는 생략: 바디 없음.
+- 생략: 바디 없음.
 
-**Request**: `{ "method": string, "url": string, "headers": Headers, "body": Body | null }`
+**Request**: `{ "method": string, "url": string, "headers": Headers, "body"?: Body, "bodyUnavailable"?: "streamingBody" }`
 
-**Response**: `{ "status": integer, "headers": Headers, "body": Body | null }`
+**Response**: `{ "status": integer, "headers": Headers, "body"?: Body, "bodyUnavailable"?: "streamingBody" }`
+
+`bodyUnavailable`은 앱이 보내는 이벤트에만 있다. 바디가 있지만 읽지 않았다는 뜻이고, `body` 생략(바디 없음)과 구분한다. 출력이라 나중에 값을 더할 수 있다.
 
 ### 규칙
 
@@ -188,7 +194,7 @@ E의 시작 대기는 위험이 아니라 동작 명세다. 개발자가 로그�
 - 어댑터는 바디 내용이 필요할 때만 최대 512 KiB + 1바이트까지 버퍼링한다. 상한을 넘으면 읽은 앞부분과 나머지를 이어 원래 바디 그대로 넘긴다.
 - `Content-Type: text/event-stream` 응답과 프로토콜 업그레이드(WebSocket, `101`)는 바디를 읽지 않는다. 이 호출에서는 바디 내용이 필요한 동작이 실패로 처리된다.
 - `lastError.reason` 값: `bodyTooLarge`, `bodyNotJson`, `patchFailed`, `streamingBody`. 출력이라 나중에 값을 더할 수 있다. `lastError`는 `{ reason, message, atMilliseconds }`.
-- 중단점에서 바디가 잘리거나 스트리밍이면 `body`는 잘린 미리보기 또는 `null`이고, 그 중단점의 바디는 수정할 수 없다. 헤더·상태는 수정할 수 있다.
+- 중단점에서 바디가 잘리거나 스트리밍이면 `body`는 잘린 미리보기(`isTruncated: true`)이거나, 생략되고 `bodyUnavailable: "streamingBody"`이며, 그 중단점의 바디는 수정할 수 없다. 헤더·상태는 수정할 수 있다.
 
 ### 적중과 횟수 (작성자 판단)
 
