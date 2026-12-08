@@ -1,0 +1,76 @@
+name: 버그 이슈
+description: Necto 플러그인에서 발생한 버그 또는 문제를 제보합니다.
+title: "[Bug]: "
+labels: ["버그"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        버그 제보를 해주세요. Necto 본체 버그라면 [toss/necto](https://github.com/toss/necto/issues)에 제보해주세요.
+  - type: input
+    id: plugin
+    attributes:
+      label: 대상 플러그인
+      description: 문제가 생긴 플러그인의 `manifest.json` `id`를 적어주세요.
+      placeholder: 예) com.citytexi.network-log
+    validations:
+      required: true
+  - type: dropdown
+    id: plugin-type
+    attributes:
+      label: 플러그인 종류
+      options:
+        - device (앱에 포함되어 연결 시 표시)
+        - desktop (GitHub Release, 폴더, ZIP으로 설치)
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: 요약
+      description: 발생 중인 현상을 한 줄로 요약해주세요.
+      placeholder: 예) 시뮬레이터 연결 후 패널이 빈 화면으로 표시됨
+    validations:
+      required: true
+  - type: textarea
+    id: history
+    attributes:
+      label: 재현 절차
+      description: Necto를 새로 실행한 상태부터 문제가 보일 때까지의 가장 짧은 경로를 적어주세요.
+      placeholder: |
+        1. 
+        2. 
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 기대 동작과 실제 동작
+      description: 어떻게 동작해야 하는지와 실제로 어떻게 동작했는지 적어주세요.
+      placeholder: |
+        - 기대:
+        - 실제:
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 실행 환경
+      description: 연결 경로에 따라 동작이 다릅니다. USB 기기, 시뮬레이터, 에뮬레이터를 구분해주세요.
+      value: |
+        - Necto 버전:
+        - macOS 버전:
+        - 플러그인 버전(`version`)과 커밋:
+        - 설치 경로 (앱 내장 / GitHub Release / 로컬 폴더 / ZIP):
+        - 연결 대상 (USB 기기 / 시뮬레이터 / 에뮬레이터 / 해당 없음):
+        - 연결된 앱의 iOS 또는 Android 버전:
+    validations:
+      required: true
+  - type: textarea
+    id: additional
+    attributes:
+      label: 로그 또는 스크린샷
+      description: 브리지 에러 코드(예 `PERMISSION_DENIED`), 패널 콘솔 출력, 스크린샷, 영상 등을 첨부해주세요.
+    validations:
+      required: false
