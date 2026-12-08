@@ -281,3 +281,22 @@ E의 시작 대기는 위험이 아니라 동작 명세다. 개발자가 로그�
 - 어댑터별 URL 문자열 직렬화가 같은지 확인. 다르면 계약 문서에 정규화 규칙을 더한다.
 - 계약 위반 시 앱이 돌려줄 Necto 에러 코드 확인(`NectoBridgeError`로 `INVALID_INPUT`을 돌려줄 수 있는지)
 - Necto 전송 메시지 크기 상한이 있으면 바디 상한 512 KiB와 맞는지 확인
+
+## 구현 중 확정
+
+최종 리뷰에서 정한 계약 규칙이다. 자세한 문장은 `plugins/network-interceptor/contract.md`가 원본이다.
+
+- **입력 크기 상한** (위 "Necto 전송 메시지 크기 상한" 확인 결과): Necto Android SDK는 호스트→앱 프레임을 64 KiB(`NectoMessageSession.MAXIMUM_INBOUND_BYTES`)까지만 읽고, 넘으면 세션을 닫아 대기 중인 중단점이 모두 풀린다. 그래서 `rules.set`, `intercepts.resume` 입력은 UTF-8 JSON 57344바이트 이하로 모든 플랫폼에 같게 제한한다. 패널이 보내기 전에 재서 막고, 코어는 `INVALID_INPUT`으로 거부한다. 입력 Body `data`에 `maxLength: 57344`. v1에서 mock·`replaceBody`·중단점 바디 수정은 이 상한 안이고, 더 큰 전송은 나중에 새 operation으로 더한다. 앱→호스트(출력)는 32 MiB까지라 바디 상한 512 KiB와 맞는다.
+- **URL 정규형** (위 "URL 문자열 직렬화" 확인 결과): 어댑터는 `Request.url`을 정규형으로 보고·매칭한다. scheme·host 소문자, 기본 포트 제거, 빈 경로는 `/`, fragment 제거, RFC 3986 §6.2.2 퍼센트 인코딩 정규화, 그 밖은 클라이언트가 보낼 바이트 그대로.
+- **어댑터↔코어 바디 핸드셰이크**: `beginCall`·`receiveResponse`는 헤드만 받고 결정이나 `needBody`를 돌려준다. `needBody`일 때만 어댑터가 524288 + 1바이트까지 버퍼링해 `provideRequestBody`·`provideResponseBody`로 넘긴다. 결정의 바디는 `unchanged`(원래 바이트 전체, 잘린 미리보기가 아님) | `replaced(bytes)` | `none`. 코어는 `patchJson`이나 실제로 멈출 중단점이 있을 때만 바디를 요청한다.
+- **헤더·resume 검사**: 패널이 보내는 헤더 이름은 RFC 9110 token, 값은 보이는 ASCII와 SP·HTAB만. resume은 base64 디코딩, 디코딩 뒤 524288바이트 이하, 메서드는 대문자 token, URL은 절대 http·https URL, 입력 상한을 검사한다. 위반은 `INVALID_INPUT`. 나중에 허용 범위를 넓히는 것은 더하기다.
+- **스트리밍·볼 수 없는 바디**: OkHttp 요청 바디는 `isDuplex()`나 `isOneShot()`이면 스트리밍. iOS `httpBodyStream`은 스트리밍이 아니라 상한까지 읽는다. 어댑터가 볼 수 없는 바디(URLSession 업로드 태스크)는 `bodyUnavailable: "notReadable"`, 바디가 필요한 operation은 `lastError.reason: "bodyNotReadable"`.
+- **출력 쪽 `target`, `encoding`**: 나중에 값이 늘 수 있어 출력 스키마에서 `enum`을 뺀다. 입력은 그대로 닫는다.
+- **연결 판정은 단계마다**: `beginCall`과 `receiveResponse`에서 따로 판정한다. 응답 단계에 끊겨 있으면 응답 규칙을 적용하지 않는다. 시작 대기는 요청 단계에서만 한다.
+- **잘린 바디의 encoding**: 잘린 앞부분이 다중 바이트 문자 중간에서 끝나면 불완전한 끝 바이트를 떼고 UTF-8 유효성을 본다. `isTruncated`는 `true`, `byteCount`는 전체 크기.
+- **`rules.set`**: `index`는 결과 목록에서 그 규칙의 최종 위치다. 교체하면 `hitCount`, `lastHitAtMilliseconds`는 유지하고 `lastError`는 지운다.
+- **`remaining` 예약**: 중단점은 구독자를 확인해 실제로 멈추기로 정해졌을 때 예약한다. 구독자가 없어 통과하는 중단점은 예약하지 않는다(위 "매칭 시점에 줄인다"를 대신한다).
+- **중단점 남은 시간**: 패널은 `deadlineAtMilliseconds − pausedAtMilliseconds`를 이벤트를 받은 때부터 센다. 기기와 Mac 시계가 다를 수 있다.
+- **거부 에러 코드**: 코어는 `INVALID_INPUT`을 던지지만 호스트가 다른 코드로 전달할 수 있다. 패널은 코드에 의존하지 않고 어떤 에러든 거부로 보고 메시지를 보여 준다.
+- **한 호출 한 번 표식**: OkHttp(#5)·URLSession(#6) 어댑터는 Ktor 어댑터(#7)가 표식을 계약에 더하기 전에 배포하지 않는다.
+- **빈 바디**: `data: ""`. `byteCount: 0`은 이벤트에만 있다.

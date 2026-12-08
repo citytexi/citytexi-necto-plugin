@@ -25,11 +25,13 @@
 
 ### 읽는 쪽의 규칙
 
-출력에서 값이 늘 수 있는 집합에는 manifest가 `enum`을 걸지 않는다. 대상: 이벤트 `type`, `ended.reason`, `lastError.reason`, `bodyUnavailable`, resume 출력 `reason`, 출력 쪽 `action.type`, 출력 쪽 `Operation.op`, 출력 쪽 `match.url.type`. 앱보다 오래된 패널이 새 값을 받아도 `INVALID_OUTPUT`이 나지 않게 하기 위해서다. 그래서 읽는 쪽은 모르는 값을 견뎌야 한다.
+출력에서 값이 늘 수 있는 집합에는 manifest가 `enum`을 걸지 않는다. 대상: 이벤트 `type`, `ended.reason`, `lastError.reason`, `bodyUnavailable`, resume 출력 `reason`, 출력 쪽 `action.type`, 출력 쪽 `Operation.op`, 출력 쪽 `match.url.type`, 출력 쪽 `target`(`action.target`, `intercept.target`), 출력 쪽 Body `encoding`. 앱보다 오래된 패널이 새 값을 받아도 `INVALID_OUTPUT`이 나지 않게 하기 위해서다. 그래서 읽는 쪽은 모르는 값을 견뎌야 한다.
 
 - 모르는 이벤트 `type`은 무시한다.
 - 모르는 사유(`reason`, `bodyUnavailable`)는 문자열 그대로 보여 준다.
-- 모르는 `action.type`, `Operation.op`, `match.url.type`을 가진 규칙은 목록에 그대로 보여 주고, 패널이 그 규칙을 고쳐 다시 보내지 않는다.
+- 모르는 `action.type`, `Operation.op`, `match.url.type`, `action.target`을 가진 규칙은 목록에 그대로 보여 주고, 패널이 그 규칙을 고쳐 다시 보내지 않는다.
+- 모르는 `intercept.target`을 가진 `paused` 이벤트는 그대로 보여 주고, 패널은 그 중단점에 수정 필드 없는 `continue` 또는 `abort`만 보낸다.
+- 모르는 `encoding`의 바디는 내용을 해석하지 않고 `encoding` 값과 `data`를 그대로 보여 주며, 그 바디는 수정하지 않는다.
 - 모르는 필드는 무시한다.
 
 ### `binding.version`을 올리는 때
@@ -62,7 +64,7 @@ Necto는 바인딩 이름과 버전이 정확히 같을 때만 호출을 잇는�
 - 창이 열려 있을 때 온 요청은 창이 닫힐 때까지만 기다린다. 2900ms에 온 요청은 100ms 기다린다.
 - 창 안에서 연결되면 기다리던 요청에 규칙을 적용한다.
 - 창이 닫히면 기다리던 요청은 규칙 없이 실제 서버로 간다. 코어는 이때 로그를 남긴다(예: "Necto 미연결, 규칙 N개 대기 후 실제 서버로 진행").
-- 창이 닫힌 뒤 연결되면, 이미 나간 요청은 그대로이고 연결 이후의 요청부터 규칙을 적용한다.
+- 창이 닫힌 뒤 연결되면, 이미 나간 요청은 그대로이고 연결 이후의 요청부터 요청 규칙을 적용한다. 이미 나간 요청의 응답 단계는 아래 "단계마다 연결 판정"을 따른다.
 - 맞는 `enabled` 규칙이 없는 요청은 기다리지 않는다. 규칙을 끄면 대기도 사라진다.
 
 ### 중단점은 구독자가 필요하다
@@ -71,6 +73,14 @@ Necto는 바인딩 이름과 버전이 정확히 같을 때만 호출을 잇는�
 
 - 시작 대기 창 안: 연결과 구독자를 함께 기다린다. 창이 닫힐 때까지 구독자가 없으면 그 중단점은 걸리지 않고 통과한다.
 - 그 밖: 구독자가 없으면 바로 통과한다.
+
+### 단계마다 연결 판정
+
+연결 판정은 단계마다 따로 한다. 요청 단계(1–3단계, 6절)는 어댑터가 `beginCall`을 부를 때, 응답 단계(4–5단계)는 `receiveResponse`를 부를 때 판정한다(8절).
+
+- 응답 단계에 연결되어 있지 않으면 응답 규칙(응답 `modify`, 응답 중단점)을 적용하지 않고 응답을 그대로 넘긴다. 요청 단계에서 규칙을 적용했어도 마찬가지다.
+- 요청 단계에 연결되어 있지 않았어도 응답 단계에 연결되어 있으면 응답 규칙을 적용한다.
+- 시작 대기는 요청 단계에서만 한다. 응답 단계는 연결을 기다리지 않는다.
 
 ### 연결이 끊길 때
 
@@ -94,6 +104,17 @@ Necto에서 이 플러그인을 Disable해도 앱은 그 사실을 알 수 없�
 - 출력 스키마는 열려 있다.
 - 값이 없으면 `null`을 보내지 않고 필드를 생략한다.
 - 대기 중인 중단점을 따로 조회하는 operation은 없다. `intercepts.observe`가 구독 직후 대기 중인 중단점을 모두 먼저 보낸다.
+
+### 입력 크기 상한
+
+`rules.set`과 `intercepts.resume`의 입력은 UTF-8로 직렬화한 JSON이 57344바이트 이하여야 한다. 모든 플랫폼에서 같다.
+
+- 이유: Necto Android SDK는 호스트→앱 프레임을 65536바이트(`NectoMessageSession.MAXIMUM_INBOUND_BYTES`)까지만 읽고, 더 큰 프레임을 받으면 Necto 세션을 닫는다. 세션이 닫히면 연결이 끊긴 것이라, 대기 중인 중단점이 모두 원래 값으로 진행하고 `ended`/`disconnected`로 끝난다(2절). 57344바이트는 프레임의 나머지(바인딩 이름, 요청 id 등)에 8192바이트를 남긴 값이다. iOS SDK는 호스트→앱 프레임을 32 MiB까지 읽지만, 같은 입력이 모든 플랫폼에서 같게 처리되도록 같은 상한을 쓴다. 앱→호스트 방향(출력, 이벤트)은 두 플랫폼 모두 32 MiB까지라 이 상한이 없다.
+- 크기 측정: 공백 없이 직렬화하고, 비ASCII 문자와 `/`를 이스케이프하지 않은 JSON의 UTF-8 바이트 수다. 패널에서는 `new TextEncoder().encode(JSON.stringify(input)).length`와 같다.
+- 패널: 보내기 전에 크기를 재고, 57344바이트를 넘으면 보내지 않고 상한을 넘었다는 메시지를 사용자에게 보여 준다.
+- 코어: 57344바이트를 넘는 입력은 `INVALID_INPUT`으로 거부한다(9절). 패널 검사를 놓친 입력을 막는 두 번째 방어선이다.
+- 결과: v1에서 mock 응답 바디, `replaceBody`의 바디, 중단점 바디 수정은 이 상한 안에 들어야 한다. 4절의 바디 상한 524288바이트는 앱이 보내는 바디와 코어의 바디 검사 기준이고, 패널이 보내는 바디에는 이 입력 상한이 먼저 걸린다. 더 큰 바디를 보내는 방법은 나중에 새 operation으로 더한다(더하기만 한다).
+- 스키마: 입력 Body의 `data`는 `maxLength: 57344`(문자 수)다. 진짜 상한은 위 바이트 검사다.
 
 ### `rules.list`
 
@@ -134,7 +155,7 @@ Necto에서 이 플러그인을 Disable해도 앱은 그 사실을 알 수 없�
       "remaining": 0,
       "hitCount": 1,
       "lastHitAtMilliseconds": 1765180900000,
-      "lastError": { "reason": "bodyNotJson", "message": "response body is not JSON", "atMilliseconds": 1765180950000 }
+      "lastError": { "reason": "bodyNotJson", "message": "response body is not JSON", "atMilliseconds": 1765180850000 }
     }
   ]
 }
@@ -145,9 +166,9 @@ Necto에서 이 플러그인을 Disable해도 앱은 그 사실을 알 수 없�
 입력 `{ "rule": Rule, "index"?: integer }`. 출력 `{ "rule": Rule + 출력 전용 필드 }`.
 
 - 같은 `id`의 규칙이 있으면 교체하고, 없으면 추가한다.
-- `index`(0 이상)가 있으면 그 위치로 옮기거나 넣는다. 목록 길이 이상이면 맨 뒤다.
+- `index`(0 이상)가 있으면 그 규칙을 결과 목록의 `index` 위치에 둔다. `index`는 결과 목록에서 그 규칙의 최종 위치다. 결과 목록의 마지막 위치보다 크면 맨 뒤다. 예: `[a, b, c]`에서 `a`를 `index: 2`로 보내면 `[b, c, a]`, 새 규칙 `d`를 `index: 1`로 보내면 `[a, d, b, c]`, 새 규칙 `d`를 `index: 9`로 보내면 `[a, b, c, d]`다.
 - `index`가 없으면 기존 규칙은 제자리, 새 규칙은 맨 뒤다.
-- 규칙을 교체하면 `hitCount`, `lastHitAtMilliseconds`, `lastError`는 유지한다.
+- 규칙을 교체하면 `hitCount`, `lastHitAtMilliseconds`는 유지하고 `lastError`는 지운다.
 - 스키마를 통과해도 뜻이 맞지 않는 규칙은 코어가 거부한다(9절). 거부하면 저장된 규칙은 바뀌지 않는다.
 
 ```json rules.set input
@@ -266,6 +287,13 @@ Headers = [{ "name": string, "value": string }]
 - `name`은 1자 이상이다.
 - 이름 비교는 대소문자를 구분하지 않는다. 순서와 원래 대소문자는 보존한다.
 
+패널이 보내는 헤더(`setHeader`의 `name`·`value`, mock 응답의 `headers`, resume 수정의 `headers`)는 다음을 지켜야 한다. 어기면 코어가 `INVALID_INPUT`으로 거부한다(9절).
+
+- `name`: RFC 9110 token이다. 문자는 `A-Z a-z 0-9`와 ``! # $ % & ' * + - . ^ _ ` | ~``만 쓴다.
+- `value`: 보이는 ASCII 문자(0x21–0x7E)와 SP(0x20), HTAB(0x09)만 쓴다. CR, LF, NUL, 그 밖의 제어 문자, 비ASCII 문자는 쓸 수 없다.
+
+나중에 허용 범위를 넓히는 것은 거부하던 입력을 받는 것이라 더하기에 해당한다. 앱이 보내는 헤더(이벤트, `rules.*` 출력)는 이 제한을 받지 않는다. 이벤트의 헤더는 클라이언트가 가진 값 그대로다.
+
 ### Body
 
 ```
@@ -273,10 +301,11 @@ Body = { "encoding": "utf8" | "base64", "data": string, "byteCount"?: integer, "
 ```
 
 - 바디는 앱 코드가 보는 디코딩된 바이트다. `Content-Encoding`(gzip 등) 압축을 푼 뒤의 바이트다.
-- `encoding`: 앱은 바이트가 유효한 UTF-8이면 `utf8`, 아니면 `base64`로 보낸다. 패널은 둘 중 어느 것으로도 보낼 수 있다.
-- 상한: 524288바이트(512 KiB, 디코딩된 원본 바이트 기준). 더 크면 앱은 앞 524288바이트만 보내고 `isTruncated: true`로 표시한다.
-- `byteCount`: 원본 바디 전체의 바이트 수. 잘렸으면 `data`보다 크다.
-- 바디가 없으면 `body`를 생략한다. 빈 바디(0바이트)는 `data: ""`, `byteCount: 0`이다.
+- `encoding`: 앱은 보내는 바이트가 유효한 UTF-8이면 `utf8`, 아니면 `base64`로 보낸다. 패널은 둘 중 어느 것으로도 보낼 수 있다.
+- 상한: 524288바이트(512 KiB, 디코딩된 원본 바이트 기준). 더 크면 앱은 앞 524288바이트만 보내고 `isTruncated: true`로 표시한다. 패널이 보내는 바디는 이보다 작은 입력 크기 상한(3절)에 먼저 걸린다.
+- 잘린 바디의 `encoding`: 앱은 실제로 보내는 바이트로 고른다. 잘린 앞부분이 다중 바이트 UTF-8 문자 중간에서 끝나면, 끝의 불완전한 바이트(최대 3바이트)를 떼어 낸 뒤 UTF-8 유효성을 본다. 유효하면 떼어 낸 바이트를 뺀 앞부분을 `utf8`로 보낸다. 유효하지 않으면 앞 524288바이트를 그대로 `base64`로 보낸다. 어느 쪽이든 `isTruncated`는 `true`, `byteCount`는 원본 전체 크기다.
+- `byteCount`: 원본 바디 전체의 바이트 수. 잘렸으면 `data`의 바이트 수보다 크다.
+- 바디가 없으면 `body`를 생략한다. 빈 바디(0바이트)는 `data: ""`다. 앱이 보내는 이벤트에서는 `byteCount: 0`도 함께 둔다(아래 표).
 
 `byteCount`와 `isTruncated`가 있는 곳은 정해져 있다.
 
@@ -295,7 +324,25 @@ Request = { "method": string, "url": string, "headers": Headers, "body"?: Body, 
 ```
 
 - `method`: 대문자 HTTP 메서드.
-- `url`: 요청 URL 전체 문자열(scheme, host, port, path, query).
+- `url`: 요청 URL 전체 문자열(scheme, host, port, path, query). 앱이 보내는 `url`은 아래 정규형이다.
+
+### URL 정규형
+
+어댑터는 `Request.url`을 이 정규형으로 보고하고, 코어는 이 정규형으로 매칭한다(5절 "URL 매칭"). HTTP 클라이언트마다 URL 문자열을 다르게 직렬화해도 같은 규칙이 같게 맞게 하기 위해서다.
+
+1. scheme과 host는 소문자로 바꾼다.
+2. 기본 포트는 뺀다: `http`의 80, `https`의 443. 그 밖의 포트는 남긴다.
+3. 경로가 비어 있으면 `/`로 둔다.
+4. fragment(`#`부터 끝까지)는 뺀다.
+5. 퍼센트 인코딩은 RFC 3986 §6.2.2로 정규화한다. 비예약 문자(`A-Z a-z 0-9 - . _ ~`)를 인코딩한 `%XX`는 그 문자로 디코딩하고, 나머지 `%XX`의 16진 숫자는 대문자로 바꾼다.
+6. 그 밖은 클라이언트가 서버로 보낼 바이트 그대로 둔다. 쿼리 순서, `+`, 빈 쿼리(`?`로 끝남), 경로의 `.`·`..` 세그먼트, 경로의 대소문자를 바꾸지 않는다.
+
+| 클라이언트의 URL | 정규형 |
+|---|---|
+| `HTTPS://API.Example.com:443/users?id=1#top` | `https://api.example.com/users?id=1` |
+| `http://example.com` | `http://example.com/` |
+| `https://example.com:8443/a%7eb/%2fc?q=%e2%82%ac` | `https://example.com:8443/a~b/%2Fc?q=%E2%82%AC` |
+| `https://example.com/search?q=a+b&lang=ko` | `https://example.com/search?q=a+b&lang=ko` (그대로) |
 
 ### Response
 
@@ -311,11 +358,14 @@ Response = { "status": integer, "headers": Headers, "body"?: Body, "bodyUnavaila
 
 ### `bodyUnavailable`
 
-앱이 보내는 이벤트의 Request·Response에만 있다. 바디가 있지만 읽지 않았다는 뜻이다. `body` 생략(바디 없음)과 구분한다.
+앱이 보내는 이벤트의 Request·Response에만 있다. 바디가 있지만 읽지 않았거나 읽을 수 없다는 뜻이다. `body` 생략(바디 없음)과 구분한다.
 
 | 값 | 뜻 |
 |---|---|
-| `streamingBody` | 스트리밍 바디라 읽지 않았다(`Content-Type: text/event-stream` 응답, 프로토콜 업그레이드 `101`, 스트림으로 보내는 요청 바디) |
+| `streamingBody` | 스트리밍 바디라 읽지 않았다. 응답: `Content-Type: text/event-stream`, 프로토콜 업그레이드(`101`). 요청: OkHttp `RequestBody`의 `isDuplex()` 또는 `isOneShot()`이 `true`인 바디 |
+| `notReadable` | 어댑터가 바디를 볼 수 없다. 예: URLSession 업로드 태스크(파일·스트림에서 올리는 바디)는 바디가 `URLProtocol`에 전달되지 않는다 |
+
+iOS `URLProtocol`에서 요청의 `httpBodyStream`은 스트리밍 바디가 아니다. 다른 바디와 같이 상한까지 읽는다(7절 "바디를 읽을 수 없는 경우").
 
 값은 나중에 늘 수 있다. 모르는 값은 그대로 보여 준다.
 
@@ -358,7 +408,7 @@ Rule = {
 
 ### URL 매칭
 
-비교 대상은 요청 URL 전체 문자열(scheme, host, path, query 포함)이다. 대소문자를 구분한다.
+비교 대상은 앱 코드가 만든 요청 URL을 4절 "URL 정규형"으로 바꾼 전체 문자열(scheme, host, port, path, query 포함)이다. 대소문자를 구분한다. `exact`·`glob`의 `value`는 이 정규형에 맞춰 쓴다(예: host는 소문자, `https`의 `:443`은 쓰지 않음). 코어는 `value`를 정규화하지 않고 그대로 비교한다.
 
 - `exact`: 문자열 전체가 `value`와 같아야 맞는다.
 - `glob`: `value` 전체가 URL 전체와 맞아야 한다(부분 일치 아님).
@@ -411,6 +461,7 @@ RFC 6902 operation은 `{ "op": "add" | "remove" | "replace" | "move" | "copy" | 
 | `bodyNotJson` | `patchJson` 대상 바디가 없거나 UTF-8 JSON이 아니다 |
 | `patchFailed` | 패치 경로가 없거나 `test`가 실패했다 |
 | `streamingBody` | 바디 내용이 필요한데 스트리밍 바디라 읽지 않았다 |
+| `bodyNotReadable` | 바디 내용이 필요한데 어댑터가 바디를 볼 수 없다(`bodyUnavailable: "notReadable"`) |
 
 값은 나중에 늘 수 있다. 패널은 모르는 값을 그대로 보여 주고, `message`(사람이 읽는 설명)를 함께 보여 준다. `atMilliseconds`는 실패 시각(Unix epoch 밀리초)이다.
 
@@ -434,7 +485,7 @@ RFC 6902 operation은 `{ "op": "add" | "remove" | "replace" | "move" | "copy" | 
 - 안쪽 OkHttp·URLSession 어댑터는 그 호출을 표식으로 알아보고 코어를 거치지 않고 그대로 통과시킨다.
 - 표식은 서버로 나가지 않는다. 헤더를 표식으로 쓰면 안쪽 어댑터가 지운다.
 
-표식 방법은 #7에서 정해 이 문서에 더한다.
+표식 방법은 Ktor 어댑터(#7)에서 정해 이 문서에 더한다. OkHttp 어댑터(#5)와 URLSession 어댑터(#6)는 표식 방법이 이 문서에 더해지기 전에 배포하지 않는다. 안쪽 어댑터가 표식을 알아보지 못하면 한 호출에 규칙이 두 번 적용된다(`modify` 두 번, 중단점 두 번, `remaining` 두 번 소비).
 
 ### 적용 순서
 
@@ -466,9 +517,10 @@ RFC 6902 operation은 `{ "op": "add" | "remove" | "replace" | "move" | "copy" | 
 
 `remaining`은 `hitCount`가 오를 때 정확히 1 소비되고, 그 밖에는 소비되지 않는다.
 
-- 예약: 규칙이 효과를 내려는 순간(`mock`·`modify`를 적용할 때, `breakpoint`가 실제로 멈출 때) 코어는 `remaining` 1을 원자적으로 예약한다. `remaining: 1`인 규칙에 호출 여러 개가 동시에 맞으면 정확히 한 호출만 예약을 얻는다. 예약을 얻지 못한 호출에서는 그 규칙이 맞지 않은 것으로 보고 다음 규칙으로 간다.
+- 예약: 규칙이 효과를 내려는 순간 코어는 `remaining` 1을 원자적으로 예약한다. `mock`·`modify`는 적용할 때, `breakpoint`는 구독자를 확인해 실제로 멈추기로 정해졌을 때 예약한다. `remaining: 1`인 규칙에 호출 여러 개가 동시에 맞으면 정확히 한 호출만 예약을 얻는다. 예약을 얻지 못한 호출에서는 그 규칙이 맞지 않은 것으로 보고 다음 규칙으로 간다.
+- 예약하지 않음: 구독자가 없어 통과하는 중단점, 시작 대기 창이 닫혀 규칙 없이 진행한 요청, 앞선 규칙이 쓰여 2·3·5단계에서 쓰이지 않은 규칙은 예약 시점에 이르지 않으므로 예약하지 않는다. `remaining`은 그대로다.
 - 소비: 예약한 호출에서 적중(`hitCount` 증가)이 일어나면 예약한 1을 소비한다.
-- 해제: 적중이 아닌 결과는 예약을 풀어 `remaining`을 그대로 둔다. 구독자가 없어 통과한 중단점, 시작 대기 창이 닫혀 규칙 없이 진행한 요청, 앞선 규칙이 쓰여 2·3·5단계에서 쓰이지 않은 규칙, 원자성 실패가 여기에 든다.
+- 해제: 예약한 뒤 적중이 되지 않은 결과는 예약을 풀어 `remaining`을 그대로 둔다. 원자성 실패가 여기에 든다.
 - `enabled`: 소비된 적중으로 `remaining`이 0이 될 때만 `false`가 된다(5절). 풀린 예약은 `enabled`를 바꾸지 않는다. 예: `remaining: 1`인 규칙이 `bodyNotJson`으로 실패하면 `enabled: true`, `remaining: 1` 그대로이고 `lastError`만 남는다.
 - `remaining`을 생략한 규칙(무제한)은 예약·소비가 없다.
 
@@ -492,7 +544,7 @@ ended = { "type": "ended", "interceptId": string, "reason": string }
 ```
 
 - `intercept.id`: 이 중단점의 id. resume의 `interceptId`로 쓴다.
-- `request`: 늘 있다. `target`이 `request`면 요청 `modify`를 적용한 값, `response`면 실제로 보낸 요청 값이다.
+- `request`: 늘 있다. `target`이 `request`면 요청 `modify`를 적용한 값이다. `target`이 `response`면 요청 단계 처리(요청 `modify`, 요청 중단점 수정)를 마친 최종 요청이다. 실제 응답이면 서버로 보낸 요청이고, `mock` 응답이면 서버로 보내지 않은 요청이다.
 - `response`: `target`이 `response`일 때만 있다. 응답 `modify`를 적용한 값이다.
 - `pausedAtMilliseconds`, `deadlineAtMilliseconds`: 멈춘 시각과 타임아웃 시각(Unix epoch 밀리초).
 
@@ -570,6 +622,8 @@ ResponseEdit = { "status"?: integer, "headers"?: Headers, "body"?: Body }
 - `continue`, 수정 필드 없음: 멈춘 값 그대로 진행한다.
 - `continue`, `request`(`target`이 `request`일 때) 또는 `response`(`target`이 `response`일 때): 그 값으로 바꿔 진행한다. 생략한 항목은 멈춘 값을 유지한다. `headers`를 보내면 헤더 전체를 그 배열로 교체한다.
 - `ResponseEdit.status`는 100–999다.
+- `RequestEdit.method`는 대문자 RFC 9110 token(`A-Z`와 4절 token 기호)이다. `RequestEdit.url`은 파싱되는 절대 `http`·`https` URL이다.
+- `headers`는 4절 Headers의 패널 입력 제한을 따른다. `body`의 `data`는 `encoding`과 맞아야 하고(`base64`는 디코딩되어야 한다), 디코딩한 바이트(`utf8`은 UTF-8 인코딩 바이트)가 524288바이트 이하여야 한다. 입력 전체는 3절 입력 크기 상한(57344바이트) 이하다.
 - `body`는 멈춘 값의 바디가 잘리지 않았고(`isTruncated: false`) `bodyUnavailable`이 없을 때만 보낼 수 있다. 그 밖에 `body`를 보내면 코어가 거부한다. 헤더·상태·메서드·URL은 언제나 바꿀 수 있다.
 - `target`과 맞지 않는 수정 필드(`target`이 `request`인데 `response`를 보냄)는 코어가 거부한다.
 - `abort`: 호출을 실패로 끝낸다. 수정 필드는 쓰지 않는다. 앱 코드가 받는 실패는 아래 표와 같고, 메시지에 network-interceptor가 중단했다고 적는다.
@@ -632,14 +686,16 @@ ResponseEdit = { "status"?: integer, "headers"?: Headers, "body"?: Body }
 
 - 앱 쪽 기본 30000ms. 앱이 어댑터 설정으로 바꿀 수 있다. URLSession `timeoutIntervalForRequest` 기본값(60초)보다 짧아 클라이언트 타임아웃보다 먼저 끝난다.
 - 지나면 멈춘 시점의 원래 값으로 진행하고 `ended`/`timeout`을 보낸다.
-- 패널은 `deadlineAtMilliseconds`로 남은 시간을 보여 준다.
+- 패널은 남은 시간을 `deadlineAtMilliseconds − pausedAtMilliseconds`로 구하고, 그 이벤트를 받은 때부터 줄여 보여 준다. 기기와 Mac의 시계가 다를 수 있으므로 `deadlineAtMilliseconds`를 Mac 시계와 직접 비교하지 않는다.
 
 ### 바디를 읽을 수 없는 경우
 
 - 바디 내용이 필요한 것은 `patchJson`과 중단점의 바디 표시·수정뿐이다. `setStatus`, `setHeader`, `removeHeader`, `replaceBody`는 바디 크기와 관계없이 적용한다.
-- 어댑터는 바디 내용이 필요할 때만 최대 524288 + 1바이트까지 버퍼링한다. 상한을 넘으면 읽은 앞부분과 나머지를 이어 원래 바디 그대로 넘긴다.
-- `Content-Type: text/event-stream` 응답과 프로토콜 업그레이드(WebSocket, `101`)는 바디를 읽지 않는다. 그 호출에서 바디 내용이 필요한 operation은 `streamingBody`로 실패한다(원자성 규칙대로).
-- 중단점에서 바디가 잘렸으면 `body`는 앞부분 미리보기(`isTruncated: true`)다. 스트리밍이면 `body`를 생략하고 `bodyUnavailable: "streamingBody"`를 둔다. 둘 다 그 중단점의 바디는 수정할 수 없고, 헤더·상태는 수정할 수 있다.
+- 어댑터는 코어가 바디를 요청할 때(`needBody`, 8절)만 최대 524288 + 1바이트까지 버퍼링한다. 상한을 넘으면 바디를 그대로 넘길 때 읽은 앞부분과 나머지를 이어 원래 바디 전체를 넘긴다. 잘린 미리보기를 대신 넘기지 않는다.
+- 스트리밍 바디(4절 `bodyUnavailable`의 `streamingBody`: `text/event-stream` 응답, 프로토콜 업그레이드 `101`, OkHttp의 duplex·one-shot 요청 바디)는 읽지 않는다. 그 호출에서 바디 내용이 필요한 operation은 `streamingBody`로 실패한다(원자성 규칙대로).
+- 어댑터가 볼 수 없는 바디(`notReadable`, 예: URLSession 업로드 태스크)에서는 바디 내용이 필요한 operation이 `bodyNotReadable`로 실패한다(원자성 규칙대로).
+- iOS `URLProtocol`에서 요청의 `httpBodyStream`은 다른 바디와 같이 상한까지 읽는다. 상한을 넘으면 읽은 앞부분과 나머지 스트림을 이어 원래 바디 전체를 보낸다.
+- 중단점에서 바디가 잘렸으면 `body`는 앞부분 미리보기(`isTruncated: true`)다. 스트리밍이거나 볼 수 없으면 `body`를 생략하고 `bodyUnavailable`에 `streamingBody` 또는 `notReadable`을 둔다. 어느 경우든 그 중단점의 바디는 수정할 수 없고, 헤더·상태·메서드·URL은 수정할 수 있다.
 
 ## 8. 코어와 어댑터
 
@@ -660,27 +716,43 @@ KMP iOS 앱에서는 Kotlin 코어가 원본이다. Swift URLSession 어댑터�
 
 ### 어댑터↔코어 인터페이스
 
-언어 중립 의사 시그니처다. Request, Response, Body는 4절과 같은 형식이다. Swift URLSession 어댑터는 이 인터페이스에만 의존해 Swift 코어와 Kotlin 코어(Swift로 export된 것) 어느 쪽에도 붙는다.
+언어 중립 의사 시그니처다. 헤더는 4절 Headers, `url`은 4절 URL 정규형이다. 어댑터는 먼저 헤드(바디를 뺀 값)만 넘기고, 코어가 바디를 요청할 때만 바디를 버퍼링해 넘긴다. Swift URLSession 어댑터는 이 인터페이스에만 의존해 Swift 코어와 Kotlin 코어(Swift로 export된 것) 어느 쪽에도 붙는다.
 
 ```
-beginCall(callId, request: Request) -> RequestDecision      // 시작 대기·요청 중단점 동안 suspend 가능
-  RequestDecision = proceed(request) | respond(response) | fail(abortReason)
-receiveResponse(callId, response: Response) -> ResponseDecision   // 응답 중단점 동안 suspend 가능
-  ResponseDecision = deliver(response) | fail(abortReason)
-endCall(callId, outcome: completed | failed | cancelled)    // 모든 종료 경로에서 정확히 한 번
+beginCall(callId, head: RequestHead) -> RequestStep                 // 시작 대기·요청 중단점 동안 suspend 가능
+provideRequestBody(callId, body: CapturedBody) -> RequestDecision    // 요청 중단점 동안 suspend 가능
+receiveResponse(callId, head: ResponseHead) -> ResponseStep         // 응답 중단점 동안 suspend 가능
+provideResponseBody(callId, body: CapturedBody) -> ResponseDecision  // 응답 중단점 동안 suspend 가능
+endCall(callId, outcome: completed | failed | cancelled)            // 모든 종료 경로에서 정확히 한 번
+
+RequestHead  = { method, url, headers, body: BodyPresence }
+ResponseHead = { status, headers, body: BodyPresence }
+BodyPresence = none | readable | streaming | notReadable
+CapturedBody = { bytes, byteCount, isTruncated }      // bytes: 앞 최대 524288바이트
+RequestStep  = needBody | RequestDecision
+ResponseStep = needBody | ResponseDecision
+RequestDecision  = proceed(head, body: BodyChoice) | respond(response: { status, headers, bytes? }) | fail(abortReason)
+ResponseDecision = deliver(head, body: BodyChoice) | fail(abortReason)
+BodyChoice = unchanged | replaced(bytes) | none
 ```
 
-- `callId`: 어댑터가 호출마다 만드는 고유 값. 한 호출의 세 함수는 같은 `callId`를 쓴다.
-- `beginCall`: 어댑터는 앱 코드가 만든 요청을 넘긴다. 바디는 버퍼링할 수 있는 경우 Body로, 스트리밍이면 `bodyUnavailable`로 넘긴다.
-  - `proceed(request)`: 이 요청(요청 `modify`·중단점 수정이 반영된 값)을 서버로 보낸다.
-  - `respond(response)`: 서버로 보내지 않고 이 응답을 쓴다(`mock`). 어댑터는 이어서 `receiveResponse`를 부른다(4단계 응답 `modify`가 목 응답에도 적용된다).
-  - `fail(abortReason)`: 호출을 실패로 끝낸다(`abort`). 어댑터는 7절 표의 실패를 앱 코드에 던진다.
-- `receiveResponse`: 어댑터는 앱이 받을 최종 응답을 넘긴다.
-  - `deliver(response)`: 이 응답을 앱 코드에 준다.
-  - `fail(abortReason)`: 호출을 실패로 끝낸다.
+- `callId`: 어댑터가 호출마다 만드는 고유 값. 한 호출의 함수는 모두 같은 `callId`를 쓴다.
+- `BodyPresence`: 바디가 없으면 `none`, 읽을 수 있으면 `readable`, 스트리밍 바디면 `streaming`, 어댑터가 볼 수 없으면 `notReadable`이다(4절 `bodyUnavailable`, 7절 "바디를 읽을 수 없는 경우"). iOS `httpBodyStream` 요청 바디는 `readable`이다.
+- `beginCall`: 어댑터는 앱 코드가 만든 요청의 헤드를 넘긴다. 코어는 결정(`RequestDecision`)이나 `needBody`를 돌려준다.
+- `receiveResponse`: 어댑터는 앱이 받을 최종 응답의 헤드를 넘긴다. 코어는 결정(`ResponseDecision`)이나 `needBody`를 돌려준다.
+- `needBody`: 어댑터는 바디를 최대 524288 + 1바이트까지 버퍼링하고, 앞 524288바이트와 원본 전체 크기, 잘림 여부를 `provideRequestBody`·`provideResponseBody`로 넘긴다. 이 함수가 결정을 돌려준다. 코어는 이 바이트로 이벤트의 Body(4절)를 만든다.
+- 버퍼링 조건: 어댑터는 코어가 `needBody`를 돌려주지 않은 호출의 바디를 버퍼링하지 않는다. 코어는 그 단계에서 맞는 규칙이 바디 내용을 필요로 할 때만 `needBody`를 돌려준다: `patchJson`이 있는 `modify` 규칙, 구독자가 있어 실제로 멈출 `breakpoint` 규칙. `BodyPresence`가 `readable`이 아니면 `needBody`를 돌려주지 않고, 바디 내용이 필요한 operation은 `bodyNotJson`(바디 없음), `streamingBody`, `bodyNotReadable`로 실패한다. 중단점은 바디 없이 멈추고, 이벤트에서 `body`를 생략하며 스트리밍·볼 수 없는 바디에는 `bodyUnavailable`을 둔다.
+- 결정의 바디(`BodyChoice`):
+  - `unchanged`: 어댑터는 원래 바디를 넘긴다. 버퍼링했으면 버퍼링한 앞부분과 아직 읽지 않은 나머지 스트림을 이어 원래 바이트 전체를 넘긴다. 잘린 미리보기(앞 524288바이트)만 넘기지 않는다. `mock` 응답에서는 mock 바디가 원래 바디다.
+  - `replaced(bytes)`: 어댑터는 이 바이트를 바디로 넘기고, 4절대로 `Content-Length`·`Content-Encoding`을 맞춘다. 원래 바디의 나머지 스트림은 닫는다.
+  - `none`: 바디 없이 넘긴다.
+- `proceed(head, body)`: 이 헤드(요청 `modify`·중단점 수정이 반영된 메서드, URL, 헤더)와 바디로 서버에 보낸다.
+- `respond(response)`: 서버로 보내지 않고 이 응답을 쓴다(`mock`). 어댑터는 이어서 이 응답의 헤드로 `receiveResponse`를 부른다(4단계 응답 `modify`가 목 응답에도 적용된다). `needBody`를 받으면 mock 바디를 `provideResponseBody`로 넘긴다.
+- `deliver(head, body)`: 이 헤드(상태, 헤더)와 바디로 앱 코드에 응답을 준다.
+- `fail(abortReason)`: 호출을 실패로 끝낸다(`abort`). 어댑터는 7절 표의 실패를 앱 코드에 던진다.
 - `endCall`: 성공, 실패, 취소 어느 경로든 정확히 한 번 부른다. `cancelled`면 코어는 그 호출의 중단점을 `ended`/`cancelled`로 끝낸다.
 - 어댑터는 suspend 중인 호출이 취소되면 `endCall(callId, cancelled)`을 부른다. 코어는 대기 중인 결정을 버린다.
-- Necto가 연결되어 있지 않고 시작 대기 대상도 아니면 코어는 즉시 `proceed`(원래 요청), `deliver`(원래 응답)를 돌려준다.
+- 연결 판정은 `beginCall`과 `receiveResponse`에서 따로 한다(2절 "단계마다 연결 판정"). `beginCall` 때 Necto가 연결되어 있지 않고 시작 대기 대상도 아니면 코어는 즉시 `proceed`(원래 헤드, `unchanged`)를 돌려준다. `receiveResponse` 때 연결되어 있지 않으면 즉시 `deliver`(원래 헤드, `unchanged`)를 돌려준다.
 
 ### 등록 실패
 
@@ -711,14 +783,21 @@ Necto의 스키마 검증기는 `type`(문자열 하나), `properties`, `require
 - 잘못된 glob(`\`로 끝남).
 - `match.method`가 대문자가 아님.
 - Body의 `data`가 `encoding`과 맞지 않음(잘못된 base64), 디코딩한 바이트가 524288바이트를 넘음.
+- 헤더가 4절 Headers의 패널 입력 제한을 어김: `setHeader`의 `name`이 token이 아니거나 `value`에 허용되지 않는 문자가 있음, mock 응답 `headers`의 `name`·`value`가 같은 제한을 어김.
+- 입력 전체가 57344바이트를 넘음(3절 입력 크기 상한).
 
 `intercepts.resume`에서 코어가 거부하는 것:
 
 - `target`과 맞지 않는 수정 필드.
 - 잘린 바디나 `bodyUnavailable`인 바디에 `body`를 보냄.
 - `abort`에 수정 필드를 보냄.
+- `body`의 `data`가 `encoding`과 맞지 않음(`base64`가 디코딩되지 않음), 디코딩한 바이트(`utf8`은 UTF-8 인코딩 바이트)가 524288바이트를 넘음.
+- `request.method`가 대문자 token이 아님.
+- `request.url`이 파싱되는 절대 `http`·`https` URL이 아님.
+- `headers`가 4절 Headers의 패널 입력 제한을 어김.
+- 입력 전체가 57344바이트를 넘음(3절 입력 크기 상한).
 
-거부는 성공 출력이 아니라 Necto 브리지 에러로 돌려준다. 에러 코드는 `INVALID_INPUT`이다(Android `NectoBridgeError`의 `NectoBridgeErrorCode.INVALID_INPUT`, iOS `.invalidInput`). 에러 메시지는 거부 사유를 사람이 읽을 수 있게 적는다. 패널은 메시지를 그대로 보여 준다. 거부된 `rules.set`은 저장된 규칙을 바꾸지 않고, 거부된 `intercepts.resume`은 중단점을 끝내지 않는다.
+거부는 성공 출력이 아니라 Necto 브리지 에러로 돌려준다. 코어는 에러 코드 `INVALID_INPUT`을 던진다(Android `NectoBridgeError`의 `NectoBridgeErrorCode.INVALID_INPUT`, iOS `.invalidInput`). 에러 메시지는 거부 사유를 사람이 읽을 수 있게 적는다. 호스트는 패널에 다른 에러 코드로 전달할 수 있다. 그래서 패널은 에러 코드에 의존하지 않는다. 어떤 에러든 거부로 보고 메시지를 그대로 보여 준다. 거부된 `rules.set`은 저장된 규칙을 바꾸지 않고, 거부된 `intercepts.resume`은 중단점을 끝내지 않는다.
 
 `notFound`, `alreadyEnded`, 없는 `id`의 `rules.remove`는 거부가 아니라 정상 출력(`resumed: false`, `removed: false`)이다.
 
