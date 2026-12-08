@@ -46,3 +46,10 @@ test("바인딩 중복 금지", () => { const m = validManifest(); m.operations.
 test("timeoutMs 누락", () => { const m = validManifest(); delete m.operations[0].timeoutMs;
   assert.match(lintManifest(m).join("\n"), /timeoutMs/); });
 test("잘못된 id 형식", () => { const m = validManifest(); m.id = "a b"; assert.notDeepEqual(lintManifest(m), []); });
+test("properties가 있으면 type object여야 한다", () => { const m = validManifest();
+  m.operations[0].outputSchema.properties = { a: { properties: {} }, b: { type: "string", properties: {} } };
+  const out = lintManifest(m).join("\n");
+  assert.match(out, /x\.y outputSchema\.properties\.a: properties requires type object/);
+  assert.match(out, /x\.y outputSchema\.properties\.b: properties requires type object/);
+  const ok = validManifest(); ok.operations[0].outputSchema.properties = { c: { type: "object", properties: {} } };
+  assert.deepEqual(lintManifest(ok), []); });

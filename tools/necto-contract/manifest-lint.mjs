@@ -27,6 +27,7 @@ function walk(node, side, label, problems) {
     problems.push(`${label}: additionalProperties must be a boolean`);
   }
   if ("properties" in node) {
+    if (node.type !== "object") problems.push(`${label}: properties requires type object`);
     if (!isObj(node.properties)) problems.push(`${label}: properties must be an object`);
     else for (const [name, sub] of Object.entries(node.properties)) {
       walk(sub, side, `${label}.properties.${name}`, problems);

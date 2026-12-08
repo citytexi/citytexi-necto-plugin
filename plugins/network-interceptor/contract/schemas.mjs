@@ -17,7 +17,11 @@ const str = (extra = {}) => ({ type: "string", ...extra });
 const int = (extra = {}) => ({ type: "integer", ...extra });
 const bool = () => ({ type: "boolean" });
 const arr = (items, extra = {}) => ({ type: "array", items, ...extra });
-const target = () => str({ enum: ["request", "response"] });
+// 입력은 아는 값만 받고, 출력은 나중에 값이 늘 수 있어 enum을 걸지 않는다.
+const target = (mode) => (mode === "in" ? str({ enum: ["request", "response"] }) : str());
+// 패널이 보내는 입력 전체의 상한(UTF-8 JSON 바이트). Necto Android SDK가 호스트→앱 프레임을 64 KiB까지만 읽는다.
+// 스키마는 바디 data의 문자 수만 막는다. 진짜 상한은 패널과 코어의 바이트 검사다.
+export const INPUT_BYTE_LIMIT = 57344;
 // 입력: 클라이언트가 만들 수 있는 세 자리 코드. 출력: 서버가 비표준 코드(예: 999)를 보낼 수 있어 범위를 두지 않는다.
 const status = (mode) => (mode === "in" ? int({ minimum: 100, maximum: 999 }) : int());
 
@@ -31,8 +35,8 @@ export function headers(mode) {
 // 규칙에 저장된 바디(replaceBody, mock)는 패널이 보낸 값이라 출력에서도 measured가 아니다.
 export function body(mode, { measured = mode === "out" } = {}) {
   return obj(mode, {
-    encoding: str({ enum: ["utf8", "base64"] }),
-    data: str(),
+    encoding: mode === "in" ? str({ enum: ["utf8", "base64"] }) : str(),
+    data: mode === "in" ? str({ maxLength: INPUT_BYTE_LIMIT }) : str(),
     byteCount: int({ minimum: 0 }),
     isTruncated: bool(),
   }, measured ? ["encoding", "data", "byteCount", "isTruncated"] : ["encoding", "data"]);
@@ -110,7 +114,7 @@ export function action(mode) {
   const operations = arr(operation(mode), mode === "in" ? { minItems: 1 } : {});
   return obj(mode, {
     type,
-    target: target(),
+    target: target(mode),
     response: mockResponse(mode),
     operations,
   }, ["type"]);
@@ -148,7 +152,7 @@ export function interceptEvent() {
     intercept: obj("out", {
       id: str(),
       ruleId: str(),
-      target: target(),
+      target: target("out"),
       pausedAtMilliseconds: int(),
       deadlineAtMilliseconds: int(),
       request: request("out"),

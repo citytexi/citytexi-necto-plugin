@@ -87,3 +87,55 @@ test("extractExamples는 태그 없는 json 블록을 무시하고 깨진 JSON�
   assert.deepEqual(extractExamples("```json\n{}\n```"), []);
   assert.throws(() => extractExamples("a\n```json rules.list input\n{\n```"), /line 2/);
 });
+
+const pausedEvent = (requestBody) => ({
+  type: "paused",
+  intercept: {
+    id: "i1", ruleId: "r1", target: "request",
+    pausedAtMilliseconds: 0, deadlineAtMilliseconds: 30000,
+    request: { method: "POST", url: "https://a/", headers: [], body: requestBody },
+  },
+});
+
+test("입력 remaining 0은 rules.set이 rule.remaining에서 거부", () => {
+  const failure = validate({ rule: { ...validRuleIn, remaining: 0 } }, op("rules.set").inputSchema);
+  assert.equal(failure?.path, "rule.remaining");
+});
+
+test("observe paused 이벤트의 요청 바디에 byteCount가 없으면 실패", () => {
+  const out = op("intercepts.observe").outputSchema;
+  assert.equal(validate(pausedEvent({ encoding: "utf8", data: "{}", byteCount: 2, isTruncated: false }), out), null);
+  const failure = validate(pausedEvent({ encoding: "utf8", data: "{}", isTruncated: false }), out);
+  assert.equal(failure?.path, "intercept.request.body.byteCount");
+});
+
+test("입력 바디 data는 57344자 이하, 출력 바디 data는 제한 없음", () => {
+  const limit = 57344;
+  const set = op("rules.set").inputSchema;
+  const mockRule = (data) => ({ rule: { ...validRuleIn,
+    action: { type: "mock", response: { status: 200, body: { encoding: "utf8", data } } } } });
+  const replaceRule = (data) => ({ rule: { ...validRuleIn,
+    action: { type: "modify", target: "request", operations: [{ op: "replaceBody", body: { encoding: "utf8", data } }] } } });
+  assert.equal(validate(mockRule("a".repeat(limit)), set), null);
+  assert.equal(validate(mockRule("a".repeat(limit + 1)), set)?.path, "rule.action.response.body.data");
+  assert.equal(validate(replaceRule("a".repeat(limit + 1)), set)?.path, "rule.action.operations[0].body.data");
+  const resume = op("intercepts.resume").inputSchema;
+  const big = { encoding: "utf8", data: "a".repeat(limit + 1) };
+  assert.equal(validate({ interceptId: "i1", action: "continue", request: { body: big } }, resume)?.path, "request.body.data");
+  assert.equal(validate({ interceptId: "i1", action: "continue", response: { body: big } }, resume)?.path, "response.body.data");
+  const out = op("intercepts.observe").outputSchema;
+  assert.equal(validate(pausedEvent({ encoding: "utf8", data: "a".repeat(limit + 1), byteCount: limit + 1, isTruncated: false }), out), null);
+});
+
+test("출력 쪽 target과 encoding은 미래 값을 받고, 입력 쪽은 거부", () => {
+  const out = op("intercepts.observe").outputSchema;
+  const ev = pausedEvent({ encoding: "futureEncoding", data: "x", byteCount: 1, isTruncated: false });
+  ev.intercept.target = "futureTarget";
+  assert.equal(validate(ev, out), null);
+  const list = op("rules.list").outputSchema;
+  assert.equal(validate({ rules: [{ ...validRuleOut, action: { type: "breakpoint", target: "futureTarget" } }] }, list), null);
+  const set = op("rules.set").inputSchema;
+  assert.equal(validate({ rule: { ...validRuleIn, action: { type: "breakpoint", target: "futureTarget" } } }, set)?.path, "rule.action.target");
+  const resume = op("intercepts.resume").inputSchema;
+  assert.equal(validate({ interceptId: "i1", action: "continue", request: { body: { encoding: "futureEncoding", data: "" } } }, resume)?.path, "request.body.encoding");
+});

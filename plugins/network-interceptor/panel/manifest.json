@@ -86,11 +86,7 @@
                       "type": "string"
                     },
                     "target": {
-                      "type": "string",
-                      "enum": [
-                        "request",
-                        "response"
-                      ]
+                      "type": "string"
                     },
                     "response": {
                       "type": "object",
@@ -121,11 +117,7 @@
                           "type": "object",
                           "properties": {
                             "encoding": {
-                              "type": "string",
-                              "enum": [
-                                "utf8",
-                                "base64"
-                              ]
+                              "type": "string"
                             },
                             "data": {
                               "type": "string"
@@ -167,11 +159,7 @@
                             "type": "object",
                             "properties": {
                               "encoding": {
-                                "type": "string",
-                                "enum": [
-                                  "utf8",
-                                  "base64"
-                                ]
+                                "type": "string"
                               },
                               "data": {
                                 "type": "string"
@@ -398,7 +386,8 @@
                             ]
                           },
                           "data": {
-                            "type": "string"
+                            "type": "string",
+                            "maxLength": 57344
                           },
                           "byteCount": {
                             "type": "integer",
@@ -453,7 +442,8 @@
                               ]
                             },
                             "data": {
-                              "type": "string"
+                              "type": "string",
+                              "maxLength": 57344
                             },
                             "byteCount": {
                               "type": "integer",
@@ -593,11 +583,7 @@
                     "type": "string"
                   },
                   "target": {
-                    "type": "string",
-                    "enum": [
-                      "request",
-                      "response"
-                    ]
+                    "type": "string"
                   },
                   "response": {
                     "type": "object",
@@ -628,11 +614,7 @@
                         "type": "object",
                         "properties": {
                           "encoding": {
-                            "type": "string",
-                            "enum": [
-                              "utf8",
-                              "base64"
-                            ]
+                            "type": "string"
                           },
                           "data": {
                             "type": "string"
@@ -674,11 +656,7 @@
                           "type": "object",
                           "properties": {
                             "encoding": {
-                              "type": "string",
-                              "enum": [
-                                "utf8",
-                                "base64"
-                              ]
+                              "type": "string"
                             },
                             "data": {
                               "type": "string"
@@ -849,11 +827,7 @@
                 "type": "string"
               },
               "target": {
-                "type": "string",
-                "enum": [
-                  "request",
-                  "response"
-                ]
+                "type": "string"
               },
               "pausedAtMilliseconds": {
                 "type": "integer"
@@ -893,11 +867,7 @@
                     "type": "object",
                     "properties": {
                       "encoding": {
-                        "type": "string",
-                        "enum": [
-                          "utf8",
-                          "base64"
-                        ]
+                        "type": "string"
                       },
                       "data": {
                         "type": "string"
@@ -956,11 +926,7 @@
                     "type": "object",
                     "properties": {
                       "encoding": {
-                        "type": "string",
-                        "enum": [
-                          "utf8",
-                          "base64"
-                        ]
+                        "type": "string"
                       },
                       "data": {
                         "type": "string"
@@ -1074,7 +1040,8 @@
                     ]
                   },
                   "data": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 57344
                   },
                   "byteCount": {
                     "type": "integer",
@@ -1132,7 +1099,8 @@
                     ]
                   },
                   "data": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 57344
                   },
                   "byteCount": {
                     "type": "integer",
