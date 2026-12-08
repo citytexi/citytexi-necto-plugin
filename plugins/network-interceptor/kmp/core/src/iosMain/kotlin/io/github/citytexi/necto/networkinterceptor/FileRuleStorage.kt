@@ -1,0 +1,63 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
+
+package io.github.citytexi.necto.networkinterceptor
+
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import platform.Foundation.NSApplicationSupportDirectory
+import platform.Foundation.NSData
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSSearchPathForDirectoriesInDomains
+import platform.Foundation.NSUserDomainMask
+import platform.Foundation.create
+import platform.Foundation.dataWithContentsOfFile
+import platform.Foundation.writeToFile
+import platform.posix.memcpy
+
+/** Stores rules in one file; `atomically = true` writes a temporary file and renames it over the target. */
+public class FileRuleStorage(private val path: String) : RuleStorage {
+    override suspend fun read(): ByteArray? = withContext(Dispatchers.Default) {
+        NSData.dataWithContentsOfFile(path)?.toByteArray()
+    }
+
+    override suspend fun write(bytes: ByteArray) {
+        withContext(Dispatchers.Default) {
+            ensureParent()
+            check(bytes.toNSData().writeToFile(path, atomically = true)) { "could not write $path" }
+        }
+    }
+
+    override suspend fun preserveCorrupt(bytes: ByteArray) {
+        withContext(Dispatchers.Default) {
+            ensureParent()
+            val target = "$path.corrupt-${currentEpochMilliseconds()}"
+            check(bytes.toNSData().writeToFile(target, atomically = true)) { "could not write $target" }
+        }
+    }
+
+    private fun ensureParent() {
+        val parent = path.substringBeforeLast('/', "")
+        if (parent.isNotEmpty()) {
+            NSFileManager.defaultManager.createDirectoryAtPath(parent, withIntermediateDirectories = true, attributes = null, error = null)
+        }
+    }
+
+    public companion object {
+        public fun default(): FileRuleStorage {
+            val base = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, true).first() as String
+            return FileRuleStorage("$base/necto-network-interceptor/rules.json")
+        }
+    }
+}
+
+private fun NSData.toByteArray(): ByteArray {
+    val size = length.toInt()
+    val out = ByteArray(size)
+    if (size > 0) out.usePinned { memcpy(it.addressOf(0), bytes, length) }
+    return out
+}
+
+private fun ByteArray.toNSData(): NSData =
+    if (isEmpty()) NSData() else usePinned { NSData.create(bytes = it.addressOf(0), length = size.toULong()) }
