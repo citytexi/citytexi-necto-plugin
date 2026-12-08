@@ -6,14 +6,31 @@ Necto 플러그인은 `manifest.json`과 웹 에셋으로 이루어진다. 플�
 - device 플러그인: `necto.device.*`를 쓴다. 앱의 Swift 패키지나 Gradle 모듈에 Panel 리소스로 들어가고, 앱이 연결될 때 Necto에 표시된다.
 - desktop 플러그인: 앱 없이 동작한다. GitHub Release, 폴더, ZIP으로 설치한다. `necto.device.*`를 쓰면 설치가 거부된다.
 
-## 브랜치 정책: git flow
+## 지침 배치
 
-- `main`: 배포된 코드. 릴리스·핫픽스 머지와 `vX.Y.Z` 태그만 들어간다.
-- `develop`: 통합 브랜치이자 GitHub 기본 브랜치. 새 PR은 기본으로 여기로 간다.
-- 모든 변경은 작업 브랜치에서 PR로 들어간다. 그래야 변경마다 리뷰와 CI를 거치고, `main`에는 릴리스 단위로만 코드가 들어간다.
-- PR이 머지되면 원격 head 브랜치는 자동 삭제된다(저장소 설정).
+이 파일은 매 세션 처음부터 읽힌다. 모든 작업에 걸리는 것만 둔다. 새 지침은 읽히는 시점에 맞춰 아래 중 한 곳에 둔다.
 
-작업 이슈가 없으면 `create-issue` 스킬(`.claude/skills/create-issue/SKILL.md`)로 이슈를 먼저 만든다. 브랜치를 만들거나, 커밋·PR·릴리스·핫픽스·태그 작업을 하기 전에 `git-flow` 스킬(`.claude/skills/git-flow/SKILL.md`)을 따른다. PR을 머지하거나 머지 뒤 이슈를 현행화할 때는 `merge-pr` 스킬(`.claude/skills/merge-pr/SKILL.md`)을 따른다.
+| 지침 | 둘 곳 | 읽히는 때 |
+|---|---|---|
+| 모든 작업에 걸리는 것 | 이 파일 | 세션 시작 |
+| 한 플러그인에만 해당하는 맥락 | 그 플러그인 폴더의 `CLAUDE.md` (예: `plugins/network-interceptor/CLAUDE.md`) | 그 폴더의 파일을 읽거나 고칠 때 |
+| 언어·도구별 코드 규칙 | `.claude/rules/*.md`, `paths` 프론트매터 필수 | `paths`에 맞는 파일을 읽거나 고칠 때. `paths`가 없으면 세션 시작 때 읽힌다 |
+| 절차형 작업 | `.claude/skills/<이름>/SKILL.md` | 스킬을 부를 때. 그 전에는 `description`만 읽힌다 |
+
+- 이 파일에서 `@경로` import를 쓰지 않는다. 가져온 파일은 세션 시작 때 함께 읽혀 lazy loading이 되지 않는다. 다른 문서는 아래 표처럼 일반 링크로 가리킨다.
+- 플러그인을 더하면 그 폴더에 `CLAUDE.md`를 두고 아래 표에 한 줄을 더한다. 이 파일의 다른 부분은 바꾸지 않는다.
+
+## 작업별 진입점
+
+작업 전에 해당 문서를 읽거나 스킬을 부른다.
+
+| 작업 | 먼저 읽을 것 |
+|---|---|
+| 이슈 만들기, 나누기, 연결 | `create-issue` 스킬 |
+| 브랜치, 커밋, PR, 릴리스, 핫픽스, 태그 | `git-flow` 스킬 |
+| PR 머지, 머지 뒤 이슈 현행화 | `merge-pr` 스킬 |
+| Necto manifest 형식, 브리지 | Necto 문서 [plugin-manifest](https://github.com/toss/necto/blob/main/docs/plugin-manifest.md), [bridges](https://github.com/toss/necto/blob/main/docs/bridges.md), 검사 도구 [`tools/necto-contract/`](tools/necto-contract/) |
+| network-interceptor (계약, 패널 manifest, KMP 라이브러리) | [`plugins/network-interceptor/CLAUDE.md`](plugins/network-interceptor/CLAUDE.md) |
 
 ## 설계 판단 기준
 
@@ -27,6 +44,7 @@ Necto 플러그인은 `manifest.json`과 웹 에셋으로 이루어진다. 플�
 
 ## 커밋
 
+- `main`이나 `develop`에 직접 커밋·푸시하지 않는다. 모든 변경은 작업 브랜치에서 PR로 들어간다.
 - Conventional Commits 형식: `feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`.
 - 푸시, PR 생성, 머지, 태그 푸시는 다른 사람에게 보이고 되돌리기 어렵다. 사용자가 요청한 범위까지만 한다.
 
