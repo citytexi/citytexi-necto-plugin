@@ -28,6 +28,8 @@
   1. `core`는 `ktor`·`necto` 모듈 패키지를 import하지 않는다.
   2. `internal` 패키지의 선언은 공개(`public`)가 아니다.
   3. 함수 안에 이름 있는 `fun`을 선언하지 않는다(로컬 함수). 람다 값과 익명 함수(`fun(x) {}`)는 대상이 아니다.
+     이 규칙은 경계·공개 API와는 다른 이유로 둔다. #21이 요구하고, #22의 Claude 규칙 `no-local-functions`와 같은 규칙이다(지침은 미리 알리고 Konsist는 빌드에서 막는다). 로컬 함수는 따로 테스트·재사용할 수 없고, 바깥 스코프에서 무엇을 읽는지 숨겨서 함수가 커진다. 매개변수를 받는 private 함수로 빼면 입력이 드러난다.
+- `core`·`ktor`·`necto`에 `explicitApi()`가 켜져 있음을 확인한다. 이미 켜져 있으므로 빌드 스크립트는 바꾸지 않는다.
 - 규칙마다 일부러 위반을 넣어 실패하는 것을 확인한다(위반은 커밋하지 않는다).
 - 기존 위반을 고친다. 규칙을 약화하거나 `@Suppress`·제외 목록으로 통과시키지 않는다.
 - 공개 API 집합이 변경 전과 같음을 확인하고 방법과 결과를 PR에 적는다.
@@ -58,7 +60,7 @@
   - 배포 코드 = 소스셋 이름이 `main`이거나 `Main`으로 끝나는 것(`commonMain`, `androidMain`, `iosMain`, Android 모듈 `main`). 규칙 1·2는 배포 코드만 본다. 테스트는 `internal` 패키지를 만들지 않고, `core` 테스트는 Gradle 의존성상 `ktor`·`necto`를 import할 수 없다.
   - 규칙 3은 Pushlog처럼 `build/`·숨김 디렉터리를 뺀 모든 `.kt`·`.kts`(테스트, 빌드 스크립트, `:konsist` 자신 포함)를 본다. 로컬 함수 금지는 코드 위치와 상관없는 작성 규칙이다.
   - 소스셋 이름 판정은 경로의 `src/<소스셋>/` 세그먼트로 한다. 새 KMP 타깃(`jvmMain`, `macosMain` 등)이 생겨도 규칙을 고치지 않고 들어온다.
-- **스코프 가드 테스트**: 다음 소스셋 각각에서 배포 파일이 하나 이상 잡히는지 단정한다: `core`의 `commonMain`·`androidMain`·`iosMain`, `ktor`의 `commonMain`·`androidMain`·`iosMain`, `necto`의 `main`. Konsist가 루트를 잘못 잡거나 경로 형식이 바뀌어 스코프가 비면 여기서 실패한다. 각 규칙 테스트도 자기 스코프가 비면 실패한다.
+- **스코프 가드 테스트**: 다음 소스셋 각각에서 배포 파일이 하나 이상 잡히는지 단정한다: `core`의 `commonMain`·`androidMain`·`iosMain`, `ktor`의 `commonMain`·`androidMain`·`iosMain`, `necto`의 `main`. 규칙 3 스코프에는 각 모듈 테스트 소스셋(`core`·`ktor`의 `commonTest`·`androidUnitTest`, `core`의 `iosTest`, `necto`의 `test`) 파일과 `.kts` 파일(`settings.gradle.kts`, 각 모듈 `build.gradle.kts`)이 들어 있는지도 단정한다. Konsist가 루트를 잘못 잡거나 경로 형식이 바뀌어 스코프가 비면 여기서 실패한다. 각 규칙 테스트도 자기 스코프가 비면 실패한다.
 - 대안(모든 규칙을 테스트까지): 규칙 1·2에서는 실익이 없고, 테스트 픽스처가 규칙 2와 다투게 될 수 있어 버린다.
 
 ### 공개 API 불변 확인
@@ -101,12 +103,17 @@ plugins/network-interceptor/kmp/
 - 소스셋 = `src` 바로 다음 세그먼트. 배포 코드 = 소스셋이 `main`이거나 `Main`으로 끝남.
 - 패키지 판정 `isInPackage(name, pkg)`: `name == pkg || name.startsWith("$pkg.")`. `necto`가 `nectox` 같은 이름에 걸리지 않는다.
 - 기준 패키지 상수 `io.github.citytexi.necto.networkinterceptor`.
+- 경로·패키지 판정은 문자열을 받는 순수 함수로 두고 단위 테스트한다: `isInPackage`(`necto`가 `nectox`에 안 걸림, 와일드카드 import 이름), 소스셋 추출(`core/src/commonMain/...` → `commonMain`, `necto/src/main/...` → `main`, `src`가 없는 `.kts` → 없음), 배포 판정(`commonTest`·`androidUnitTest` 거짓), `build` 디렉터리 제외(`core/build/...` 제외, 패키지 `.../build/...` 포함).
 
 ### 규칙 1: 모듈 import 경계
 
-- 표 형태의 금지 목록: `core` → `io.github.citytexi.necto.networkinterceptor.ktor`, `io.github.citytexi.necto.networkinterceptor.necto`. 모듈이 늘면 표에 항목만 더한다.
-- `core` 모듈 배포 파일의 import 중 금지 패키지 안에 있는 것(와일드카드 import 포함, `isInPackage`)을 위반으로 모은다. 메시지: `<경로>: <import>`.
-- 대상 파일이 없으면 실패한다(스코프 오류).
+- 표 형태의 금지 목록:
+  - `core` → `io.github.citytexi.necto.networkinterceptor.ktor`, `io.github.citytexi.necto.networkinterceptor.necto`
+  - `ktor` → `io.github.citytexi.necto.networkinterceptor.necto`
+  - `necto` → `io.github.citytexi.necto.networkinterceptor.ktor`
+  어댑터는 코어에만 붙고 서로 모른다(지금 Gradle 의존성도 각각 `:core`뿐이다). 그래야 한 어댑터만 쓰는 앱이 다른 어댑터를 끌고 오지 않는다. 모듈이 늘면 표에 항목만 더한다.
+- 각 모듈 배포 파일의 import 중 금지 패키지 안에 있는 것(와일드카드 import 포함, `isInPackage`)을 위반으로 모은다. 메시지: `<경로>: <import>`.
+- 표에 있는 모듈마다 대상 파일이 없으면 실패한다(스코프 오류).
 
 ### 규칙 2: internal 패키지 비공개
 
@@ -114,6 +121,7 @@ plugins/network-interceptor/kmp/
 - 검사: 파일의 top-level 선언(클래스, 인터페이스, 객체, 함수, 프로퍼티, 타입 별칭)은 `internal` 또는 `private`이어야 한다. 가시성 수정자가 없으면 위반이다(explicitApi가 컴파일에서 막지만 규칙은 그것에 기대지 않는다). `@PublishedApi`가 붙은 선언도 위반이다. `@PublishedApi internal`은 인라인 함수를 통해 소비자 바이너리에 박히는 사실상 공개 ABI라서다.
 - 중첩 선언은 보지 않는다. 바깥 선언이 internal이면 실효 가시성이 internal이다.
 - 대상 파일이 없으면 실패한다.
+- 판정은 `KoFileDeclaration`을 받아 위반 목록을 돌려주는 함수로 두고, 픽스처 파일(임시 디렉터리에 쓴 `.kt`를 `Konsist.scopeFromFile`로 읽음)로 단위 테스트한다: `internal`·`private` 선언은 통과, 수정자 없는 선언·`public` 선언·`@PublishedApi internal` 선언은 위반, internal 클래스의 `public` 멤버는 통과.
 
 ### 규칙 3: 로컬 함수 금지
 
@@ -124,7 +132,7 @@ plugins/network-interceptor/kmp/
 
 ### 기존 위반 고치기
 
-- `RuleOperations.kt`의 `unsupported()`는 `index`와 `name`을 받는 `private` top-level 함수로 뺀다. 동작은 같다(같은 오류 코드·메시지). internal 파일 안의 private이라 공개 API 영향은 없다.
+- `RuleOperations.kt`의 `unsupported()`는 `index`와 `name`을 받는 `private` top-level 함수로 뺀다. 동작은 같다(같은 오류 코드·메시지). internal 파일 안의 private이라 공개 API 영향은 없다. 회귀 보호로 `RuleOperationsTest`에 실패 메시지 전체(예: 두 번째 op가 잘못되면 `Unsupported or malformed operation at index 1: <op>`)를 단정하는 테스트를 먼저 더한다.
 - 규칙 3을 처음 돌려 테스트 코드의 위반이 나오면 같은 방식으로 private 함수로 뺀다.
 
 ### 위반 실패 확인
@@ -133,7 +141,7 @@ plugins/network-interceptor/kmp/
 
 1. `core/src/commonMain/.../CoreHandlers.kt`에 `import io.github.citytexi.necto.networkinterceptor.ktor.*` 같은 import를 더한다. 컴파일이 실패해도 Konsist는 소스만 읽으므로 `:konsist:test`만 돌려 확인한다.
 2. `core/src/commonMain/.../internal/Glob.kt`의 `internal object Glob`을 `public object Glob`으로 바꾼다.
-3. 배포 함수 하나 안에 `fun local() = 1`을 넣고, 람다 안 로컬 함수 경우도 하나 넣는다.
+3. 배포 함수 하나 안에 `fun local() = 1`을 넣고, 람다 안 로컬 함수 경우와 테스트 소스(`commonTest`) 안 로컬 함수 경우도 하나씩 넣는다.
 
 ### 브랜치·충돌
 
@@ -144,7 +152,9 @@ plugins/network-interceptor/kmp/
 
 - `./gradlew check` 통과(`:konsist:test` 포함, `--dry-run`으로 포함 확인).
 - 규칙 3개 각각 위반 실패 확인.
-- 소스 하나를 바꾸면 `:konsist:test`가 up-to-date가 아님을 확인.
+- 캐시 무효화: `./gradlew :konsist:test --build-cache`를 한 번 돌린 뒤 `core/src/commonMain`의 파일 하나를 고치고 다시 돌려, `:konsist:test`가 `UP-TO-DATE`나 `FROM-CACHE`가 아니고 실제로 실행됨을 확인한다(고친 것은 되돌린다).
+- explicitApi: `core`·`ktor`·`necto`의 `build.gradle.kts`에 `explicitApi()`가 있고(`grep`), `./gradlew check`의 컴파일이 통과함을 확인.
+- `ProjectScope` 판정 함수와 규칙 2 판정, 규칙 3 스캐너의 픽스처 단위 테스트가 `:konsist:test`에 포함되어 통과.
 - 공개 API 덤프 비교 결과 같음.
 
 ## 빌더에게 남긴 것
