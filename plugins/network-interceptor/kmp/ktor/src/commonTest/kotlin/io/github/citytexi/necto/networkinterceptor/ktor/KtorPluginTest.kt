@@ -1,0 +1,346 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
+package io.github.citytexi.necto.networkinterceptor.ktor
+
+import io.github.citytexi.necto.networkinterceptor.CallReporter
+import io.github.citytexi.necto.networkinterceptor.Clock
+import io.github.citytexi.necto.networkinterceptor.ConnectionState
+import io.github.citytexi.necto.networkinterceptor.InterceptedCall
+import io.github.citytexi.necto.networkinterceptor.NetworkInterceptorConfig
+import io.github.citytexi.necto.networkinterceptor.NetworkInterceptorCore
+import io.github.citytexi.necto.networkinterceptor.RuleStorage
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.prepareGet
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsBytes
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.contentType
+import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.availableForRead
+import io.ktor.utils.io.readRemaining
+import io.ktor.utils.io.writeFully
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.io.IOException
+import kotlinx.io.readByteArray
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private class FakeConnection(initial: Boolean) : ConnectionState {
+    val state = MutableStateFlow(initial)
+    override val isConnected: StateFlow<Boolean> get() = state
+}
+
+private class MemoryRuleStorage : RuleStorage {
+    var bytes: ByteArray? = null
+    override suspend fun read(): ByteArray? = bytes
+    override suspend fun write(bytes: ByteArray) {
+        this.bytes = bytes
+    }
+}
+
+private class RecordingReporter : CallReporter {
+    val calls = mutableListOf<InterceptedCall>()
+    override fun report(call: InterceptedCall) {
+        calls += call
+    }
+}
+
+private const val URL = "https://api.example.com/users/1"
+
+private class Fixture(val core: NetworkInterceptorCore, val reporter: RecordingReporter)
+
+private fun TestScope.fixture(connected: Boolean = true): Fixture {
+    val reporter = RecordingReporter()
+    val clock = object : Clock {
+        override fun nowEpochMilliseconds(): Long = testScheduler.currentTime
+    }
+    val core = NetworkInterceptorCore(
+        storage = MemoryRuleStorage(),
+        connection = FakeConnection(connected),
+        config = NetworkInterceptorConfig(startupWaitMilliseconds = 0),
+        reporter = reporter,
+        clock = clock,
+        scope = backgroundScope,
+    )
+    return Fixture(core, reporter)
+}
+
+private fun TestScope.mockEngine(
+    handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
+): MockEngine = MockEngine(
+    MockEngineConfig().apply {
+        dispatcher = StandardTestDispatcher(testScheduler)
+        addHandler(handler)
+    },
+)
+
+private fun client(engine: MockEngine, core: NetworkInterceptorCore?): HttpClient = HttpClient(engine) {
+    install(NetworkInterceptorKtor) { this.core = core }
+}
+
+private fun json(s: String): JsonObject = Json.parseToJsonElement(s).jsonObject
+
+private suspend fun Fixture.addRule(rule: String) {
+    core.handlers.rulesSet(json("""{"rule":$rule}"""))
+}
+
+private suspend fun Fixture.lastErrorReason(id: String): String? {
+    val rule = core.handlers.rulesList(JsonObject(emptyMap())).jsonObject["rules"]!!.jsonArray
+        .map { it.jsonObject }
+        .single { (it["id"] as JsonPrimitive).content == id }
+    return (rule["lastError"] as? JsonObject)?.let { (it["reason"] as JsonPrimitive).content }
+}
+
+private fun TestScope.observe(f: Fixture): MutableList<JsonObject> {
+    val events = mutableListOf<JsonObject>()
+    backgroundScope.launch { f.core.handlers.interceptsObserve(JsonObject(emptyMap())).collect { events += it.jsonObject } }
+    runCurrent()
+    return events
+}
+
+private fun pausedId(event: JsonObject): String = (event["intercept"]!!.jsonObject["id"] as JsonPrimitive).content
+
+private fun modifyRule(id: String, target: String, operations: String): String = """
+    {"id":"$id","enabled":true,"match":{"url":{"type":"glob","value":"https://api.example.com/*"}},
+     "action":{"type":"modify","target":"$target","operations":$operations}}
+""".trimIndent()
+
+private fun breakpointRule(id: String, target: String): String = """
+    {"id":"$id","enabled":true,"match":{"url":{"type":"glob","value":"https://api.example.com/*"}},
+     "action":{"type":"breakpoint","target":"$target"}}
+""".trimIndent()
+
+private const val PATCH_A = """[{"op":"patchJson","patch":[{"op":"replace","path":"/a","value":2}]}]"""
+
+/** A request body that records whether anything asked it for its bytes. */
+private class TrackedWriteContent(private val bytes: ByteArray) : OutgoingContent.WriteChannelContent() {
+    var written = false
+    override val contentType: ContentType = ContentType.Application.Json
+    override suspend fun writeTo(channel: ByteWriteChannel) {
+        written = true
+        var offset = 0
+        while (offset < bytes.size) {
+            val end = minOf(bytes.size, offset + 8192)
+            channel.writeFully(bytes, offset, end)
+            offset = end
+        }
+    }
+}
+
+class KtorPluginTest {
+    @Test fun coreNullPassesThrough() = runTest {
+        val engine = mockEngine { respond("ok", HttpStatusCode.OK) }
+        val response = client(engine, null).get(URL)
+        assertEquals("ok", response.bodyAsText())
+        assertEquals(1, engine.requestHistory.size)
+    }
+
+    @Test fun mockRuleReturnsMockWithoutHittingEngine() = runTest {
+        val f = fixture()
+        f.addRule(
+            """
+            {"id":"m","enabled":true,"match":{"url":{"type":"glob","value":"https://api.example.com/*"}},
+             "action":{"type":"mock","response":{"status":201,"headers":[{"name":"X-Mock","value":"yes"}],
+                       "body":{"encoding":"utf8","data":"{\"mock\":true}"}}}}
+            """.trimIndent(),
+        )
+        val engine = mockEngine { error("the engine must not be called for a mocked call") }
+        val response = client(engine, f.core).get(URL)
+        assertEquals(201, response.status.value)
+        assertEquals("yes", response.headers["X-Mock"])
+        assertEquals("""{"mock":true}""", response.bodyAsText())
+        assertEquals(0, engine.requestHistory.size)
+    }
+
+    @Test fun requestModifyReachesEngine() = runTest {
+        val f = fixture()
+        f.addRule(modifyRule("r", "request", """[{"op":"setHeader","name":"X-Added","value":"1"}]"""))
+        val engine = mockEngine { respond("ok") }
+        client(engine, f.core).post(URL) {
+            contentType(ContentType.Text.Plain)
+            setBody("hello")
+        }
+        val sent = engine.requestHistory.single()
+        assertEquals("1", sent.headers["X-Added"])
+        assertEquals("hello", sent.body.toByteArray().decodeToString())
+        assertEquals(ContentType.Text.Plain, sent.body.contentType?.withoutParameters())
+    }
+
+    @Test fun responseModifyReachesApp() = runTest {
+        val f = fixture()
+        f.addRule(
+            modifyRule(
+                "r",
+                "response",
+                """[{"op":"setStatus","value":202},{"op":"setHeader","name":"X-R","value":"1"},
+                    {"op":"replaceBody","body":{"encoding":"utf8","data":"changed"}}]""",
+            ),
+        )
+        val engine = mockEngine { respond("original", HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "8")) }
+        val response = client(engine, f.core).get(URL)
+        assertEquals(202, response.status.value)
+        assertEquals("1", response.headers["X-R"])
+        assertEquals("7", response.headers[HttpHeaders.ContentLength])
+        assertEquals("changed", response.bodyAsText())
+    }
+
+    @Test fun requestBreakpointResumeWithEdit() = runTest {
+        val f = fixture()
+        f.addRule(breakpointRule("bp", "request"))
+        val events = observe(f)
+        val engine = mockEngine { respond("ok") }
+        val call = async {
+            client(engine, f.core).post(URL) {
+                contentType(ContentType.Text.Plain)
+                setBody("original")
+            }
+        }
+        runCurrent()
+        val paused = events.single()
+        assertEquals(JsonPrimitive("paused"), paused["type"])
+        val body = paused["intercept"]!!.jsonObject["request"]!!.jsonObject["body"]!!.jsonObject
+        assertEquals(JsonPrimitive("original"), body["data"])
+        f.core.handlers.interceptsResume(
+            json(
+                """{"interceptId":"${pausedId(paused)}","action":"continue","request":{
+                    "headers":[{"name":"X-Edited","value":"1"},{"name":"Content-Type","value":"text/plain"}],
+                    "body":{"encoding":"utf8","data":"edited"}}}""",
+            ),
+        )
+        assertEquals("ok", call.await().bodyAsText())
+        val sent = engine.requestHistory.single()
+        assertEquals("1", sent.headers["X-Edited"])
+        assertEquals("edited", sent.body.toByteArray().decodeToString())
+        assertEquals(ContentType.Text.Plain, sent.body.contentType?.withoutParameters())
+    }
+
+    @Test fun abortThrowsAbortedException() = runTest {
+        val f = fixture()
+        f.addRule(breakpointRule("bp", "request"))
+        val events = observe(f)
+        val engine = mockEngine { respond("ok") }
+        val call = async { runCatching { client(engine, f.core).get(URL) } }
+        runCurrent()
+        f.core.handlers.interceptsResume(json("""{"interceptId":"${pausedId(events.single())}","action":"abort"}"""))
+        val error = call.await().exceptionOrNull()
+        val aborted = assertIs<NetworkInterceptorAbortedException>(error)
+        assertIs<IOException>(aborted)
+        assertTrue(aborted.message!!.contains("network-interceptor"), aborted.message)
+        assertEquals(0, engine.requestHistory.size)
+        assertEquals(InterceptedCall.State.FAILED, f.reporter.calls.last().state)
+    }
+
+    @Test fun noRuleCallDoesNotReadBody() = runTest {
+        // Connected without rules, and disconnected with body rules: neither may touch either body.
+        for (connected in listOf(true, false)) {
+            val f = fixture(connected)
+            if (!connected) {
+                f.addRule(modifyRule("req", "request", PATCH_A))
+                f.addRule(modifyRule("res", "response", PATCH_A))
+            }
+            val requestBody = TrackedWriteContent("""{"a":1}""".encodeToByteArray())
+            val responseBytes = """{"a":1}""".encodeToByteArray()
+            val responseChannel = ByteReadChannel(responseBytes)
+            val engine = mockEngine { respond(responseChannel, HttpStatusCode.OK) }
+            val client = client(engine, f.core)
+            client.prepareGet(URL) { setBody(requestBody) }.execute {
+                assertEquals(responseBytes.size, responseChannel.availableForRead, "connected=$connected: response body read")
+            }
+            assertFalse(requestBody.written, "connected=$connected: request body read")
+            assertEquals(1, engine.requestHistory.size)
+        }
+    }
+
+    @Test fun oversizedBodyIsForwardedWhole() = runTest {
+        val f = fixture()
+        f.addRule(modifyRule("req", "request", PATCH_A))
+        f.addRule(modifyRule("res", "response", PATCH_A))
+        val requestBytes = ByteArray(600_000) { (it * 31 % 251).toByte() }
+        val responseBytes = ByteArray(600_000) { (it * 17 % 241).toByte() }
+        var received: ByteArray? = null
+        val engine = mockEngine { data ->
+            received = data.body.toByteArray()
+            respond(ByteReadChannel(responseBytes), HttpStatusCode.OK)
+        }
+        val response = client(engine, f.core).post(URL) { setBody(TrackedWriteContent(requestBytes)) }
+        assertContentEquals(responseBytes, response.bodyAsBytes())
+        assertContentEquals(requestBytes, received)
+        assertEquals("bodyTooLarge", f.lastErrorReason("req"))
+        assertEquals("bodyTooLarge", f.lastErrorReason("res"))
+    }
+
+    @Test fun cancelCallsEndCallCancelled() = runTest {
+        val f = fixture()
+        f.addRule(breakpointRule("bp", "request"))
+        val events = observe(f)
+        val engine = mockEngine { respond("ok") }
+        val job = launch { client(engine, f.core).get(URL) }
+        runCurrent()
+        val id = pausedId(events.single())
+        job.cancel()
+        runCurrent()
+        assertEquals(json("""{"type":"ended","interceptId":"$id","reason":"cancelled"}"""), events[1])
+        val end = f.reporter.calls.last()
+        assertEquals(InterceptedCall.State.FAILED, end.state)
+        assertEquals("cancelled", end.errorSummary)
+        assertEquals(0, engine.requestHistory.size)
+    }
+
+    @Test fun streamingResponseIsNotBuffered() = runTest {
+        val f = fixture()
+        f.addRule(breakpointRule("bp", "response"))
+        val events = observe(f)
+        val stream = "data: 1\n\ndata: 2\n\n".encodeToByteArray()
+        val responseChannel = ByteReadChannel(stream)
+        val engine = mockEngine {
+            respond(responseChannel, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        }
+        val result = async {
+            client(engine, f.core).prepareGet(URL).execute { response ->
+                response.bodyAsChannel().readRemaining().readByteArray().decodeToString()
+            }
+        }
+        runCurrent()
+        val paused = events.single()
+        val response = paused["intercept"]!!.jsonObject["response"]!!.jsonObject
+        assertEquals(JsonPrimitive("streamingBody"), response["bodyUnavailable"])
+        assertNull(response["body"])
+        assertEquals(stream.size, responseChannel.availableForRead)
+        f.core.handlers.interceptsResume(json("""{"interceptId":"${pausedId(paused)}","action":"continue"}"""))
+        assertEquals(stream.decodeToString(), result.await())
+    }
+}
