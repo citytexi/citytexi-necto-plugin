@@ -63,6 +63,13 @@ internal class TestCore {
         return (rule["lastError"] as? JsonObject)?.toString()
     }
 
+    suspend fun lastErrorReason(id: String): String? {
+        val rule = core.handlers.rulesList(JsonObject(emptyMap())).jsonObject["rules"]!!.jsonArray
+            .map { it.jsonObject }
+            .single { (it["id"] as JsonPrimitive).content == id }
+        return (rule["lastError"] as? JsonObject)?.let { (it["reason"] as JsonPrimitive).content }
+    }
+
     fun close() = scope.cancel()
 }
 

@@ -1,5 +1,6 @@
 package io.github.citytexi.necto.networkinterceptor.ktor
 
+import io.github.citytexi.necto.networkinterceptor.BODY_CAPTURE_LIMIT
 import io.github.citytexi.necto.networkinterceptor.PASS_THROUGH_HEADER
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
@@ -21,6 +22,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okio.Buffer
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
+import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -28,6 +30,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.assertContentEquals
 
 private const val PATCH_A = """[{"op":"patchJson","patch":[{"op":"replace","path":"/a","value":2}]}]"""
 
@@ -120,6 +124,30 @@ class OkHttpEngineTest {
         }
         assertEquals(1, t.hitCount("res"))
         assertNull(t.lastError("res"))
+    }
+
+    @Test fun gzipBombIsCappedAndForwardedWhole() = runBlocking {
+        t.addRule(modifyRule("res", base, "response", PATCH_A))
+        val plain = ("""{"a":1,"pad":"""" + "0".repeat(BODY_CAPTURE_LIMIT * 8) + "\"}").encodeToByteArray()
+        val compressed = gzip(plain)
+        assertTrue(compressed.size < BODY_CAPTURE_LIMIT)
+        server.enqueue(
+            MockResponse()
+                .setHeader("Content-Type", "application/json")
+                .setHeader("Content-Encoding", "gzip")
+                .setBody(Buffer().write(compressed)),
+        )
+        client().use { client ->
+            val response = client.get("${base}bomb") { header(HttpHeaders.AcceptEncoding, "gzip") }
+            // The patch failed, so the original compressed bytes reach the app whole.
+            val body = response.bodyAsBytes()
+            assertContentEquals(compressed, body)
+            assertEquals("gzip", response.headers[HttpHeaders.ContentEncoding])
+            assertContentEquals(plain, GZIPInputStream(body.inputStream()).use { it.readBytes() })
+        }
+        // A failed operation applies nothing and is not a hit (contract section 4, atomic operations).
+        assertEquals(0, t.hitCount("res"))
+        assertEquals("bodyTooLarge", t.lastErrorReason("res"))
     }
 
     @Test fun contentEncodingPluginInstalledDoesNotDoubleDecode() = runBlocking {

@@ -1,5 +1,6 @@
 package io.github.citytexi.necto.networkinterceptor.ktor
 
+import io.github.citytexi.necto.networkinterceptor.BODY_CAPTURE_LIMIT
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -21,10 +22,22 @@ internal actual fun decodeContent(encoding: String, bytes: ByteArray): ByteArray
     else -> null
 }
 
+/**
+ * Decoded output past this many bytes is not read: the core gets at most [BODY_CAPTURE_LIMIT] bytes anyway, and the
+ * one extra byte makes `KtorBodies.toCore` mark the body truncated (`bodyTooLarge` for edits). Without the cap a
+ * small, highly compressed body (a "gzip bomb") could inflate to hundreds of MB.
+ */
+private const val DECODE_LIMIT = BODY_CAPTURE_LIMIT + 1
+
 private inline fun inflate(open: () -> InputStream): ByteArray? = try {
     open().use { input ->
         val out = ByteArrayOutputStream()
-        input.copyTo(out)
+        val buffer = ByteArray(8192)
+        while (out.size() < DECODE_LIMIT) {
+            val read = input.read(buffer, 0, minOf(buffer.size, DECODE_LIMIT - out.size()))
+            if (read < 0) break
+            out.write(buffer, 0, read)
+        }
         out.toByteArray()
     }
 } catch (e: IOException) {
