@@ -17,8 +17,7 @@ internal actual fun supportsContentEncoding(encoding: String): Boolean = when (e
 internal actual fun decodeContent(encoding: String, bytes: ByteArray): ByteArray? = when (encoding.lowercase()) {
     "gzip", "x-gzip" -> inflate { GZIPInputStream(ByteArrayInputStream(bytes)) }
     // HTTP "deflate" is zlib-wrapped (RFC 9110 8.4.1.2); some servers send raw deflate, so that is tried next.
-    "deflate" -> inflate { InflaterInputStream(ByteArrayInputStream(bytes), Inflater()) }
-        ?: inflate { InflaterInputStream(ByteArrayInputStream(bytes), Inflater(true)) }
+    "deflate" -> inflateWith(Inflater(), bytes) ?: inflateWith(Inflater(true), bytes)
     else -> null
 }
 
@@ -28,6 +27,13 @@ internal actual fun decodeContent(encoding: String, bytes: ByteArray): ByteArray
  * small, highly compressed body (a "gzip bomb") could inflate to hundreds of MB.
  */
 private const val DECODE_LIMIT = BODY_CAPTURE_LIMIT + 1
+
+/** Inflates [bytes] with [inflater], then ends it: InflaterInputStream does not end an inflater it was given. */
+internal fun inflateWith(inflater: Inflater, bytes: ByteArray): ByteArray? = try {
+    inflate { InflaterInputStream(ByteArrayInputStream(bytes), inflater) }
+} finally {
+    inflater.end()
+}
 
 private inline fun inflate(open: () -> InputStream): ByteArray? = try {
     open().use { input ->

@@ -5,9 +5,11 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
 import java.util.zip.GZIPOutputStream
+import java.util.zip.Inflater
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -33,6 +35,17 @@ class ContentDecodingTest {
             DeflaterOutputStream(out, Deflater(Deflater.DEFAULT_COMPRESSION, true)).use { it.write(plain) }
         }.toByteArray()
         assertContentEquals(plain, decodeContent("deflate", raw))
+    }
+
+    /** The native zlib memory of a deflate inflater is freed at once, not left to the finalizer. */
+    @Test fun deflateInflaterIsEnded() {
+        val zlib = ByteArrayOutputStream().also { out -> DeflaterOutputStream(out).use { it.write(plain) } }.toByteArray()
+        for (bytes in listOf(zlib, "not deflate".encodeToByteArray())) {
+            val inflater = Inflater()
+            inflateWith(inflater, bytes)
+            // Inflater methods throw once end() has been called.
+            assertFailsWith<NullPointerException> { inflater.bytesRead }
+        }
     }
 
     @Test fun decodedOutputStopsOneByteAfterTheLimit() {
