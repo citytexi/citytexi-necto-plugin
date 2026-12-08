@@ -462,6 +462,8 @@ RFC 6902 operation은 `{ "op": "add" | "remove" | "replace" | "move" | "copy" | 
 | `patchFailed` | 패치 경로가 없거나 `test`가 실패했다 |
 | `streamingBody` | 바디 내용이 필요한데 스트리밍 바디라 읽지 않았다 |
 | `bodyNotReadable` | 바디 내용이 필요한데 어댑터가 바디를 볼 수 없다(`bodyUnavailable: "notReadable"`) |
+| `unsupportedOperation` | 이 앱 버전이 모르거나 형식이 맞지 않는 operation이 있다. 규칙은 적용하지 않는다 |
+| `unsupportedAction` | 이 앱 버전이 모르는 `action.type`이다. 규칙은 적용하지 않고 `remaining`을 소비하지 않는다 |
 
 값은 나중에 늘 수 있다. 패널은 모르는 값을 그대로 보여 주고, `message`(사람이 읽는 설명)를 함께 보여 준다. `atMilliseconds`는 실패 시각(Unix epoch 밀리초)이다.
 
@@ -485,7 +487,15 @@ RFC 6902 operation은 `{ "op": "add" | "remove" | "replace" | "move" | "copy" | 
 - 안쪽 OkHttp·URLSession 어댑터는 그 호출을 표식으로 알아보고 코어를 거치지 않고 그대로 통과시킨다.
 - 표식은 서버로 나가지 않는다. 헤더를 표식으로 쓰면 안쪽 어댑터가 지운다.
 
-표식 방법은 Ktor 어댑터(#7)에서 정해 이 문서에 더한다. OkHttp 어댑터(#5)와 URLSession 어댑터(#6)는 표식 방법이 이 문서에 더해지기 전에 배포하지 않는다. 안쪽 어댑터가 표식을 알아보지 못하면 한 호출에 규칙이 두 번 적용된다(`modify` 두 번, 중단점 두 번, `remaining` 두 번 소비).
+표식은 헤더 `X-Necto-Interceptor-Pass`다. 값은 호출마다 새로 만든 토큰이고, 암호학적으로 안전한 난수 128비트를 소문자 16진수 32자로 쓴 것이다.
+
+- 토큰은 그 호출의 `endCall`까지 유효하고, 그 사이 여러 번 확인할 수 있다. 같은 호출 안의 리다이렉트와 재시도가 모두 통과해야 하기 때문이다.
+- 안쪽 어댑터는 이 헤더를 늘 지운다. 서버로 나가지 않는다. 토큰이 유효하면 코어를 거치지 않고 그대로 통과시키고, 유효하지 않거나 값이 이상하면 표식이 없는 보통 호출로 처리한다.
+- 바깥 Ktor 어댑터는 엔진 체인에 안쪽 어댑터가 있을 때만 이 헤더를 붙인다. 안쪽 어댑터가 없으면 헤더를 붙이지 않는다.
+- Ktor OkHttp 엔진은 `preconfigured`의 인터셉터와 엔진 `config { }` 블록이 만드는 인터셉터 중 안쪽 어댑터가 있는지 본다. `config`는 Ktor 내부 속성(`OkHttpConfig.config`)이라 리플렉션으로 읽는다. 읽지 못하면 안쪽 어댑터가 없다고 보고 헤더를 붙이지 않는다.
+- Ktor Darwin 엔진과 URLSession 어댑터의 감지 규칙은 URLSession 어댑터(#8)에서 정해 이 문서에 더한다. 그 전에는 Darwin 엔진에 헤더를 붙이지 않는다.
+
+안쪽 어댑터가 표식을 알아보지 못하면 한 호출에 규칙이 두 번 적용된다(`modify` 두 번, 중단점 두 번, `remaining` 두 번 소비).
 
 ### 적용 순서
 
@@ -635,7 +645,7 @@ ResponseEdit = { "status"?: integer, "headers"?: Headers, "body"?: Body }
 |---|---|
 | OkHttp | `IOException` |
 | URLSession | `URLError.cancelled` |
-| Ktor | `IOException` 계열 |
+| Ktor | `NetworkInterceptorAbortedException`(`kotlinx.io.IOException` 하위) |
 
 거부된 resume은 중단점을 끝내지 않는다. 중단점은 계속 기다린다.
 

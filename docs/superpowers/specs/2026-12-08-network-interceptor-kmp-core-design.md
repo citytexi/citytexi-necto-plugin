@@ -55,7 +55,7 @@
 - Ktor OkHttp 엔진은 `HttpRequestData`를 OkHttp `Request`로 옮길 때 URL, 헤더, 메서드, 바디만 옮긴다(`convertToOkHttpRequest`). OkHttp tag 같은 다른 통로가 없다. Darwin 엔진도 같다. 그래서 바깥 Ktor 어댑터가 안쪽 어댑터에 알릴 수 있는 통로는 헤더뿐이다.
 - Ktor OkHttp 엔진의 `OkHttpConfig`는 `preconfigured: OkHttpClient?`와 `config: OkHttpClient.Builder.() -> Unit`을 공개한다. Darwin 엔진의 `DarwinClientEngineConfig`는 `sessionConfig`, `preconfiguredSession`을 공개한다.
 - Ktor 리다이렉트(`HttpRedirect`)와 재시도(`HttpRequestRetry`)는 `HttpSend` 인터셉터로 동작한다. 엔진(OkHttp 포함)의 자체 리다이렉트는 Ktor가 끈다.
-- Ktor `ContentEncoding` 플러그인은 응답 압축을 `Send` 단계 뒤(receive 파이프라인)에서 푼다. 그래서 `Send` 훅에서 본 응답 바디는 압축된 바이트일 수 있다.
+- Ktor `ContentEncoding` 플러그인은 응답 압축을 receive 파이프라인에서 푼다. receive 파이프라인은 `HttpSend` 안에서 돌기 때문에 우리 플러그인 단계(`HttpSend` 바깥) 안쪽이다. `ContentEncoding`이 설치되어 있으면 어댑터는 이미 디코딩된 바이트를 보고 `Content-Encoding` 헤더는 지워져 있다. 설치되어 있지 않으면 압축된 바이트와 헤더가 그대로 보인다.
 - Necto `KtorCapture`는 "가장 오래된 Ktor 3 릴리스(3.0.3)로 컴파일하고, 새 Ktor 3에서도 남는 공개 API만 쓴다"를 원칙으로 하고 `-Pnecto.ktorTestVersion`으로 새 버전에서 테스트한다.
 
 ## 접근 방식
@@ -316,7 +316,7 @@ public class NetworkInterceptorPlugin(
 ### Network 패널 보고
 
 - 보고 대상은 규칙이 실제로 효과를 낸(`hitCount`가 오른) 호출이다(내 판단). 규칙이 없는 호출까지 보고하면 앱이 이미 쓰는 `OkHttpCapture`·`KtorCapture`와 겹쳐 같은 요청이 두 번 보인다. 바뀐 호출은 Necto 캡처가 앱이 받은 값과 다른 값(목은 아예 없음)을 보여 주므로 우리가 최종 값을 보고할 이유가 있다.
-- 값은 계약 8절대로 앱이 실제로 받은 최종 값이다. 시작 레코드는 요청 단계가 끝날 때, 끝 레코드는 `endCall`에서 보낸다.
+- 값은 계약 8절대로 앱이 실제로 받은 최종 값이다. 시작 레코드는 요청 단계가 끝날 때, 끝 레코드는 `endCall`에서 보낸다. 적중이 응답 단계에만 있는 호출은 시작 레코드를 응답 단계가 끝날 때(또는 `endCall`) 보낸다. 적중한 호출은 어느 경우든 레코드를 정확히 2건 보낸다.
 - commonMain `CallReporter`가 플랫폼 중립 레코드를 받고, `:necto`가 `NectoNetworkRecord`로 바꾼다.
 
 ### Ktor 플러그인 (ktor commonMain)
@@ -329,12 +329,13 @@ public val NetworkInterceptorKtor: ClientPlugin<NetworkInterceptorKtorConfig>
 
 - `core`가 `null`이면 아무것도 하지 않는다. 릴리스 빌드에서는 코어를 만들지 않으면 된다.
 - 앱 연결 방법: `NetworkInterceptorPlugin`(`-necto`)은 debug 소스셋에서만 만든다. main/commonMain의 `HttpClient` 설정은 `NetworkInterceptorCore?`만 받는다(debug에서 넣고 release에서 `null`). `:ktor`와 `:core`는 Necto 타입을 공개 API에 쓰지 않으므로 release에서도 컴파일된다. README에 Android 앱과 KMP 앱의 연결 예를 둔다.
-- 위치: `on(Send)`. `HttpRedirect`·`HttpRequestRetry`보다 바깥이어야 앱 코드가 만든 요청으로 한 번 매칭하고 최종 응답에 규칙을 적용한다(계약 6절 "호출 단위"). 설치 순서와 결과를 테스트로 고정하고, 필요한 설치 순서(예: `HttpRequestRetry` 뒤에 설치)를 KDoc과 README에 적는다.
+- 위치: `HttpRequestPipeline.Send` 바로 앞에 끼운 requestPipeline 단계. `on(Send)`는 쓰지 않는다. Ktor는 `HttpRedirect`를 사용자 플러그인보다 먼저 설치하므로 `on(Send)` 훅은 리다이렉트 루프 안쪽이 되기 때문이다. 이 단계는 `HttpSend` 인터셉터(`HttpRedirect`, `HttpRequestRetry`) 전부의 바깥이라 설치 순서와 관계없이 앱 코드가 만든 요청으로 한 번 매칭하고 최종 응답에 규칙을 적용한다(계약 6절 "호출 단위"). 필요한 설치 순서는 없다.
+- `expectSuccess`: 안쪽 체인은 `expectSuccess = false`로 돌려 서버의 오류 응답도 응답 규칙을 거치게 한다. 앱 요청이 `expectSuccess`이고 앱이 받는 최종 응답의 상태가 300 이상이면 플러그인이 그 상태에 맞는 Ktor 자체 응답 예외를 던진다.
 - 요청: `HttpRequestBuilder`의 메서드, URL(정규화), 앱이 설정한 헤더로 `RequestHead`를 만든다. `BodyPresence`는 `OutgoingContent` 종류로 정한다(`NoContent` → NONE, `ProtocolUpgrade` → STREAMING, 그 밖 → READABLE).
 - `NeedBody`일 때만 요청 바디를 524288 + 1바이트까지 읽고, `Unchanged`면 읽은 앞부분과 나머지를 이어 원래 바디 전체를 보낸다.
 - `Respond`(목): 서버로 보내지 않고 응답을 만든 뒤 그 헤드로 `receiveResponse`를 부른다.
 - 응답: `NeedBody`일 때만 응답 바디를 읽는다. `Unchanged`면 앞부분과 나머지 채널을 이어 넘긴다. 바디 내용이 필요 없으면 스트리밍을 건드리지 않는다.
-- 압축: 응답에 `Content-Encoding`이 있으면 Ktor가 디코더를 제공하는 인코딩(gzip, deflate)은 풀어서 코어에 넘긴다(계약 4절 "디코딩된 바이트"). 디코더가 없는 인코딩은 `NOT_READABLE`로 넘긴다. `Replaced`면 `Content-Encoding`을 지우고 `Content-Length`를 맞춘다.
+- 압축: 응답에 `Content-Encoding`이 있으면 Ktor가 디코더를 제공하는 인코딩(gzip, deflate)은 풀어서 코어에 넘긴다(계약 4절 "디코딩된 바이트"). 디코더가 없는 인코딩은 `NOT_READABLE`로 넘긴다. 디코더 유무는 내부 `expect` 함수 `supportsContentEncoding`이 정한다(Android는 gzip·deflate, iOS는 없음). `Replaced`면 `Content-Encoding`을 지우고 `Content-Length`를 맞춘다.
 - `Fail`: `NetworkInterceptorAbortedException`(kotlinx-io `IOException` 하위, 메시지에 network-interceptor가 중단했다고 적음)을 던진다.
 - `endCall`: 성공·실패·취소 모든 경로에서 정확히 한 번(`try/finally`, 취소는 `CancellationException`으로 구분).
 - Ktor 내부 API(`@InternalAPI`) 사용은 최소화한다. 목 응답과 바뀐 응답을 만들 공개 API가 부족하면 쓰되, 쓰는 곳을 한 파일에 모으고 Ktor 버전 매트릭스 테스트로 지킨다(아래 "테스트").
