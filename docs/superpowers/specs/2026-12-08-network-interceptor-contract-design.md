@@ -149,7 +149,7 @@ E의 시작 대기는 위험이 아니라 동작 명세다. 개발자가 로그�
 | `id` | ✅ | 패널이 만드는 UUID 문자열. `rules.set`은 같은 `id`면 교체, 없으면 추가 |
 | `name` | — | 표시용 |
 | `enabled` | ✅ | `false`면 매칭하지 않음. 시작 대기도 하지 않음 |
-| `match.method` | — | 대문자 HTTP 메서드. 생략하면 모든 메서드 |
+| `match.method` | — | HTTP 메서드. 소문자가 없는 RFC 9110 token(`A-Z`, `0-9`, token 기호). 생략하면 모든 메서드 |
 | `match.url` | ✅ | `{ type: "glob" \| "exact", value }` |
 | `action` | ✅ | 아래 태그 유니온 |
 | `remaining` | — | 남은 적용 횟수(1 이상). 생략하면 무제한. 0이 되면 `enabled: false`로 바뀌고 규칙은 남는다 |
@@ -235,7 +235,7 @@ E의 시작 대기는 위험이 아니라 동작 명세다. 개발자가 로그�
 ```json
 { "type": "paused", "intercept": {
     "id": "...", "ruleId": "...", "target": "request" | "response",
-    "pausedAtMilliseconds": 0, "deadlineAtMilliseconds": 0,
+    "pausedAtMilliseconds": 0, "deadlineAtMilliseconds": 0, "remainingMilliseconds": 0,
     "request": Request, "response": Response
 } }
 { "type": "ended", "interceptId": "...", "reason": "resumed" | "aborted" | "timeout" | "cancelled" | "disconnected" }
@@ -289,7 +289,7 @@ E의 시작 대기는 위험이 아니라 동작 명세다. 개발자가 로그�
 - **입력 크기 상한** (위 "Necto 전송 메시지 크기 상한" 확인 결과): Necto Android SDK는 호스트→앱 프레임을 64 KiB(`NectoMessageSession.MAXIMUM_INBOUND_BYTES`)까지만 읽고, 넘으면 세션을 닫아 대기 중인 중단점이 모두 풀린다. 그래서 `rules.set`, `intercepts.resume` 입력은 UTF-8 JSON 57344바이트 이하로 모든 플랫폼에 같게 제한한다. 패널이 보내기 전에 재서 막고, 코어는 `INVALID_INPUT`으로 거부한다. 입력 Body `data`에 `maxLength: 57344`. v1에서 mock·`replaceBody`·중단점 바디 수정은 이 상한 안이고, 더 큰 전송은 나중에 새 operation으로 더한다. 앱→호스트(출력)는 32 MiB까지라 바디 상한 512 KiB와 맞는다.
 - **URL 정규형** (위 "URL 문자열 직렬화" 확인 결과): 어댑터는 `Request.url`을 정규형으로 보고·매칭한다. scheme·host 소문자, 기본 포트 제거, 빈 경로는 `/`, fragment 제거, RFC 3986 §6.2.2 퍼센트 인코딩 정규화, 그 밖은 클라이언트가 보낼 바이트 그대로.
 - **어댑터↔코어 바디 핸드셰이크**: `beginCall`·`receiveResponse`는 헤드만 받고 결정이나 `needBody`를 돌려준다. `needBody`일 때만 어댑터가 524288 + 1바이트까지 버퍼링해 `provideRequestBody`·`provideResponseBody`로 넘긴다. 결정의 바디는 `unchanged`(원래 바이트 전체, 잘린 미리보기가 아님) | `replaced(bytes)` | `none`. 코어는 `patchJson`이나 실제로 멈출 중단점이 있을 때만 바디를 요청한다.
-- **헤더·resume 검사**: 패널이 보내는 헤더 이름은 RFC 9110 token, 값은 보이는 ASCII와 SP·HTAB만. resume은 base64 디코딩, 디코딩 뒤 524288바이트 이하, 메서드는 대문자 token, URL은 절대 http·https URL, 입력 상한을 검사한다. 위반은 `INVALID_INPUT`. 나중에 허용 범위를 넓히는 것은 더하기다.
+- **헤더·resume 검사**: 패널이 보내는 헤더 이름은 RFC 9110 token, 값은 보이는 ASCII와 SP·HTAB만. resume은 base64 디코딩, 디코딩 뒤 524288바이트 이하, 메서드는 소문자가 없는 RFC 9110 token(`A-Z`, `0-9`, token 기호), URL은 절대 http·https URL, 입력 상한을 검사한다. 위반은 `INVALID_INPUT`. 나중에 허용 범위를 넓히는 것은 더하기다.
 - **스트리밍·볼 수 없는 바디**: OkHttp 요청 바디는 `isDuplex()`나 `isOneShot()`이면 스트리밍. iOS `httpBodyStream`은 스트리밍이 아니라 상한까지 읽는다. 어댑터가 볼 수 없는 바디(URLSession 업로드 태스크)는 `bodyUnavailable: "notReadable"`, 바디가 필요한 operation은 `lastError.reason: "bodyNotReadable"`.
 - **출력 쪽 `target`, `encoding`**: 나중에 값이 늘 수 있어 출력 스키마에서 `enum`을 뺀다. 입력은 그대로 닫는다.
 - **연결 판정은 단계마다**: `beginCall`과 `receiveResponse`에서 따로 판정한다. 응답 단계에 끊겨 있으면 응답 규칙을 적용하지 않는다. 시작 대기는 요청 단계에서만 한다.

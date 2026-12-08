@@ -323,7 +323,7 @@ Body = { "encoding": "utf8" | "base64", "data": string, "byteCount"?: integer, "
 Request = { "method": string, "url": string, "headers": Headers, "body"?: Body, "bodyUnavailable"?: string }
 ```
 
-- `method`: 대문자 HTTP 메서드.
+- `method`: HTTP 메서드. 소문자가 없는 RFC 9110 token(`A-Z`, `0-9`, token 기호)이다.
 - `url`: 요청 URL 전체 문자열(scheme, host, port, path, query). 앱이 보내는 `url`은 아래 정규형이다.
 
 ### URL 정규형
@@ -385,7 +385,7 @@ Rule = {
 | `id` | 예 | 패널이 만드는 UUID 문자열(1–128자). `rules.set`은 같은 `id`면 교체, 없으면 추가 |
 | `name` | 아니오 | 표시용(200자 이하) |
 | `enabled` | 예 | `false`면 매칭하지 않는다. 시작 대기도 하지 않는다 |
-| `match.method` | 아니오 | 대문자 HTTP 메서드(1–32자). 생략하면 모든 메서드. 요청 메서드와 정확히 같아야 맞는다 |
+| `match.method` | 아니오 | HTTP 메서드. 소문자가 없는 RFC 9110 token(`A-Z`, `0-9`, token 기호), 1–32자. 생략하면 모든 메서드. 요청 메서드와 정확히 같아야 맞는다 |
 | `match.url` | 예 | `type`과 `value`(1자 이상). 아래 URL 매칭 |
 | `action` | 예 | 태그 유니온. 아래 action |
 | `remaining` | 아니오 | 남은 적용 횟수. 생략하면 무제한 |
