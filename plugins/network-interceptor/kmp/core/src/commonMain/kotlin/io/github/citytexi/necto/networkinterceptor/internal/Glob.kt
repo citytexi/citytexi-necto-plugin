@@ -1,6 +1,9 @@
 package io.github.citytexi.necto.networkinterceptor.internal
 
-/** Contract section 5 glob: `*` any run, `?` one char, `\` escapes the next char. Linear-ish, no recursion. */
+/**
+ * Contract section 5 glob: `*` any run, `?` one Unicode code point, `\` escapes the next code point.
+ * A surrogate pair is one character everywhere. Linear-ish, no recursion.
+ */
 internal object Glob {
     fun isValid(pattern: String): Boolean {
         var i = 0
@@ -9,7 +12,7 @@ internal object Glob {
                 if (i + 1 >= pattern.length) return false
                 i++
             }
-            i++
+            i += codePointLength(pattern, i)
         }
         return true
     }
@@ -26,31 +29,49 @@ internal object Glob {
                 starT = t
                 continue
             }
-            var literal = false
-            var pc = '\u0000'
+            val textLength = codePointLength(text, t)
+            var matched = false
             var next = p
             if (p < pattern.length) {
-                if (pattern[p] == '\\') {
-                    pc = pattern[p + 1]
-                    literal = true
-                    next = p + 2
-                } else {
-                    pc = pattern[p]
-                    literal = pc != '?'
-                    next = p + 1
+                when (pattern[p]) {
+                    '\\' -> {
+                        val length = codePointLength(pattern, p + 1)
+                        matched = sameCodePoint(pattern, p + 1, length, text, t, textLength)
+                        next = p + 1 + length
+                    }
+                    '?' -> {
+                        matched = true
+                        next = p + 1
+                    }
+                    else -> {
+                        val length = codePointLength(pattern, p)
+                        matched = sameCodePoint(pattern, p, length, text, t, textLength)
+                        next = p + length
+                    }
                 }
             }
-            if (p < pattern.length && (!literal || pc == text[t])) {
+            if (matched) {
                 p = next
-                t++
+                t += textLength
             } else if (starP >= 0) {
                 p = starP
-                t = ++starT
+                starT += codePointLength(text, starT)
+                t = starT
             } else {
                 return false
             }
         }
         while (p < pattern.length && pattern[p] == '*') p++
         return p == pattern.length
+    }
+
+    /** 2 for a surrogate pair starting at [i], else 1. A lone surrogate counts as one character. */
+    private fun codePointLength(s: String, i: Int): Int =
+        if (s[i].isHighSurrogate() && i + 1 < s.length && s[i + 1].isLowSurrogate()) 2 else 1
+
+    private fun sameCodePoint(a: String, ai: Int, aLength: Int, b: String, bi: Int, bLength: Int): Boolean {
+        if (aLength != bLength) return false
+        for (k in 0 until aLength) if (a[ai + k] != b[bi + k]) return false
+        return true
     }
 }

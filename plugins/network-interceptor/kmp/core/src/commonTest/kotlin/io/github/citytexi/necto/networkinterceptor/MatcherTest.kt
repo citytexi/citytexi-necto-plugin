@@ -24,6 +24,22 @@ class MatcherTest {
         assertFalse(Glob.matches("https://A/", "https://a/"))
     }
 
+    /** Contract section 5: `?` is one Unicode code point, so a surrogate pair (an astral character) is one `?`. */
+    @Test
+    fun globQuestionMarkIsOneCodePoint() {
+        val emoji = "\uD83D\uDE00" // U+1F600, two UTF-16 units
+        assertTrue(Glob.matches("https://a/?", "https://a/$emoji"))
+        assertFalse(Glob.matches("https://a/??", "https://a/$emoji"))
+        assertTrue(Glob.matches("https://a/?b", "https://a/${emoji}b"))
+        assertTrue(Glob.matches("?", emoji))
+        assertTrue(Glob.matches("*?", emoji))
+        assertFalse(Glob.matches("*??", emoji))
+        assertTrue(Glob.matches("*?$emoji", "x$emoji$emoji"))
+        assertTrue(Glob.matches("a\\$emoji", "a$emoji"))
+        assertTrue(Glob.matches("*$emoji", "xy$emoji"))
+        assertTrue(Glob.matches("?\u00e9", "\u00e9\u00e9"))
+    }
+
     @Test
     fun globValidity() {
         assertFalse(Glob.isValid("abc\\"))
