@@ -1,0 +1,258 @@
+package io.github.citytexi.necto.networkinterceptor
+
+import io.github.citytexi.necto.networkinterceptor.internal.PausedSnapshot
+import io.github.citytexi.necto.networkinterceptor.internal.Validator
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+
+class ValidatorTest {
+    private fun obj(s: String): JsonObject = Json.parseToJsonElement(s).jsonObject
+
+    private fun rule(action: String, match: String = """{"url":{"type":"glob","value":"*"}}""") =
+        obj("""{"rule":{"id":"r","enabled":true,"match":$match,"action":$action}}""")
+
+    private fun badRule(action: String, match: String = """{"url":{"type":"glob","value":"*"}}""") {
+        assertFailsWith<InvalidInputException> { Validator.checkRulesSet(rule(action, match)) }
+    }
+
+    private fun modify(op: String, target: String = "response") =
+        """{"type":"modify","target":"$target","operations":[$op]}"""
+
+    private val reqPaused = PausedSnapshot("request", true, false)
+    private val resPaused = PausedSnapshot("response", false, true)
+    private val truncated = PausedSnapshot("request", false, false)
+
+    private fun badResume(json: String, paused: PausedSnapshot = reqPaused) {
+        assertFailsWith<InvalidInputException> { Validator.checkResume(obj(json), paused) }
+    }
+
+    private fun resume(edit: String) = """{"interceptId":"i","action":"continue",$edit}"""
+
+    @Test
+    fun contractExamplesPass() {
+        contractRulesSet.forEach { Validator.checkRulesSet(obj(it)) }
+        contractResume.forEach {
+            val input = obj(it)
+            val target = if (input.containsKey("response")) "response" else "request"
+            Validator.checkResume(input, PausedSnapshot(target, true, true))
+        }
+    }
+
+    @Test
+    fun mockWithoutResponse() = badRule("""{"type":"mock"}""")
+
+    @Test
+    fun mockWithTarget() = badRule("""{"type":"mock","target":"request","response":{"status":200}}""")
+
+    @Test
+    fun breakpointWithOperations() =
+        badRule("""{"type":"breakpoint","target":"request","operations":[{"op":"removeHeader","name":"a"}]}""")
+
+    @Test
+    fun modifyWithResponse() =
+        badRule("""{"type":"modify","target":"response","response":{"status":200},"operations":[{"op":"removeHeader","name":"a"}]}""")
+
+    @Test
+    fun setStatusOnRequest() = badRule(modify("""{"op":"setStatus","value":200}""", "request"))
+
+    @Test
+    fun setStatusOutOfRange() {
+        badRule(modify("""{"op":"setStatus","value":99}"""))
+        badRule(modify("""{"op":"setStatus","value":1000}"""))
+        Validator.checkRulesSet(rule(modify("""{"op":"setStatus","value":100}""")))
+        Validator.checkRulesSet(rule(modify("""{"op":"setStatus","value":999}""")))
+    }
+
+    @Test
+    fun setStatusNonInteger() {
+        badRule(modify("""{"op":"setStatus","value":"200"}"""))
+        badRule(modify("""{"op":"setStatus","value":200.5}"""))
+    }
+
+    @Test
+    fun setHeaderBadName() = badRule(modify("""{"op":"setHeader","name":"X Bad","value":"v"}"""))
+
+    @Test
+    fun setHeaderBadValue() {
+        badRule(modify("""{"op":"setHeader","name":"X-A","value":"a\nb"}"""))
+        badRule(modify("""{"op":"setHeader","name":"X-A","value":"é"}"""))
+        Validator.checkRulesSet(rule(modify("""{"op":"setHeader","name":"X-A","value":"a b\tc"}""")))
+    }
+
+    @Test
+    fun patchMoveWithoutFrom() =
+        badRule(modify("""{"op":"patchJson","patch":[{"op":"move","path":"/a"}]}"""))
+
+    @Test
+    fun patchAddWithoutValue() =
+        badRule(modify("""{"op":"patchJson","patch":[{"op":"add","path":"/a"}]}"""))
+
+    @Test
+    fun patchBadPointer() {
+        badRule(modify("""{"op":"patchJson","patch":[{"op":"remove","path":"a/b"}]}"""))
+        Validator.checkRulesSet(rule(modify("""{"op":"patchJson","patch":[{"op":"add","path":"/a~1b","value":null}]}""")))
+    }
+
+    @Test
+    fun globEndingWithBackslash() =
+        badRule("""{"type":"breakpoint","target":"request"}""", """{"url":{"type":"glob","value":"https://a/\\"}}""")
+
+    @Test
+    fun methodLowercase() =
+        badRule("""{"type":"breakpoint","target":"request"}""", """{"method":"get","url":{"type":"exact","value":"x"}}""")
+
+    @Test
+    fun matchFieldsWrongType() {
+        badRule("""{"type":"breakpoint","target":"request"}""", """{"method":5,"url":{"type":"exact","value":"x"}}""")
+        badRule("""{"type":"breakpoint","target":"request"}""", """{"url":{"type":"exact","value":5}}""")
+    }
+
+    @Test
+    fun bodyBadBase64() =
+        badRule(modify("""{"op":"replaceBody","body":{"encoding":"base64","data":"!!!"}}"""))
+
+    @Test
+    fun bodyTooLarge() {
+        val over = "A".repeat(524_289)
+        val ok = "A".repeat(524_288)
+        // Over the input cap too, so both limits reject; decodeBody alone checks the body cap.
+        assertFailsWith<InvalidInputException> { Validator.decodeBody(obj("""{"encoding":"utf8","data":"$over"}""")) }
+        assertEquals(524_288, Validator.decodeBody(obj("""{"encoding":"utf8","data":"$ok"}""")).size)
+        val b64 = "QUJD".repeat(524_289 / 3 + 1)
+        assertFailsWith<InvalidInputException> { Validator.decodeBody(obj("""{"encoding":"base64","data":"$b64"}""")) }
+        assertContentEquals(byteArrayOf(65, 66, 67), Validator.decodeBody(obj("""{"encoding":"base64","data":"QUJD"}""")))
+    }
+
+    @Test
+    fun inputOverLimit() {
+        val prefix = """{"rule":{"id":"r","enabled":true,"match":{"url":{"type":"glob","value":"*"}},"action":{"type":"mock","response":{"status":200,"body":{"encoding":"utf8","data":""""
+        val suffix = """"}}}}}"""
+        val fixed = prefix.length + suffix.length
+        val atLimit = obj(prefix + "a".repeat(INPUT_BYTE_LIMIT - fixed) + suffix)
+        assertEquals(INPUT_BYTE_LIMIT, Validator.serializedByteCount(atLimit))
+        Validator.checkRulesSet(atLimit)
+        val over = obj(prefix + "a".repeat(INPUT_BYTE_LIMIT - fixed + 1) + suffix)
+        assertEquals(INPUT_BYTE_LIMIT + 1, Validator.serializedByteCount(over))
+        assertFailsWith<InvalidInputException> { Validator.checkRulesSet(over) }
+    }
+
+    @Test
+    fun mockHeadersBad() {
+        badRule("""{"type":"mock","response":{"status":200,"headers":[{"name":"A B","value":"v"}]}}""")
+        badRule("""{"type":"mock","response":{"status":200,"headers":[{"name":"A","value":"é"}]}}""")
+        badRule("""{"type":"mock","response":{"status":99}}""")
+    }
+
+    @Test
+    fun serializedByteCount() {
+        assertEquals(11, Validator.serializedByteCount(obj("""{"a":"é/"}""")))
+    }
+
+    @Test
+    fun fieldNotMatchingTarget() {
+        badResume(resume(""""response":{"status":200}"""), reqPaused)
+        badResume(resume(""""request":{"method":"GET"}"""), resPaused)
+    }
+
+    @Test
+    fun bodyOnTruncated() {
+        badResume(resume(""""request":{"body":{"encoding":"utf8","data":"x"}}"""), truncated)
+        Validator.checkResume(obj(resume(""""request":{"method":"PUT"}""")), truncated)
+    }
+
+    @Test
+    fun abortWithEdits() {
+        badResume("""{"interceptId":"i","action":"abort","request":{"method":"GET"}}""")
+        Validator.checkResume(obj("""{"interceptId":"i","action":"abort"}"""), reqPaused)
+    }
+
+    @Test
+    fun badUrl() {
+        badResume(resume(""""request":{"url":"ftp://x"}"""))
+        badResume(resume(""""request":{"url":"/rel"}"""))
+        badResume(resume(""""request":{"url":"http://"}"""))
+        Validator.checkResume(obj(resume(""""request":{"url":"https://a.example/x?q=1"}""")), reqPaused)
+    }
+
+    @Test
+    fun badMethod() {
+        badResume(resume(""""request":{"method":"get"}"""))
+        badResume(resume(""""request":{"method":"G ET"}"""))
+        badResume(resume(""""request":{"method":3}"""))
+    }
+
+    @Test
+    fun resumeBadHeadersAndStatus() {
+        badResume(resume(""""request":{"headers":[{"name":"A B","value":"v"}]}"""))
+        badResume(resume(""""response":{"status":1000}"""), resPaused)
+        badResume(resume(""""response":{"body":{"encoding":"base64","data":"@@"}}"""), resPaused)
+    }
+
+    private val contractRulesSet = listOf(
+        """{
+  "rule": {
+    "id": "3c2b1a09-8f7e-4d6c-9b5a-4f3e2d1c0b9a",
+    "name": "유저 등급 VIP로",
+    "enabled": true,
+    "match": { "method": "GET", "url": { "type": "glob", "value": "https://api.example.com/users/*" } },
+    "action": {
+      "type": "modify",
+      "target": "response",
+      "operations": [
+        { "op": "setStatus", "value": 200 },
+        { "op": "setHeader", "name": "Cache-Control", "value": "no-store" },
+        { "op": "patchJson", "patch": [{ "op": "replace", "path": "/grade", "value": "VIP" }] }
+      ]
+    },
+    "remaining": 1
+  },
+  "index": 0
+}""",
+        """{
+  "rule": {
+    "id": "6a0f3c5e-2b1d-4c8e-9f7a-1e2d3c4b5a69",
+    "name": "프로필 목",
+    "enabled": true,
+    "match": { "method": "GET", "url": { "type": "glob", "value": "https://api.example.com/users/*/profile" } },
+    "action": {
+      "type": "mock",
+      "response": {
+        "status": 200,
+        "headers": [{ "name": "Content-Type", "value": "application/json" }],
+        "body": { "encoding": "utf8", "data": "{\"grade\":\"VIP\"}" }
+      }
+    }
+  }
+}""",
+        """{
+  "rule": {
+    "id": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+    "enabled": true,
+    "match": { "method": "POST", "url": { "type": "exact", "value": "https://api.example.com/orders" } },
+    "action": { "type": "breakpoint", "target": "request" }
+  }
+}"""
+    )
+
+    private val contractResume = listOf(
+        """{
+  "interceptId": "c4d3e2f1-a0b9-4c8d-8e7f-6a5b4c3d2e1f",
+  "action": "continue",
+  "request": {
+    "headers": [{ "name": "Content-Type", "value": "application/json" }],
+    "body": { "encoding": "utf8", "data": "{\"itemId\":42,\"count\":3}" }
+  }
+}""",
+        """{
+  "interceptId": "e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b",
+  "action": "continue",
+  "response": { "status": 503 }
+}""",
+        """{ "interceptId": "c4d3e2f1-a0b9-4c8d-8e7f-6a5b4c3d2e1f", "action": "abort" }"""
+    )
+}
