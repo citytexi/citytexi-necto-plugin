@@ -84,7 +84,7 @@ Necto는 바인딩 이름과 버전이 정확히 같을 때만 호출을 잇는�
 
 ### 연결이 끊길 때
 
-연결이 끊기면 대기 중인 중단점은 모두 멈춘 시점의 원래 값으로 진행하고, 각각 `ended`/`disconnected`로 끝난다(구독자가 없어 이벤트는 전달되지 않을 수 있다). 끊긴 뒤의 요청에는 규칙을 적용하지 않는다.
+연결이 끊기면 대기 중인 중단점은 모두 멈춘 시점의 원래 값으로 진행하고, 각각 `ended`/`disconnected`로 끝난다(구독자가 없어 이벤트는 전달되지 않을 수 있다). 멈추기 전에 적용한 규칙은 그대로 두고, 그 호출의 남은 단계(요청 중단점 뒤의 `mock`)는 적용하지 않는다. 끊긴 뒤의 요청에는 규칙을 적용하지 않는다.
 
 ### 패널 비활성화
 
@@ -363,7 +363,7 @@ Response = { "status": integer, "headers": Headers, "body"?: Body, "bodyUnavaila
 | 값 | 뜻 |
 |---|---|
 | `streamingBody` | 스트리밍 바디라 읽지 않았다. 응답: `Content-Type: text/event-stream`, 프로토콜 업그레이드(`101`). 요청: OkHttp `RequestBody`의 `isDuplex()` 또는 `isOneShot()`이 `true`인 바디 |
-| `notReadable` | 어댑터가 바디를 볼 수 없다. 예: URLSession 업로드 태스크(파일·스트림에서 올리는 바디)는 바디가 `URLProtocol`에 전달되지 않는다 |
+| `notReadable` | 어댑터가 바디를 볼 수 없다. 예: URLSession 업로드 태스크(파일·스트림에서 올리는 바디)는 바디가 `URLProtocol`에 전달되지 않는다. 응답의 `Content-Encoding`을 어댑터가 풀 수 없거나, 다 읽은 바디가 그 인코딩으로 풀리지 않는다 |
 
 iOS `URLProtocol`에서 요청의 `httpBodyStream`은 스트리밍 바디가 아니다. 다른 바디와 같이 상한까지 읽는다(7절 "바디를 읽을 수 없는 경우").
 
@@ -413,7 +413,7 @@ Rule = {
 - `exact`: 문자열 전체가 `value`와 같아야 맞는다.
 - `glob`: `value` 전체가 URL 전체와 맞아야 한다(부분 일치 아님).
   - `*`: `/`를 포함한 아무 문자 0개 이상.
-  - `?`: 아무 문자 하나.
+  - `?`: 유니코드 코드 포인트 하나. UTF-16 서로게이트 쌍으로 쓰는 문자(예: 이모지)도 하나로 센다.
   - `\`: 다음 문자 하나를 그대로 비교한다(`\*`는 문자 `*`, `\\`는 문자 `\`, `\?`는 문자 `?`).
   - 그 밖의 문자는 그대로 비교한다.
   - `*` 하나는 모든 요청에 맞는다.
@@ -462,6 +462,8 @@ RFC 6902 operation은 `{ "op": "add" | "remove" | "replace" | "move" | "copy" | 
 | `patchFailed` | 패치 경로가 없거나 `test`가 실패했다 |
 | `streamingBody` | 바디 내용이 필요한데 스트리밍 바디라 읽지 않았다 |
 | `bodyNotReadable` | 바디 내용이 필요한데 어댑터가 바디를 볼 수 없다(`bodyUnavailable: "notReadable"`) |
+| `unsupportedOperation` | 이 앱 버전이 모르거나 형식이 맞지 않는 operation이 있다. 규칙은 적용하지 않는다 |
+| `unsupportedAction` | 이 앱 버전이 모르는 `action.type`이거나, 저장된 `mock` 응답을 쓸 수 없다(다른 앱 버전이 저장한 형식이 맞지 않음). 규칙은 적용하지 않고 `remaining`을 소비하지 않는다 |
 
 값은 나중에 늘 수 있다. 패널은 모르는 값을 그대로 보여 주고, `message`(사람이 읽는 설명)를 함께 보여 준다. `atMilliseconds`는 실패 시각(Unix epoch 밀리초)이다.
 
@@ -485,7 +487,15 @@ RFC 6902 operation은 `{ "op": "add" | "remove" | "replace" | "move" | "copy" | 
 - 안쪽 OkHttp·URLSession 어댑터는 그 호출을 표식으로 알아보고 코어를 거치지 않고 그대로 통과시킨다.
 - 표식은 서버로 나가지 않는다. 헤더를 표식으로 쓰면 안쪽 어댑터가 지운다.
 
-표식 방법은 Ktor 어댑터(#7)에서 정해 이 문서에 더한다. OkHttp 어댑터(#5)와 URLSession 어댑터(#6)는 표식 방법이 이 문서에 더해지기 전에 배포하지 않는다. 안쪽 어댑터가 표식을 알아보지 못하면 한 호출에 규칙이 두 번 적용된다(`modify` 두 번, 중단점 두 번, `remaining` 두 번 소비).
+표식은 헤더 `X-Necto-Interceptor-Pass`다. 값은 호출마다 새로 만든 토큰이고, 암호학적으로 안전한 난수 128비트를 소문자 16진수 32자로 쓴 것이다.
+
+- 토큰은 그 호출의 `endCall`까지 유효하고, 그 사이 여러 번 확인할 수 있다. 같은 호출 안의 리다이렉트와 재시도가 모두 통과해야 하기 때문이다.
+- 안쪽 어댑터는 이 헤더를 늘 지운다. 서버로 나가지 않는다. 토큰이 유효하면 코어를 거치지 않고 그대로 통과시키고, 유효하지 않거나 값이 이상하면 표식이 없는 보통 호출로 처리한다.
+- 바깥 Ktor 어댑터는 엔진 체인에 안쪽 어댑터가 있을 때만 이 헤더를 붙인다. 안쪽 어댑터가 없으면 헤더를 붙이지 않는다.
+- Ktor OkHttp 엔진은 `preconfigured`의 인터셉터와 엔진 `config { }` 블록이 만드는 인터셉터 중 안쪽 어댑터가 있는지 본다. `config`는 Ktor 내부 속성(`OkHttpConfig.config`)이라 리플렉션으로 읽는다. 읽지 못하면 안쪽 어댑터가 없다고 보고 헤더를 붙이지 않는다.
+- Ktor Darwin 엔진과 URLSession 어댑터의 감지 규칙은 URLSession 어댑터(#8)에서 정해 이 문서에 더한다. 그 전에는 Darwin 엔진에 헤더를 붙이지 않는다.
+
+안쪽 어댑터가 표식을 알아보지 못하면 한 호출에 규칙이 두 번 적용된다(`modify` 두 번, 중단점 두 번, `remaining` 두 번 소비).
 
 ### 적용 순서
 
@@ -635,7 +645,7 @@ ResponseEdit = { "status"?: integer, "headers"?: Headers, "body"?: Body }
 |---|---|
 | OkHttp | `IOException` |
 | URLSession | `URLError.cancelled` |
-| Ktor | `IOException` 계열 |
+| Ktor | `NetworkInterceptorAbortedException`(`kotlinx.io.IOException` 하위) |
 
 거부된 resume은 중단점을 끝내지 않는다. 중단점은 계속 기다린다.
 
@@ -726,6 +736,7 @@ beginCall(callId, head: RequestHead) -> RequestStep                 // 시작 �
 provideRequestBody(callId, body: CapturedBody) -> RequestDecision    // 요청 중단점 동안 suspend 가능
 receiveResponse(callId, head: ResponseHead) -> ResponseStep         // 응답 중단점 동안 suspend 가능
 provideResponseBody(callId, body: CapturedBody) -> ResponseDecision  // 응답 중단점 동안 suspend 가능
+provideResponseBodyUnavailable(callId, presence: notReadable) -> ResponseDecision  // needBody 뒤 바디를 볼 수 없을 때. 응답 중단점 동안 suspend 가능
 endCall(callId, outcome: completed | failed | cancelled)            // 모든 종료 경로에서 정확히 한 번
 
 RequestHead  = { method, url, headers, body: BodyPresence }
@@ -744,6 +755,7 @@ BodyChoice = unchanged | replaced(bytes) | none
 - `beginCall`: 어댑터는 앱 코드가 만든 요청의 헤드를 넘긴다. 코어는 결정(`RequestDecision`)이나 `needBody`를 돌려준다.
 - `receiveResponse`: 어댑터는 앱이 받을 최종 응답의 헤드를 넘긴다. 코어는 결정(`ResponseDecision`)이나 `needBody`를 돌려준다.
 - `needBody`: 어댑터는 바디를 최대 524288 + 1바이트까지 버퍼링하고, 앞 524288바이트와 4절 `byteCount`, 잘림 여부를 `provideRequestBody`·`provideResponseBody`로 넘긴다. 이 함수가 결정을 돌려준다. 코어는 이 바이트로 이벤트의 Body(4절)를 만든다.
+- `provideResponseBodyUnavailable`: 응답 `needBody`를 받아 바디를 읽었지만 보여 줄 수 없을 때(예: `Content-Encoding: gzip`인데 바디가 gzip이 아니다) `provideResponseBody` 대신 부른다. 코어는 그 바디를 처음부터 `notReadable`이었던 것처럼 다룬다: 바디 내용이 필요한 operation은 `bodyNotReadable`로 실패하고, 중단점은 바디 없이 `bodyUnavailable: "notReadable"`로 멈춘다. 결정의 바디가 `unchanged`이면 어댑터는 읽은 원래 바이트를 그대로 넘긴다. 잘림(`bodyTooLarge`)과 구분하기 위한 것이다.
 - 버퍼링 조건: 어댑터는 코어가 `needBody`를 돌려주지 않은 호출의 바디를 버퍼링하지 않는다. 코어는 그 단계에서 맞는 규칙이 바디 내용을 필요로 할 때만 `needBody`를 돌려준다: `patchJson`이 있는 `modify` 규칙, 구독자가 있어 실제로 멈출 `breakpoint` 규칙. `BodyPresence`가 `readable`이 아니면 `needBody`를 돌려주지 않고, 바디 내용이 필요한 operation은 `bodyNotJson`(바디 없음), `streamingBody`, `bodyNotReadable`로 실패한다. 중단점은 바디 없이 멈추고, 이벤트에서 `body`를 생략하며 스트리밍·볼 수 없는 바디에는 `bodyUnavailable`을 둔다.
 - 결정의 바디(`BodyChoice`):
   - `unchanged`: 어댑터는 원래 바디를 넘긴다. 버퍼링했으면 버퍼링한 앞부분과 아직 읽지 않은 나머지 스트림을 이어 원래 바이트 전체를 넘긴다. 잘린 미리보기(앞 524288바이트)만 넘기지 않는다. `mock` 응답에서는 mock 바디가 원래 바디다.

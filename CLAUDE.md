@@ -29,3 +29,13 @@ Necto 플러그인은 `manifest.json`과 웹 에셋으로 이루어진다. 플�
 
 - Conventional Commits 형식: `feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`.
 - 푸시, PR 생성, 머지, 태그 푸시는 다른 사람에게 보이고 되돌리기 어렵다. 사용자가 요청한 범위까지만 한다.
+
+<!-- team-plugin v1.1.0 -->
+## Review team
+platforms: android, ios
+ui: false
+- superpowers 스펙 리뷰가 끝난 뒤 /team:review-spec <경로> 를 추가로 실행한다.
+- superpowers 플랜 리뷰가 끝난 뒤 /team:review-plan <경로> 를 추가로 실행한다.
+- 구현이 끝나고 superpowers 최종 코드리뷰가 끝난 뒤 /team:review-code <base> 를 추가로 실행한다.
+- 판정이 Block 또는 Incomplete면 고친 뒤(Incomplete면 원인 확인 후) 패널을 1회 다시 실행한다. 그래도 Block 또는 Incomplete면 멈추고 결과를 사용자에게 보여준다.
+<!-- /team-plugin -->
