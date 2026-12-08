@@ -91,6 +91,47 @@ class EngineBodyTest {
         assertEquals(emptyList(), proceed.head.headers)
     }
 
+    @Test fun bodyFoundUnreadableAfterNeedBodyFailsPatchWithBodyNotReadable() = runTest {
+        val f = engineFixture()
+        f.addRule(modifyRule("p", "response", patchA, remaining = 1))
+        assertIs<RequestDecision.Proceed>(f.core.beginCall("c1", request()))
+        assertIs<ResponseStep.NeedBody>(f.core.receiveResponse("c1", response(body = BodyPresence.READABLE)))
+        // The adapter read the body but cannot show it (for example a Content-Encoding it cannot decode).
+        val deliver = assertIs<ResponseDecision.Deliver>(f.core.provideResponseBodyUnavailable("c1", BodyPresence.NOT_READABLE))
+        assertSame(BodyChoice.Unchanged, deliver.body)
+        assertEquals("bodyNotReadable", f.lastErrorReason("p"))
+        assertEquals(1L, f.remaining("p"))
+        assertEquals(0, f.hitCount("p"))
+    }
+
+    @Test fun breakpointOnBodyFoundUnreadablePausesWithoutBody() = runTest {
+        val f = engineFixture()
+        f.addRule(breakpointRule("bp", "response"))
+        val events = observe(f)
+        assertIs<RequestDecision.Proceed>(f.core.beginCall("c1", request()))
+        assertIs<ResponseStep.NeedBody>(f.core.receiveResponse("c1", response(body = BodyPresence.READABLE)))
+        val call = async { f.core.provideResponseBodyUnavailable("c1", BodyPresence.NOT_READABLE) }
+        runCurrent()
+        val res = events.single()["intercept"]!!.jsonObject["response"]!!.jsonObject
+        assertEquals(null, res["body"])
+        assertEquals(JsonPrimitive("notReadable"), res["bodyUnavailable"])
+        f.core.handlers.interceptsResume(json("""{"interceptId":"${pausedId(events[0])}","action":"continue"}"""))
+        assertSame(BodyChoice.Unchanged, assertIs<ResponseDecision.Deliver>(call.await()).body)
+    }
+
+    @Test fun bodyUnavailableTakesOnlyAnUnavailablePresence() = runTest {
+        val f = engineFixture()
+        f.addRule(modifyRule("p", "response", patchA))
+        assertIs<RequestDecision.Proceed>(f.core.beginCall("c1", request()))
+        assertIs<ResponseStep.NeedBody>(f.core.receiveResponse("c1", response(body = BodyPresence.READABLE)))
+        for (presence in listOf(BodyPresence.READABLE, BodyPresence.NONE)) {
+            assertFailsWith<IllegalArgumentException> { f.core.provideResponseBodyUnavailable("c1", presence) }
+        }
+        // The call still waits for its body.
+        val deliver = assertIs<ResponseDecision.Deliver>(f.core.provideResponseBody("c1", captured("""{"a":1}""")))
+        assertEquals("""{"a":2}""", assertIs<BodyChoice.Replaced>(deliver.body).bytes.decodeToString())
+    }
+
     @Test fun breakpointOnStreamingBodyPausesWithoutBody() = runTest {
         val f = engineFixture()
         f.addRule(breakpointRule("bp", "request"))

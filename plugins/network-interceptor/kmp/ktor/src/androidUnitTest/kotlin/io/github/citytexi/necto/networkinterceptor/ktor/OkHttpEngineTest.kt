@@ -163,6 +163,24 @@ class OkHttpEngineTest {
         assertEquals("bodyTooLarge", t.lastErrorReason("res"))
     }
 
+    @Test fun gzipLabelOnPlainBodyIsNotReadableAndForwardedUnchanged() = runBlocking {
+        t.addRule(modifyRule("res", base, "response", PATCH_A))
+        val plain = """{"a":1}""".encodeToByteArray()
+        server.enqueue(
+            MockResponse()
+                .setHeader("Content-Type", "application/json")
+                .setHeader("Content-Encoding", "gzip")
+                .setBody(Buffer().write(plain)),
+        )
+        client().use { client ->
+            val response = client.get("${base}mislabeled") { header(HttpHeaders.AcceptEncoding, "gzip") }
+            assertContentEquals(plain, response.bodyAsBytes())
+            assertEquals("gzip", response.headers[HttpHeaders.ContentEncoding])
+        }
+        assertEquals(0, t.hitCount("res"))
+        assertEquals("bodyNotReadable", t.lastErrorReason("res"))
+    }
+
     @Test fun contentEncodingPluginInstalledDoesNotDoubleDecode() = runBlocking {
         t.addRule(modifyRule("res", base, "response", PATCH_A))
         server.enqueue(

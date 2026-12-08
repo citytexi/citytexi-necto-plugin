@@ -99,6 +99,17 @@ public class NetworkInterceptorCore(
     public suspend fun provideResponseBody(callId: String, body: CapturedBody): ResponseDecision =
         engine.provideResponseBody(callId, body)
 
+    /**
+     * Continues the response stage after [ResponseStep.NeedBody] when the adapter read the body but cannot show it,
+     * for example a `Content-Encoding` whose bytes do not decode. [presence] is [BodyPresence.NOT_READABLE] (or
+     * [BodyPresence.STREAMING]); other values throw [IllegalArgumentException]. The body is then handled as when
+     * [receiveResponse] got that presence (contract section 7 "바디를 읽을 수 없는 경우"): operations that need its
+     * content fail, a breakpoint pauses without it, and the decision's body is [BodyChoice.Unchanged] unless a rule
+     * or an edit replaced it, so the adapter passes the original bytes on. May suspend for a response breakpoint.
+     */
+    public suspend fun provideResponseBodyUnavailable(callId: String, presence: BodyPresence): ResponseDecision =
+        engine.provideResponseBodyUnavailable(callId, presence)
+
     /** Call exactly once per call on every ending path. [CallOutcome.CANCELLED] ends the call's breakpoint as `cancelled`. */
     public fun endCall(callId: String, outcome: CallOutcome): Unit = engine.endCall(callId, outcome)
 

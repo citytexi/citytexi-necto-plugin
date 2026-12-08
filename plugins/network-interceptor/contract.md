@@ -363,7 +363,7 @@ Response = { "status": integer, "headers": Headers, "body"?: Body, "bodyUnavaila
 | 값 | 뜻 |
 |---|---|
 | `streamingBody` | 스트리밍 바디라 읽지 않았다. 응답: `Content-Type: text/event-stream`, 프로토콜 업그레이드(`101`). 요청: OkHttp `RequestBody`의 `isDuplex()` 또는 `isOneShot()`이 `true`인 바디 |
-| `notReadable` | 어댑터가 바디를 볼 수 없다. 예: URLSession 업로드 태스크(파일·스트림에서 올리는 바디)는 바디가 `URLProtocol`에 전달되지 않는다 |
+| `notReadable` | 어댑터가 바디를 볼 수 없다. 예: URLSession 업로드 태스크(파일·스트림에서 올리는 바디)는 바디가 `URLProtocol`에 전달되지 않는다. 응답의 `Content-Encoding`을 어댑터가 풀 수 없거나, 다 읽은 바디가 그 인코딩으로 풀리지 않는다 |
 
 iOS `URLProtocol`에서 요청의 `httpBodyStream`은 스트리밍 바디가 아니다. 다른 바디와 같이 상한까지 읽는다(7절 "바디를 읽을 수 없는 경우").
 
@@ -736,6 +736,7 @@ beginCall(callId, head: RequestHead) -> RequestStep                 // 시작 �
 provideRequestBody(callId, body: CapturedBody) -> RequestDecision    // 요청 중단점 동안 suspend 가능
 receiveResponse(callId, head: ResponseHead) -> ResponseStep         // 응답 중단점 동안 suspend 가능
 provideResponseBody(callId, body: CapturedBody) -> ResponseDecision  // 응답 중단점 동안 suspend 가능
+provideResponseBodyUnavailable(callId, presence: notReadable) -> ResponseDecision  // needBody 뒤 바디를 볼 수 없을 때. 응답 중단점 동안 suspend 가능
 endCall(callId, outcome: completed | failed | cancelled)            // 모든 종료 경로에서 정확히 한 번
 
 RequestHead  = { method, url, headers, body: BodyPresence }
@@ -754,6 +755,7 @@ BodyChoice = unchanged | replaced(bytes) | none
 - `beginCall`: 어댑터는 앱 코드가 만든 요청의 헤드를 넘긴다. 코어는 결정(`RequestDecision`)이나 `needBody`를 돌려준다.
 - `receiveResponse`: 어댑터는 앱이 받을 최종 응답의 헤드를 넘긴다. 코어는 결정(`ResponseDecision`)이나 `needBody`를 돌려준다.
 - `needBody`: 어댑터는 바디를 최대 524288 + 1바이트까지 버퍼링하고, 앞 524288바이트와 4절 `byteCount`, 잘림 여부를 `provideRequestBody`·`provideResponseBody`로 넘긴다. 이 함수가 결정을 돌려준다. 코어는 이 바이트로 이벤트의 Body(4절)를 만든다.
+- `provideResponseBodyUnavailable`: 응답 `needBody`를 받아 바디를 읽었지만 보여 줄 수 없을 때(예: `Content-Encoding: gzip`인데 바디가 gzip이 아니다) `provideResponseBody` 대신 부른다. 코어는 그 바디를 처음부터 `notReadable`이었던 것처럼 다룬다: 바디 내용이 필요한 operation은 `bodyNotReadable`로 실패하고, 중단점은 바디 없이 `bodyUnavailable: "notReadable"`로 멈춘다. 결정의 바디가 `unchanged`이면 어댑터는 읽은 원래 바이트를 그대로 넘긴다. 잘림(`bodyTooLarge`)과 구분하기 위한 것이다.
 - 버퍼링 조건: 어댑터는 코어가 `needBody`를 돌려주지 않은 호출의 바디를 버퍼링하지 않는다. 코어는 그 단계에서 맞는 규칙이 바디 내용을 필요로 할 때만 `needBody`를 돌려준다: `patchJson`이 있는 `modify` 규칙, 구독자가 있어 실제로 멈출 `breakpoint` 규칙. `BodyPresence`가 `readable`이 아니면 `needBody`를 돌려주지 않고, 바디 내용이 필요한 operation은 `bodyNotJson`(바디 없음), `streamingBody`, `bodyNotReadable`로 실패한다. 중단점은 바디 없이 멈추고, 이벤트에서 `body`를 생략하며 스트리밍·볼 수 없는 바디에는 `bodyUnavailable`을 둔다.
 - 결정의 바디(`BodyChoice`):
   - `unchanged`: 어댑터는 원래 바디를 넘긴다. 버퍼링했으면 버퍼링한 앞부분과 아직 읽지 않은 나머지 스트림을 이어 원래 바이트 전체를 넘긴다. 잘린 미리보기(앞 524288바이트)만 넘기지 않는다. `mock` 응답에서는 mock 바디가 원래 바디다.

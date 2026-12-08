@@ -320,7 +320,8 @@ private class KtorCall(
             } else {
                 decodedForCore(encoding, captured)
             }
-            step = core.provideResponseBody(callId, body)
+            // A body that does not decode is not readable (contract section 7), not too large; its bytes go on as is.
+            step = if (body != null) core.provideResponseBody(callId, body) else core.provideResponseBodyUnavailable(callId, BodyPresence.NOT_READABLE)
         }
         return when (val result = step as ResponseDecision) {
             is ResponseDecision.Fail -> {
@@ -353,13 +354,15 @@ private class KtorCall(
     }
 
     /**
-     * The decoded body for the core. A compressed body larger than the capture limit cannot be decoded from its
-     * first bytes, so the core gets an empty, truncated preview: body edits then fail as `bodyTooLarge`.
+     * The decoded body for the core, or `null` when the whole body was read but does not decode (for example a body
+     * labeled `gzip` that is not gzip): the adapter cannot show it, so it is not readable. A compressed body larger
+     * than the capture limit cannot be decoded from its first bytes, so the core gets an empty, truncated preview:
+     * body edits then fail as `bodyTooLarge`.
      */
-    private fun decodedForCore(encoding: String, capture: KtorBodies.Capture): CapturedBody {
+    private fun decodedForCore(encoding: String, capture: KtorBodies.Capture): CapturedBody? {
         if (capture.prefix.isEmpty() && capture.rest == null) return CapturedBody { bytes = ByteArray(0) }
-        val decoded = if (capture.rest == null) decodeContent(encoding, capture.prefix) else null
-        return if (decoded != null) KtorBodies.toCore(decoded, true, null) else CapturedBody {
+        if (capture.rest == null) return decodeContent(encoding, capture.prefix)?.let { KtorBodies.toCore(it, true, null) }
+        return CapturedBody {
             bytes = ByteArray(0)
             byteCount = capture.prefix.size.toLong()
             isTruncated = true

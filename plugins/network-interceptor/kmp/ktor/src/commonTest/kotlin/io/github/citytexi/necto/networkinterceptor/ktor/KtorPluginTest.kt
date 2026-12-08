@@ -247,6 +247,22 @@ class KtorPluginTest {
         )
     }
 
+    @Test fun bodyThatDoesNotDecodeIsNotReadableAndReachesTheAppUnchanged() = runTest {
+        val f = fixture()
+        f.addRule(modifyRule("res", "response", PATCH_A))
+        // Labeled gzip but sent plain: small enough to read whole, yet it does not decode.
+        val plain = """{"a":1}""".encodeToByteArray()
+        val engine = mockEngine {
+            respond(plain, HttpStatusCode.OK, headersOf(HttpHeaders.ContentEncoding to listOf("gzip"), HttpHeaders.ContentType to listOf("application/json")))
+        }
+        val response = client(engine, f.core).get(URL)
+        assertContentEquals(plain, response.bodyAsBytes())
+        assertEquals("gzip", response.headers[HttpHeaders.ContentEncoding])
+        // Not "bodyTooLarge": the body was small, it just could not be shown (contract section 7).
+        assertEquals("bodyNotReadable", f.lastErrorReason("res"))
+        assertEquals(0, f.hitCount("res"))
+    }
+
     @Test fun responseModifyReachesApp() = runTest {
         val f = fixture()
         f.addRule(

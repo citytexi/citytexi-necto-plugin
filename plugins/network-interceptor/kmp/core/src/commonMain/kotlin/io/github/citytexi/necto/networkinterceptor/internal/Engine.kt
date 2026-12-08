@@ -65,6 +65,11 @@ internal class Side(val presence: BodyPresence, var message: Message) {
         if (message.body === BodyState.NotCaptured) message.body = state
     }
 
+    /** The adapter read the body after `needBody` but cannot show it: the body becomes [presence], not bytes. */
+    fun markUnavailable(presence: BodyPresence) {
+        if (message.body === BodyState.NotCaptured) message.body = initialBody(presence)
+    }
+
     fun bodyChoice(): BodyChoice = when (val b = message.body) {
         is BodyState.Bytes -> if (b === capturedState) BodyChoice.Unchanged else BodyChoice.Replaced(b.bytes)
         else -> BodyChoice.Unchanged
@@ -224,6 +229,17 @@ internal class Engine(
         val call = callFor(callId)
         check(call.phase == CallState.Phase.RESPONSE_BODY) { "provideResponseBody without a response needBody for $callId" }
         call.side(Target.RESPONSE).provide(body)
+        return runResponseStages(call, call.resumeAt) as? ResponseDecision
+            ?: error("response stage asked for the body twice")
+    }
+
+    suspend fun provideResponseBodyUnavailable(callId: String, presence: BodyPresence): ResponseDecision {
+        require(presence == BodyPresence.NOT_READABLE || presence == BodyPresence.STREAMING) {
+            "provideResponseBodyUnavailable takes NOT_READABLE or STREAMING, not $presence"
+        }
+        val call = callFor(callId)
+        check(call.phase == CallState.Phase.RESPONSE_BODY) { "provideResponseBodyUnavailable without a response needBody for $callId" }
+        call.side(Target.RESPONSE).markUnavailable(presence)
         return runResponseStages(call, call.resumeAt) as? ResponseDecision
             ?: error("response stage asked for the body twice")
     }

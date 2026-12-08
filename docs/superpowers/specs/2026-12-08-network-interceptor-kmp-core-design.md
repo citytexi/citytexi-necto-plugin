@@ -229,6 +229,7 @@ public class NetworkInterceptorCore {
     public suspend fun provideRequestBody(callId: String, body: CapturedBody): RequestDecision
     public suspend fun receiveResponse(callId: String, head: ResponseHead): ResponseStep
     public suspend fun provideResponseBody(callId: String, body: CapturedBody): ResponseDecision
+    public suspend fun provideResponseBodyUnavailable(callId: String, presence: BodyPresence): ResponseDecision  // needBody 뒤 바디를 볼 수 없을 때. NOT_READABLE(또는 STREAMING)만 받는다
     public fun endCall(callId: String, outcome: CallOutcome)
 
     public fun issuePassThroughToken(callId: String): String     // 바깥 어댑터
@@ -361,7 +362,7 @@ public val NetworkInterceptorKtor: ClientPlugin<NetworkInterceptorKtorConfig>
 - `NeedBody`일 때만 요청 바디를 524288 + 1바이트까지 읽고, `Unchanged`면 읽은 앞부분과 나머지를 이어 원래 바디 전체를 보낸다.
 - `Respond`(목): 서버로 보내지 않고 응답을 만든 뒤 그 헤드로 `receiveResponse`를 부른다.
 - 응답: `NeedBody`일 때만 응답 바디를 읽는다. `Unchanged`면 앞부분과 나머지 채널을 이어 넘긴다. 바디 내용이 필요 없으면 스트리밍을 건드리지 않는다.
-- 압축: 응답에 `Content-Encoding`이 있으면 Ktor가 디코더를 제공하는 인코딩(gzip, deflate)은 풀어서 코어에 넘긴다(계약 4절 "디코딩된 바이트"). 디코더가 없는 인코딩은 `NOT_READABLE`로 넘긴다. 디코더 유무는 내부 `expect` 함수 `supportsContentEncoding`이 정한다(Android는 gzip·deflate, iOS는 없음). `Replaced`면 `Content-Encoding`을 지우고 `Content-Length`를 맞춘다.
+- 압축: 응답에 `Content-Encoding`이 있으면 Ktor가 디코더를 제공하는 인코딩(gzip, deflate)은 풀어서 코어에 넘긴다(계약 4절 "디코딩된 바이트"). 디코더가 없는 인코딩은 `NOT_READABLE`로 넘긴다. 디코더는 있지만 상한 안에서 다 읽은 바디가 풀리지 않으면(`gzip`이라 적고 평문을 보냄) 잘림이 아니라 볼 수 없는 바디다: `provideResponseBody` 대신 `provideResponseBodyUnavailable(callId, NOT_READABLE)`을 불러 `bodyNotReadable`로 실패시키고, 원래 바이트를 그대로 앱에 넘긴다. 상한을 넘는 압축 바디는 앞부분으로 풀 수 없으므로 지금처럼 빈 잘린 미리보기(`bodyTooLarge`)다. 디코더 유무는 내부 `expect` 함수 `supportsContentEncoding`이 정한다(Android는 gzip·deflate, iOS는 없음). `Replaced`면 `Content-Encoding`을 지우고 `Content-Length`를 맞춘다.
 - `Fail`: `NetworkInterceptorAbortedException`(kotlinx-io `IOException` 하위, 메시지에 network-interceptor가 중단했다고 적음)을 던진다.
 - 클라이언트가 바뀐 요청을 거부할 때: 코어의 URL 검사(계약 9절)는 모든 클라이언트의 규칙을 다 보지 못한다(전체 IDNA 매핑, 미할당 코드 포인트, bidi 규칙). 규칙이나 중단점 수정으로 바뀐 요청을 Ktor 파서나 엔진이 `IllegalArgumentException`으로 거부하면, 그 예외를 `cause`로 단 `NetworkInterceptorAbortedException`으로 호출을 실패시킨다. 앱이 만든 그대로인 요청에서 난 예외는 바꾸지 않는다(플러그인이 없을 때와 같다).
 - `endCall`: 성공·실패·취소 모든 경로에서 정확히 한 번(`try/finally`, 취소는 `CancellationException`으로 구분).
