@@ -32,7 +32,7 @@ class RuleOperationsTest {
     @Test fun setStatus() = assertEquals(404, applied(msg(), """[{"op":"setStatus","value":404}]""").status)
 
     @Test fun setHeaderReplacesAllCaseInsensitive() {
-        val m = msg(headers = listOf(Header("X-A", "1"), Header("Other", "o"), Header("x-a", "2")))
+        val m = msg(headers = listOf(header("X-A", "1"), header("Other", "o"), header("x-a", "2")))
         val r = applied(m, """[{"op":"setHeader","name":"X-a","value":"3"}]""")
         assertEquals(listOf("Other" to "o", "X-a" to "3"), r.headers.map { it.name to it.value })
     }
@@ -43,13 +43,13 @@ class RuleOperationsTest {
     }
 
     @Test fun removeHeaderRemovesAll() {
-        val m = msg(headers = listOf(Header("X-A", "1"), Header("Keep", "k"), Header("x-a", "2")))
+        val m = msg(headers = listOf(header("X-A", "1"), header("Keep", "k"), header("x-a", "2")))
         val r = applied(m, """[{"op":"removeHeader","name":"X-A"}]""")
         assertEquals(listOf("Keep"), r.headers.map { it.name })
     }
 
     @Test fun headerMatchIsAsciiLowercaseNotLocale() {
-        val m = msg(headers = listOf(Header("I", "1"), Header("ı", "2")))
+        val m = msg(headers = listOf(header("I", "1"), header("ı", "2")))
         val r = applied(m, """[{"op":"removeHeader","name":"i"}]""")
         assertEquals(listOf("ı"), r.headers.map { it.name })
     }
@@ -102,7 +102,7 @@ class RuleOperationsTest {
     }
 
     @Test fun secondOpFailureLeavesOriginalUntouched() {
-        val original = msg(bytes("{}"), listOf(Header("A", "1")))
+        val original = msg(bytes("{}"), listOf(header("A", "1")))
         val r = applyOperations(
             original,
             ops("""[{"op":"setHeader","name":"A","value":"2"},{"op":"setStatus","value":500},{"op":"patchJson","patch":[{"op":"remove","path":"/x"}]}]"""),
@@ -114,7 +114,7 @@ class RuleOperationsTest {
     }
 
     @Test fun successDoesNotMutateOriginal() {
-        val original = msg(headers = listOf(Header("A", "1")))
+        val original = msg(headers = listOf(header("A", "1")))
         val copy = applied(original, """[{"op":"setHeader","name":"A","value":"2"}]""")
         assertEquals("1", original.headers.single().value)
         assertEquals("2", copy.headers.single().value)

@@ -58,7 +58,7 @@ internal fun applyOperations(target: Message, operations: JsonArray): OperationR
                 val hn = op.str("name") ?: return unsupported()
                 val hv = op.str("value") ?: return unsupported()
                 val key = asciiLower(hn)
-                m.headers = m.headers.filter { asciiLower(it.name) != key } + Header(hn, hv)
+                m.headers = m.headers.filter { asciiLower(it.name) != key } + Header { this.name = hn; this.value = hv }
             }
             "removeHeader" -> {
                 val key = asciiLower(op.str("name") ?: return unsupported())

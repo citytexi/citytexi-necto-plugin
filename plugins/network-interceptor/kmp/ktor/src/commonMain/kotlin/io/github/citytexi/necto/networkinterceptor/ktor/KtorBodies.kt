@@ -83,10 +83,14 @@ internal object KtorBodies {
      */
     fun toCore(bytes: ByteArray, isWhole: Boolean, knownLength: Long?): CapturedBody {
         val truncated = !isWhole || bytes.size > BODY_CAPTURE_LIMIT
-        if (!truncated) return CapturedBody(bytes, bytes.size.toLong(), false)
+        if (!truncated) return CapturedBody { this.bytes = bytes }
         val preview = if (bytes.size > BODY_CAPTURE_LIMIT) bytes.copyOf(BODY_CAPTURE_LIMIT) else bytes
         val count = maxOf(knownLength ?: 0L, bytes.size.toLong(), preview.size + 1L)
-        return CapturedBody(preview, count, true)
+        return CapturedBody {
+            this.bytes = preview
+            byteCount = count
+            isTruncated = true
+        }
     }
 
     /** The captured prefix followed by the part not read yet: the original bytes, whole. */

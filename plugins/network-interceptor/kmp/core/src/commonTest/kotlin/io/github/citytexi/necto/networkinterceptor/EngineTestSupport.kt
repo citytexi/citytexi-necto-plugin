@@ -109,17 +109,36 @@ internal fun request(
     url: String = USERS_URL,
     headers: List<Header> = emptyList(),
     body: BodyPresence = BodyPresence.NONE,
-): RequestHead = RequestHead(method, url, headers, body)
+): RequestHead = RequestHead {
+    this.method = method
+    this.url = url
+    this.headers = headers
+    this.body = body
+}
 
 internal fun response(
     status: Int = 200,
     headers: List<Header> = emptyList(),
     body: BodyPresence = BodyPresence.NONE,
-): ResponseHead = ResponseHead(status, headers, body)
+): ResponseHead = ResponseHead {
+    this.status = status
+    this.headers = headers
+    this.body = body
+}
 
 internal fun captured(text: String, isTruncated: Boolean = false, byteCount: Long? = null): CapturedBody {
-    val bytes = text.encodeToByteArray()
-    return CapturedBody(bytes, byteCount ?: bytes.size.toLong(), isTruncated)
+    return capturedBytes(text.encodeToByteArray(), byteCount, isTruncated)
+}
+
+internal fun capturedBytes(bytes: ByteArray, byteCount: Long? = null, isTruncated: Boolean = false): CapturedBody = CapturedBody {
+    this.bytes = bytes
+    this.byteCount = byteCount
+    this.isTruncated = isTruncated
+}
+
+internal fun header(name: String, value: String): Header = Header {
+    this.name = name
+    this.value = value
 }
 
 internal fun List<Header>.value(name: String): String? = lastOrNull { it.name.equals(name, ignoreCase = true) }?.value

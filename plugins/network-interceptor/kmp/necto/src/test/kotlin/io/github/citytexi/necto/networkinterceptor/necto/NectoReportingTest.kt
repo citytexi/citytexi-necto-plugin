@@ -42,8 +42,8 @@ class NectoReportingTest {
         method = "POST",
         url = "https://api.example.com/orders",
         startedAtMilliseconds = BASE_TIME,
-        requestHeaders = listOf(Header("Content-Type", "application/json"), Header("X-A", "1"), Header("x-a", "2")),
-        requestBody = """{"n":1}""".encodeToByteArray().let { CapturedBody(it, it.size.toLong(), false) },
+        requestHeaders = listOf(header("Content-Type", "application/json"), header("X-A", "1"), header("x-a", "2")),
+        requestBody = """{"n":1}""".encodeToByteArray().let { CapturedBody { bytes = it } },
         status = status,
         responseHeaders = responseHeaders,
         responseBody = responseBody,
@@ -59,8 +59,12 @@ class NectoReportingTest {
             call(
                 InterceptedCall.State.COMPLETED,
                 status = 201,
-                responseHeaders = listOf(Header("content-type", "text/plain")),
-                responseBody = CapturedBody(bytes, 600_000, true),
+                responseHeaders = listOf(header("content-type", "text/plain")),
+                responseBody = CapturedBody {
+                    this.bytes = bytes
+                    byteCount = 600_000
+                    isTruncated = true
+                },
                 duration = 42,
             ),
         )
@@ -118,9 +122,9 @@ class NectoReportingTest {
                 "action":{"type":"modify","target":"request","operations":[{"op":"setHeader","name":"X-A","value":"1"}]}}}""",
             ),
         )
-        val head = RequestHead("GET", "https://api.example.com/users/1", emptyList(), BodyPresence.NONE)
+        val head = RequestHead { method = "GET"; url = "https://api.example.com/users/1"; body = BodyPresence.NONE }
         assertIs<RequestDecision.Proceed>(plugin.core.beginCall("c1", head))
-        assertIs<ResponseDecision.Deliver>(plugin.core.receiveResponse("c1", ResponseHead(204, emptyList(), BodyPresence.NONE)))
+        assertIs<ResponseDecision.Deliver>(plugin.core.receiveResponse("c1", ResponseHead { status = 204; body = BodyPresence.NONE }))
         plugin.core.endCall("c1", CallOutcome.COMPLETED)
 
         assertEquals(listOf("c1", "c1"), reporting.records.map { it.id })
@@ -156,7 +160,7 @@ class NectoReportingTest {
                 "action":{"type":"modify","target":"request","operations":[{"op":"setHeader","name":"X-A","value":"1"}]}}}""",
             ),
         )
-        val head = RequestHead("GET", "https://api.example.com/users/1", emptyList(), BodyPresence.NONE)
+        val head = RequestHead { method = "GET"; url = "https://api.example.com/users/1"; body = BodyPresence.NONE }
         assertIs<RequestDecision.Proceed>(plugin.core.beginCall("c1", head))
         plugin.core.endCall("c1", CallOutcome.COMPLETED)
         assertEquals(2, own.size)

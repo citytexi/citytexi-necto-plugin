@@ -100,17 +100,17 @@ class ContractConformanceTest {
         }
         runCurrent()
 
-        val head = RequestHead(
-            method = "POST",
-            url = "https://api.example.com/orders",
-            headers = listOf(Header("Content-Type", "application/json")),
-            body = BodyPresence.READABLE,
-        )
+        val head = RequestHead {
+            method = "POST"
+            url = "https://api.example.com/orders"
+            headers = listOf(header("Content-Type", "application/json"))
+            body = BodyPresence.READABLE
+        }
         val call = async {
             val step: RequestStep = core.beginCall("c1", head)
             if (step is RequestStep.NeedBody) {
                 val bytes = """{"itemId":42,"count":1}""".encodeToByteArray()
-                core.provideRequestBody("c1", CapturedBody(bytes, bytes.size.toLong(), false))
+                core.provideRequestBody("c1", CapturedBody { this.bytes = bytes })
             } else {
                 step
             }

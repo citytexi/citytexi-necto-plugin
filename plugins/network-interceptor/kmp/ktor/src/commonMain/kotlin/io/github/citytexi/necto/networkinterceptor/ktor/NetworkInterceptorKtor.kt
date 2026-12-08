@@ -164,7 +164,12 @@ private class KtorCall(
     }
 
     private suspend fun intercept(request: HttpRequestBuilder, content: OutgoingContent, requestScope: CoroutineScope): HttpClientCall {
-        val head = RequestHead(request.method.value, normalizeUrl(request.url.buildString()), requestHeaders(request, content), presence(content))
+        val head = RequestHead {
+            method = request.method.value
+            url = normalizeUrl(request.url.buildString())
+            headers = requestHeaders(request, content)
+            body = presence(content)
+        }
         var capture: KtorBodies.Capture? = null
         var step: RequestStep = core.beginCall(callId, head)
         if (step is RequestStep.NeedBody) {
@@ -244,7 +249,11 @@ private class KtorCall(
         decision: RequestDecision.Respond,
     ): HttpClientCall {
         val mockBytes = decision.bytes
-        val head = ResponseHead(decision.status, decision.headers, if (mockBytes == null) BodyPresence.NONE else BodyPresence.READABLE)
+        val head = ResponseHead {
+            status = decision.status
+            headers = decision.headers
+            body = if (mockBytes == null) BodyPresence.NONE else BodyPresence.READABLE
+        }
         var step: ResponseStep = core.receiveResponse(callId, head)
         if (step is ResponseStep.NeedBody) {
             val bytes = mockBytes ?: ByteArray(0)
@@ -268,7 +277,11 @@ private class KtorCall(
         val response = call.response
         val encoding = response.headers[HttpHeaders.ContentEncoding]?.trim()
             ?.takeIf { it.isNotEmpty() && !it.equals("identity", ignoreCase = true) }
-        val head = ResponseHead(response.status.value, flatten(response.headers), responsePresence(call, encoding))
+        val head = ResponseHead {
+            status = response.status.value
+            headers = flatten(response.headers)
+            body = responsePresence(call, encoding)
+        }
         var capture: KtorBodies.Capture? = null
         var step: ResponseStep = core.receiveResponse(callId, head)
         if (step is ResponseStep.NeedBody) {
@@ -317,9 +330,13 @@ private class KtorCall(
      * first bytes, so the core gets an empty, truncated preview: body edits then fail as `bodyTooLarge`.
      */
     private fun decodedForCore(encoding: String, capture: KtorBodies.Capture): CapturedBody {
-        if (capture.prefix.isEmpty() && capture.rest == null) return CapturedBody(ByteArray(0), 0, false)
+        if (capture.prefix.isEmpty() && capture.rest == null) return CapturedBody { bytes = ByteArray(0) }
         val decoded = if (capture.rest == null) decodeContent(encoding, capture.prefix) else null
-        return if (decoded != null) KtorBodies.toCore(decoded, true, null) else CapturedBody(ByteArray(0), capture.prefix.size.toLong(), true)
+        return if (decoded != null) KtorBodies.toCore(decoded, true, null) else CapturedBody {
+            bytes = ByteArray(0)
+            byteCount = capture.prefix.size.toLong()
+            isTruncated = true
+        }
     }
 
     private fun responsePresence(call: HttpClientCall, encoding: String?): BodyPresence {
@@ -342,11 +359,11 @@ private class KtorCall(
     /** The headers the app set: request headers, then the body's own headers and content type (contract section 6). */
     private fun requestHeaders(request: HttpRequestBuilder, content: OutgoingContent): List<Header> {
         val headers = ArrayList<Header>()
-        request.headers.entries().forEach { (name, values) -> values.forEach { headers += Header(name, it) } }
-        content.headers.entries().forEach { (name, values) -> values.forEach { headers += Header(name, it) } }
+        request.headers.entries().forEach { (name, values) -> values.forEach { headers += header(name, it) } }
+        content.headers.entries().forEach { (name, values) -> values.forEach { headers += header(name, it) } }
         val contentType = content.contentType
         if (contentType != null && headers.none { it.name.equals(HttpHeaders.ContentType, ignoreCase = true) }) {
-            headers += Header(HttpHeaders.ContentType, contentType.toString())
+            headers += header(HttpHeaders.ContentType, contentType.toString())
         }
         return headers
     }
@@ -379,8 +396,13 @@ private fun unusableUrl(url: String, cause: Exception) =
 
 private fun flatten(headers: Headers): List<Header> {
     val list = ArrayList<Header>()
-    headers.entries().forEach { (name, values) -> values.forEach { list += Header(name, it) } }
+    headers.entries().forEach { (name, values) -> values.forEach { list += header(name, it) } }
     return list
+}
+
+private fun header(name: String, value: String): Header = Header {
+    this.name = name
+    this.value = value
 }
 
 private fun toHeaders(headers: List<Header>): Headers = Headers.build { headers.forEach { append(it.name, it.value) } }
@@ -389,7 +411,7 @@ private fun toHeaders(headers: List<Header>): Headers = Headers.build { headers.
 private fun replacedHeaders(headers: List<Header>, size: Int): List<Header> =
     headers.filterNot {
         it.name.equals(HttpHeaders.ContentEncoding, ignoreCase = true) || it.name.equals(HttpHeaders.ContentLength, ignoreCase = true)
-    } + Header(HttpHeaders.ContentLength, size.toString())
+    } + header(HttpHeaders.ContentLength, size.toString())
 
 private fun parseContentType(value: String): ContentType? = try {
     ContentType.parse(value)

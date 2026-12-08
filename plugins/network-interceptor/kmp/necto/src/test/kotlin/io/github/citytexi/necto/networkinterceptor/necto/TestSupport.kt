@@ -2,6 +2,7 @@ package io.github.citytexi.necto.networkinterceptor.necto
 
 import io.github.citytexi.necto.networkinterceptor.CallReporter
 import io.github.citytexi.necto.networkinterceptor.Clock
+import io.github.citytexi.necto.networkinterceptor.Header
 import io.github.citytexi.necto.networkinterceptor.ConnectionState
 import io.github.citytexi.necto.networkinterceptor.NetworkInterceptorConfig
 import io.github.citytexi.necto.networkinterceptor.NetworkInterceptorCore
@@ -86,3 +87,8 @@ internal class RecordingSink : OperationSink {
 }
 
 internal const val PREFIX = "network-interceptor."
+
+internal fun header(name: String, value: String): Header = Header {
+    this.name = name
+    this.value = value
+}

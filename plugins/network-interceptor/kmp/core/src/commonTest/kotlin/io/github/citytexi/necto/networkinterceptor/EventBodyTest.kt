@@ -22,7 +22,7 @@ class EventBodyTest {
     @Test
     fun validUtf8IsUtf8() {
         val text = "안녕 €😀"
-        val out = body(CapturedBody(text.encodeToByteArray(), 17L, false))
+        val out = body(capturedBytes(text.encodeToByteArray(), 17L, false))
         assertEquals("utf8", str(out, "encoding"))
         assertEquals(text, str(out, "data"))
         assertEquals(17L, (out["byteCount"] as kotlinx.serialization.json.JsonPrimitive).content.toLong())
@@ -32,7 +32,7 @@ class EventBodyTest {
     @Test
     fun invalidUtf8IsBase64() {
         val raw = bytes(0xFF, 0x00, 0x41)
-        val out = body(CapturedBody(raw, 3L, false))
+        val out = body(capturedBytes(raw, 3L, false))
         assertEquals("base64", str(out, "encoding"))
         assertEquals(Base64.Default.encode(raw), str(out, "data"))
     }
@@ -49,7 +49,7 @@ class EventBodyTest {
             bytes(0x80), // stray continuation
         )
         for (raw in invalid) {
-            assertEquals("base64", str(body(CapturedBody(raw, raw.size.toLong(), false)), "encoding"), raw.toList().toString())
+            assertEquals("base64", str(body(capturedBytes(raw, raw.size.toLong(), false)), "encoding"), raw.toList().toString())
         }
     }
 
@@ -62,13 +62,13 @@ class EventBodyTest {
             bytes(0xF0, 0x90, 0x80, 0x80), // U+10000
         )
         for (raw in valid) {
-            assertEquals("utf8", str(body(CapturedBody(raw, raw.size.toLong(), false)), "encoding"), raw.toList().toString())
+            assertEquals("utf8", str(body(capturedBytes(raw, raw.size.toLong(), false)), "encoding"), raw.toList().toString())
         }
     }
 
     @Test
     fun emptyBodyIsUtf8WithZeroBytes() {
-        val out = body(CapturedBody(ByteArray(0), 0L, false))
+        val out = body(capturedBytes(ByteArray(0), 0L, false))
         assertEquals("utf8", str(out, "encoding"))
         assertEquals("", str(out, "data"))
         assertEquals(0L, (out["byteCount"] as kotlinx.serialization.json.JsonPrimitive).content.toLong())
@@ -77,7 +77,7 @@ class EventBodyTest {
     @Test
     fun truncatedTailInsideMultibyteCharDropsToUtf8() {
         val raw = ascii(524_286) + bytes(0xE2, 0x82) // '€' is E2 82 AC; cut after 2 bytes
-        val out = body(CapturedBody(raw, 600_000L, true))
+        val out = body(capturedBytes(raw, 600_000L, true))
         assertEquals("utf8", str(out, "encoding"))
         assertEquals(524_286, str(out, "data").length)
         assertEquals("true", str(out, "isTruncated"))
@@ -87,7 +87,7 @@ class EventBodyTest {
     @Test
     fun truncatedInvalidEvenAfterDropIsBase64OfAllBytes() {
         val raw = ascii(524_286) + bytes(0x80, 0xE2) // stray continuation before the incomplete lead
-        val out = body(CapturedBody(raw, 524_289L, true))
+        val out = body(capturedBytes(raw, 524_289L, true))
         assertEquals("base64", str(out, "encoding"))
         assertEquals(Base64.Default.encode(raw), str(out, "data"))
         assertEquals(524_288, Base64.Default.decode(str(out, "data")).size)
@@ -97,7 +97,7 @@ class EventBodyTest {
     @Test
     fun nonTruncatedIncompleteTailIsBase64() {
         val raw = ascii(10) + bytes(0xE2, 0x82)
-        assertEquals("base64", str(body(CapturedBody(raw, raw.size.toLong(), false)), "encoding"))
+        assertEquals("base64", str(body(capturedBytes(raw, raw.size.toLong(), false)), "encoding"))
     }
 
     @Test

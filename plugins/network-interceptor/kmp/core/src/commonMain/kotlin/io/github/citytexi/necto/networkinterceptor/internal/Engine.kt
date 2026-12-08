@@ -70,7 +70,7 @@ internal class Side(val presence: BodyPresence, var message: Message) {
 
     /** The current body as the adapter gave it (original `byteCount`) or as a rule or edit replaced it. */
     fun currentBody(): CapturedBody? = when (val b = message.body) {
-        is BodyState.Bytes -> if (b === capturedState) captured else CapturedBody(b.bytes, b.bytes.size.toLong(), b.isTruncated)
+        is BodyState.Bytes -> if (b === capturedState) captured else CapturedBody { bytes = b.bytes; isTruncated = b.isTruncated }
         else -> null
     }
 
@@ -328,7 +328,12 @@ internal class Engine(
             return original
         }
         val presence = if (body is BodyChoice.Replaced) BodyPresence.READABLE else original.body
-        return RequestHead(call.method, call.url, headers, presence)
+        return original.toBuilder().apply {
+            this.method = call.method
+            this.url = call.url
+            this.headers = headers
+            this.body = presence
+        }.build()
     }
 
     private fun responseHead(call: CallState, side: Side): ResponseHead {
@@ -337,7 +342,11 @@ internal class Engine(
         val status = side.message.status ?: original.status
         if (status == original.status && side.message.headers === original.headers && body === BodyChoice.Unchanged) return original
         val presence = if (body is BodyChoice.Replaced) BodyPresence.READABLE else original.body
-        return ResponseHead(status, side.message.headers, presence)
+        return original.toBuilder().apply {
+            this.status = status
+            this.headers = side.message.headers
+            this.body = presence
+        }.build()
     }
 
     private fun markHit(call: CallState) {
@@ -372,7 +381,7 @@ internal class Engine(
             status = response?.message?.status,
             responseHeaders = response?.message?.headers ?: emptyList(),
             responseBody = response?.let { side ->
-                side.currentBody() ?: call.mockBytes?.takeIf { side.needsCapture }?.let { CapturedBody(it, it.size.toLong(), false) }
+                side.currentBody() ?: call.mockBytes?.takeIf { side.needsCapture }?.let { CapturedBody { bytes = it } }
             },
             durationMilliseconds = if (isEnd) clock.nowEpochMilliseconds() - call.startedAtMilliseconds else null,
             errorSummary = errorSummary,
@@ -582,7 +591,7 @@ internal class Engine(
             val o = h as? JsonObject ?: throw InvalidInputException("header is not an object")
             val name = (o["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw InvalidInputException("header name is not a string")
             val value = (o["value"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw InvalidInputException("header value is not a string")
-            Header(name, value)
+            Header { this.name = name; this.value = value }
         }
     }
 }

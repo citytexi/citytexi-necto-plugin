@@ -128,7 +128,7 @@ class EngineBodyTest {
         val head = response(respond.status, respond.headers, BodyPresence.READABLE)
         assertIs<ResponseStep.NeedBody>(f.core.receiveResponse("c1", head))
         val deliver = assertIs<ResponseDecision.Deliver>(
-            f.core.provideResponseBody("c1", CapturedBody(respond.bytes!!, respond.bytes!!.size.toLong(), false)),
+            f.core.provideResponseBody("c1", capturedBytes(respond.bytes!!, respond.bytes!!.size.toLong(), false)),
         )
         assertEquals("""{"a":2}""", assertIs<BodyChoice.Replaced>(deliver.body).bytes.decodeToString())
     }

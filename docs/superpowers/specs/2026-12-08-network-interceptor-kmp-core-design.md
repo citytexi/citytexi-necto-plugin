@@ -231,30 +231,35 @@ public class NetworkInterceptorCore {
     public fun isPassThrough(token: String): Boolean             // 안쪽 어댑터
 }
 
-public class Header(public val name: String, public val value: String)
-public class RequestHead(public val method: String, public val url: String, public val headers: List<Header>, public val body: BodyPresence)
-public class ResponseHead(public val status: Int, public val headers: List<Header>, public val body: BodyPresence)
+// 어댑터가 만드는 값: private 생성자 + Builder + 같은 이름의 빌더 함수(NetworkInterceptorConfig와 같은 모양)
+public class Header private constructor(builder: Builder) { public val name: String; public val value: String /* toBuilder(), Builder */ }
+public class RequestHead private constructor(builder: Builder) { public val method: String; public val url: String; public val headers: List<Header>; public val body: BodyPresence }
+public class ResponseHead private constructor(builder: Builder) { public val status: Int; public val headers: List<Header>; public val body: BodyPresence }
 public enum class BodyPresence { NONE, READABLE, STREAMING, NOT_READABLE }
-public class CapturedBody(public val bytes: ByteArray, public val byteCount: Long, public val isTruncated: Boolean)
+public class CapturedBody private constructor(builder: Builder) { public val bytes: ByteArray; public val byteCount: Long; public val isTruncated: Boolean }
+public fun Header(block: Header.Builder.() -> Unit): Header            // RequestHead { }, ResponseHead { }, CapturedBody { }도 같다
 
 public sealed interface RequestStep { public data object NeedBody : RequestStep }
 public sealed interface ResponseStep { public data object NeedBody : ResponseStep }
 public sealed interface RequestDecision : RequestStep {
-    public class Proceed(public val head: RequestHead, public val body: BodyChoice) : RequestDecision
-    public class Respond(public val status: Int, public val headers: List<Header>, public val bytes: ByteArray?) : RequestDecision
-    public class Fail(public val reason: AbortReason) : RequestDecision
+    public class Proceed internal constructor(public val head: RequestHead, public val body: BodyChoice) : RequestDecision
+    public class Respond internal constructor(public val status: Int, public val headers: List<Header>, public val bytes: ByteArray?) : RequestDecision
+    public class Fail internal constructor(public val reason: AbortReason) : RequestDecision
 }
 public sealed interface ResponseDecision : ResponseStep {
-    public class Deliver(public val head: ResponseHead, public val body: BodyChoice) : ResponseDecision
-    public class Fail(public val reason: AbortReason) : ResponseDecision
+    public class Deliver internal constructor(public val head: ResponseHead, public val body: BodyChoice) : ResponseDecision
+    public class Fail internal constructor(public val reason: AbortReason) : ResponseDecision
 }
 public sealed interface BodyChoice {
     public data object Unchanged : BodyChoice
-    public class Replaced(public val bytes: ByteArray) : BodyChoice
+    public class Replaced internal constructor(public val bytes: ByteArray) : BodyChoice
     public data object None : BodyChoice
 }
 public enum class CallOutcome { COMPLETED, FAILED, CANCELLED }
+public class AbortReason internal constructor(public val message: String)
 ```
+
+- 진화 규칙(내 판단, 기준은 안정성·확장성): 어댑터가 만드는 값(`Header`, `RequestHead`, `ResponseHead`, `CapturedBody`)은 공개 생성자 없이 빌더로만 만든다. 필드를 더할 때는 기본값이 있는 빌더 속성을 더하므로, 이미 컴파일된 어댑터(#8 URLSession, 제3자)가 쓰는 생성자·메서드 시그니처가 바뀌지 않는다. 필수 필드(`method`, `url`, `body`, `status`, `bytes`, `Header.name`/`value`)를 빠뜨리면 `build()`가 `IllegalStateException`을 던진다. 코어만 만드는 값(결정들, `BodyChoice.Replaced`, `AbortReason`)은 `internal` 생성자라 필드를 더해도 getter만 는다. 어느 것도 data class가 아니다(`componentN`·`copy`가 필드마다 바뀐다).
 
 - `url`은 어댑터가 정규형으로 넘긴다. 정규화 함수 `normalizeUrl(String): String`은 코어가 공개해 모든 어댑터가 같은 구현을 쓴다(#5, #8도 이 함수를 쓴다).
 - 바디 상한 524288은 코어 상수 `BODY_CAPTURE_LIMIT`로 공개한다.
