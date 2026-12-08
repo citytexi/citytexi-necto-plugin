@@ -129,6 +129,9 @@ internal class CallState(val callId: String, val original: RequestHead, val star
 
 internal sealed interface StageResult {
     object Next : StageResult
+
+    /** Skip the remaining stages of this phase and go on with the current values. */
+    object SkipRest : StageResult
     object NeedBody : StageResult
     class Respond(val decision: RequestDecision.Respond) : StageResult
     class Fail(val reason: AbortReason) : StageResult
@@ -252,9 +255,10 @@ internal class Engine(
 
     private suspend fun runRequestStages(call: CallState, from: Int): RequestStep {
         call.phase = CallState.Phase.REQUEST
-        for (i in from until requestStages.size) {
+        stages@ for (i in from until requestStages.size) {
             when (val result = requestStages[i].run(call)) {
                 StageResult.Next -> Unit
+                StageResult.SkipRest -> break@stages
                 StageResult.NeedBody -> {
                     call.resumeAt = i
                     call.phase = CallState.Phase.REQUEST_BODY
@@ -277,9 +281,10 @@ internal class Engine(
 
     private suspend fun runResponseStages(call: CallState, from: Int): ResponseStep {
         call.phase = CallState.Phase.RESPONSE
-        for (i in from until responseStages.size) {
+        stages@ for (i in from until responseStages.size) {
             when (val result = responseStages[i].run(call)) {
                 StageResult.Next -> Unit
+                StageResult.SkipRest -> break@stages
                 StageResult.NeedBody -> {
                     call.resumeAt = i
                     call.phase = CallState.Phase.RESPONSE_BODY
@@ -499,7 +504,10 @@ internal class Engine(
                     StageResult.Next
                 }
                 PauseResult.Abort -> StageResult.Fail(AbortReason("network-interceptor aborted the call at breakpoint rule ${rule.id}"))
-                is PauseResult.Original -> StageResult.Next
+                // Contract section 2: no rule applies once Necto is gone, so the later stages (mock) are skipped.
+                // What applied while connected stays. A `timeout` ending happened while connected: go on.
+                is PauseResult.Original ->
+                    if (result.reason == BreakpointQueue.DISCONNECTED) StageResult.SkipRest else StageResult.Next
             }
         }
     }

@@ -214,7 +214,7 @@ internal class BreakpointQueue(
     private fun notResumed(reason: String): JsonObject =
         JsonObject(mapOf("resumed" to JsonPrimitive(false), "reason" to JsonPrimitive(reason)))
 
-    private companion object {
+    companion object {
         const val RESUMED = "resumed"
         const val ABORTED = "aborted"
         const val TIMEOUT = "timeout"

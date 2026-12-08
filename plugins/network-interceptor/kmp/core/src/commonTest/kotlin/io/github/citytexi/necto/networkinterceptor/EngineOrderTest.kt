@@ -3,6 +3,7 @@
 package io.github.citytexi.necto.networkinterceptor
 
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
@@ -81,6 +82,40 @@ class EngineOrderTest {
         assertIs<RequestDecision.Fail>(call.await())
         assertEquals(1, f.hitCount("bp"))
         assertEquals(0, f.hitCount("mock"))
+    }
+
+    /** Contract section 2: rules apply only while Necto is connected, so a `disconnected` ending skips the mock. */
+    @Test fun disconnectedRequestBreakpointSkipsLaterStages() = runTest {
+        val f = engineFixture()
+        f.addRule(modifyRule("m", "request", setHeaderOp("X-Stage", "one")))
+        f.addRule(breakpointRule("bp", "request"))
+        f.addRule(mockRule("mock", 200))
+        val events = observe(f)
+        val call = async { f.core.beginCall("c1", request()) }
+        runCurrent()
+        assertEquals(1, events.size)
+        f.connection.state.value = false
+        runCurrent()
+        val proceed = assertIs<RequestDecision.Proceed>(call.await())
+        // The modify applied while connected stays: the call goes on with the paused values.
+        assertEquals("one", proceed.head.headers.value("X-Stage"))
+        f.connection.state.value = true
+        assertEquals(0, f.hitCount("mock"))
+        assertEquals(1, f.hitCount("bp"))
+    }
+
+    /** A `timeout` ending happens while connected: later request stages still apply. */
+    @Test fun timedOutRequestBreakpointStillMocks() = runTest {
+        val f = engineFixture()
+        f.addRule(breakpointRule("bp", "request"))
+        f.addRule(mockRule("mock", 201))
+        observe(f)
+        val call = async { f.core.beginCall("c1", request()) }
+        runCurrent()
+        advanceTimeBy(30_001)
+        val respond = assertIs<RequestDecision.Respond>(call.await())
+        assertEquals(201, respond.status)
+        assertEquals(1, f.hitCount("mock"))
     }
 
     @Test fun laterStagesMatchTheOriginalRequest() = runTest {
