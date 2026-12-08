@@ -2,6 +2,7 @@ package io.github.citytexi.necto.networkinterceptor.internal
 
 import io.github.citytexi.necto.networkinterceptor.InterceptorHandlers
 import io.github.citytexi.necto.networkinterceptor.InvalidInputException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -9,9 +10,13 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.longOrNull
 
-/** `rules.*` bridge handlers (contract section 3). Every call waits for the stored rules to load first. */
-internal class RuleHandlers(
+/**
+ * Bridge handlers (contract section 3). `rules.*` calls wait for the stored rules to load first;
+ * `intercepts.*` go to the breakpoint queue (contract section 7).
+ */
+internal class CoreHandlers(
     private val store: RuleStore,
+    private val queue: BreakpointQueue,
     private val awaitLoaded: suspend () -> Unit,
 ) : InterceptorHandlers {
 
@@ -52,6 +57,13 @@ internal class RuleHandlers(
         awaitLoaded()
         return JsonObject(mapOf("removed" to JsonPrimitive(store.remove(id))))
     }
+
+    override fun interceptsObserve(input: JsonElement): Flow<JsonElement> {
+        asObject(input)
+        return queue.observe()
+    }
+
+    override suspend fun interceptsResume(input: JsonElement): JsonElement = queue.resume(asObject(input))
 
     private fun asObject(input: JsonElement): JsonObject =
         input as? JsonObject ?: throw InvalidInputException("input must be a JSON object")

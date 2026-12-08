@@ -116,4 +116,19 @@ class GateTest {
         runCurrent()
         assertEquals(2, count)
     }
+
+    @Test
+    fun disconnectEpochGrowsOncePerDropWithoutSubscribing() = runTest {
+        val conn = FakeConnection(true)
+        val gate = Gate(conn, 3000, backgroundScope)
+        assertEquals(0L, gate.disconnectEpoch.value)
+        conn.state.value = false
+        runCurrent()
+        conn.state.value = true
+        runCurrent()
+        assertEquals(1L, gate.disconnectEpoch.value)
+        conn.state.value = false
+        runCurrent()
+        assertEquals(2L, gate.disconnectEpoch.value)
+    }
 }
