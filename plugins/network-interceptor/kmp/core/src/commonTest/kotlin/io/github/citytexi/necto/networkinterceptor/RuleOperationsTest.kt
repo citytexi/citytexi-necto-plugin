@@ -130,8 +130,31 @@ class RuleOperationsTest {
         assertFalse(needsBodyContent(ops("""[{"op":"setStatus","value":200},{"op":"removeHeader","name":"a"}]""")))
     }
 
-    @Test fun unknownOpIsIgnored() {
-        assertEquals(200, applied(msg(), """[{"op":"mystery"}]""").status)
+    @Test fun unknownOpFailsAsUnsupported() {
+        val f = failed(msg(), """[{"op":"mystery"}]""")
+        assertEquals("unsupportedOperation", f.reason)
+        assertTrue("mystery" in f.message)
+    }
+
+    @Test fun unknownOpAfterSetStatusLeavesOriginalUntouched() {
+        val original = msg()
+        val f = failed(original, """[{"op":"setStatus","value":500},{"op":"newerOp"}]""")
+        assertEquals("unsupportedOperation", f.reason)
+        assertEquals(200, original.status)
+    }
+
+    @Test fun malformedKnownOpFailsAsUnsupported() {
+        assertEquals("unsupportedOperation", failed(msg(), """[{"op":"setHeader","name":"A"}]""").reason)
+        assertEquals("unsupportedOperation", failed(msg(), """[{"op":"setHeader","name":"A","value":1}]""").reason)
+        assertEquals("unsupportedOperation", failed(msg(), """[{"op":"setStatus","value":99}]""").reason)
+        assertEquals("unsupportedOperation", failed(msg(), """[{"op":"setStatus","value":"200"}]""").reason)
+        assertEquals("unsupportedOperation", failed(msg(), """[{"op":"removeHeader"}]""").reason)
+        assertEquals("unsupportedOperation", failed(msg(), """[{"op":"replaceBody"}]""").reason)
+        assertEquals("unsupportedOperation", failed(msg(), """[{"op":"patchJson"}]""").reason)
+    }
+
+    @Test fun needsBodyContentSeesPatchJsonAfterUnknownOp() {
+        assertTrue(needsBodyContent(ops("""[{"op":"newerOp"},{"op":"patchJson","patch":[]}]""")))
     }
 
     private companion object {
