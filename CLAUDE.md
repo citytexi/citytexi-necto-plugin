@@ -13,7 +13,7 @@ Necto 플러그인은 `manifest.json`과 웹 에셋으로 이루어진다. 플�
 - 모든 변경은 작업 브랜치에서 PR로 들어간다. 그래야 변경마다 리뷰와 CI를 거치고, `main`에는 릴리스 단위로만 코드가 들어간다.
 - PR이 머지되면 원격 head 브랜치는 자동 삭제된다(저장소 설정).
 
-브랜치를 만들거나, 커밋·PR·릴리스·핫픽스·태그 작업을 하기 전에 `git-flow` 스킬(`.claude/skills/git-flow/SKILL.md`)을 따른다. PR을 머지하거나 머지 뒤 이슈를 현행화할 때는 `merge-pr` 스킬(`.claude/skills/merge-pr/SKILL.md`)을 따른다.
+작업 이슈가 없으면 `create-issue` 스킬(`.claude/skills/create-issue/SKILL.md`)로 이슈를 먼저 만든다. 브랜치를 만들거나, 커밋·PR·릴리스·핫픽스·태그 작업을 하기 전에 `git-flow` 스킬(`.claude/skills/git-flow/SKILL.md`)을 따른다. PR을 머지하거나 머지 뒤 이슈를 현행화할 때는 `merge-pr` 스킬(`.claude/skills/merge-pr/SKILL.md`)을 따른다.
 
 ## 설계 판단 기준
 

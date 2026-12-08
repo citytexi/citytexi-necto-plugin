@@ -39,6 +39,8 @@ description: Use when starting any work in this repo that will be committed (fea
 
 ## 작업 시작 (feature, bugfix)
 
+작업 이슈가 없으면 `create-issue` 스킬(`.claude/skills/create-issue/SKILL.md`)로 먼저 만든다.
+
 ```bash
 git fetch origin
 git switch develop && git pull --ff-only origin develop
