@@ -45,9 +45,11 @@ kotlin {
 
 // -PktorTestVersion=X.Y.Z runs the Android unit tests against another Ktor version (compiled against libs.versions.ktor).
 providers.gradleProperty("ktorTestVersion").orNull?.let { ktorTestVersion ->
-    configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
-        resolutionStrategy.eachDependency {
-            if (requested.group == "io.ktor") useVersion(ktorTestVersion)
+    configurations.configureEach {
+        if (name.endsWith("UnitTestRuntimeClasspath")) {
+            resolutionStrategy.eachDependency {
+                if (requested.group == "io.ktor") useVersion(ktorTestVersion)
+            }
         }
     }
     // A newer Ktor OkHttp engine brings a newer OkHttp (5.x for Ktor 3.6), which drops classes MockWebServer 4.x
@@ -59,9 +61,9 @@ providers.gradleProperty("ktorTestVersion").orNull?.let { ktorTestVersion ->
     }
     // AGP aligns the unit-test compile classpath with the runtime one, so the test sources are compiled against the
     // newer Ktor and its newer kotlinx libraries. Main code stays compiled against libs.versions.ktor.
-    tasks.matching { it.name.endsWith("UnitTestKotlinAndroid") }.configureEach {
-        (this as org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>).compilerOptions
-            .freeCompilerArgs.add("-Xskip-metadata-version-check")
+    // Lazy: configureEach on withType realizes no task; the name check runs only for tasks the build creates anyway.
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().configureEach {
+        if (name.endsWith("UnitTestKotlinAndroid")) compilerOptions.freeCompilerArgs.add("-Xskip-metadata-version-check")
     }
 }
 
