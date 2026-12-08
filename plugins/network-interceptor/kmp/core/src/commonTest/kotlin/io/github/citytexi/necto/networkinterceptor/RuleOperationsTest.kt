@@ -170,6 +170,20 @@ class RuleOperationsTest {
         assertEquals("unsupportedOperation", failed(msg(), """[{"op":"patchJson"}]""").reason)
     }
 
+    @Test fun unsupportedMessageNamesIndexAndOp() {
+        val f = failed(msg(), """[{"op":"setStatus","value":404},{"op":"setHeader"}]""")
+        assertEquals("unsupportedOperation", f.reason)
+        assertEquals("Unsupported or malformed operation at index 1: setHeader", f.message)
+    }
+
+    @Test fun unsupportedMessageWithoutOpNameUsesQuestionMark() {
+        for (second in listOf("{}", "1")) {
+            val f = failed(msg(), """[{"op":"setStatus","value":404},$second]""")
+            assertEquals("unsupportedOperation", f.reason, second)
+            assertEquals("Unsupported or malformed operation at index 1: ?", f.message, second)
+        }
+    }
+
     @Test fun needsBodyContentSeesPatchJsonAfterUnknownOp() {
         assertTrue(needsBodyContent(ops("""[{"op":"newerOp"},{"op":"patchJson","patch":[]}]""")))
     }
