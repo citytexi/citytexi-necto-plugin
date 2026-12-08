@@ -148,7 +148,7 @@ Necto에서 이 플러그인을 Disable해도 앱은 그 사실을 알 수 없�
 - `index`(0 이상)가 있으면 그 위치로 옮기거나 넣는다. 목록 길이 이상이면 맨 뒤다.
 - `index`가 없으면 기존 규칙은 제자리, 새 규칙은 맨 뒤다.
 - 규칙을 교체하면 `hitCount`, `lastHitAtMilliseconds`, `lastError`는 유지한다.
-- 스키마를 통과해도 뜻이 맞지 않는 규칙은 코어가 거부한다(14절). 거부하면 저장된 규칙은 바뀌지 않는다.
+- 스키마를 통과해도 뜻이 맞지 않는 규칙은 코어가 거부한다(9절). 거부하면 저장된 규칙은 바뀌지 않는다.
 
 ```json rules.set input
 {
@@ -343,7 +343,7 @@ Rule = {
 ### `remaining`
 
 - 패널 입력: 1 이상. 0은 스키마가 거부한다.
-- 앱 출력: 0 이상. 적용으로 `remaining`이 0이 되면 앱은 그 규칙을 `enabled: false`, `remaining: 0`으로 바꾸고 목록에 남긴다.
+- 앱 출력: 0 이상. `remaining`은 `hitCount`가 오를 때만 1 줄고, 그 밖에는 줄지 않는다(6절 "적중과 `remaining`"). 적중으로 `remaining`이 0이 되면 앱은 그 규칙을 `enabled: false`, `remaining: 0`으로 바꾸고 목록에 남긴다.
 - 다 쓴 규칙을 다시 켜려면 패널은 `rules.set`에 `enabled: true`와 함께 `remaining`을 1 이상으로 보내거나 생략한다(생략하면 무제한). `remaining: 0`을 그대로 돌려보내면 거부된다.
 
 ### 출력 전용 필드
@@ -403,7 +403,7 @@ RFC 6902 operation은 `{ "op": "add" | "remove" | "replace" | "move" | "copy" | 
 
 ### 원자성과 `lastError.reason`
 
-한 규칙의 operation은 원자적으로 적용한다. 하나라도 실패하면 그 규칙은 그 호출에 아무것도 적용하지 않고, `hitCount`를 올리지 않으며, 줄인 `remaining`을 되돌리고, `lastError`에 사유를 남긴다. 다음 규칙의 처리는 계속한다.
+한 규칙의 operation은 원자적으로 적용한다. 하나라도 실패하면 그 규칙은 그 호출에 아무것도 적용하지 않고, `hitCount`를 올리지 않으며, `remaining`을 소비하지 않고(예약을 푼다, 6절), `enabled`를 바꾸지 않으며, `lastError`에 사유를 남긴다. 다음 규칙의 처리는 계속한다.
 
 | `lastError.reason` | 뜻 |
 |---|---|
@@ -464,7 +464,13 @@ RFC 6902 operation은 `{ "op": "add" | "remove" | "replace" | "move" | "copy" | 
 - 원자성 실패.
 - 단계에서 첫 규칙만 쓰는 경우(2, 3, 5단계)에 쓰이지 않은 나머지 규칙.
 
-`remaining`은 매칭 시점에 원자적으로 줄인다. `remaining: 1`인 규칙에 호출 여러 개가 동시에 맞으면 정확히 하나에만 적용된다. 원자성 실패면 줄인 값을 되돌린다. 줄인 값이 0이 되면 그 규칙은 `enabled: false`가 된다(5절).
+`remaining`은 `hitCount`가 오를 때 정확히 1 소비되고, 그 밖에는 소비되지 않는다.
+
+- 예약: 규칙이 효과를 내려는 순간(`mock`·`modify`를 적용할 때, `breakpoint`가 실제로 멈출 때) 코어는 `remaining` 1을 원자적으로 예약한다. `remaining: 1`인 규칙에 호출 여러 개가 동시에 맞으면 정확히 한 호출만 예약을 얻는다. 예약을 얻지 못한 호출에서는 그 규칙이 맞지 않은 것으로 보고 다음 규칙으로 간다.
+- 소비: 예약한 호출에서 적중(`hitCount` 증가)이 일어나면 예약한 1을 소비한다.
+- 해제: 적중이 아닌 결과는 예약을 풀어 `remaining`을 그대로 둔다. 구독자가 없어 통과한 중단점, 시작 대기 창이 닫혀 규칙 없이 진행한 요청, 앞선 규칙이 쓰여 2·3·5단계에서 쓰이지 않은 규칙, 원자성 실패가 여기에 든다.
+- `enabled`: 소비된 적중으로 `remaining`이 0이 될 때만 `false`가 된다(5절). 풀린 예약은 `enabled`를 바꾸지 않는다. 예: `remaining: 1`인 규칙이 `bodyNotJson`으로 실패하면 `enabled: true`, `remaining: 1` 그대로이고 `lastError`만 남는다.
+- `remaining`을 생략한 규칙(무제한)은 예약·소비가 없다.
 
 ## 7. 중단점
 
@@ -712,7 +718,7 @@ Necto의 스키마 검증기는 `type`(문자열 하나), `properties`, `require
 - 잘린 바디나 `bodyUnavailable`인 바디에 `body`를 보냄.
 - `abort`에 수정 필드를 보냄.
 
-거부는 성공 출력이 아니라 브리지 에러로 돌려준다. 에러 메시지는 거부 사유를 사람이 읽을 수 있게 적는다. 패널은 메시지를 그대로 보여 준다. 거부된 `rules.set`은 저장된 규칙을 바꾸지 않고, 거부된 `intercepts.resume`은 중단점을 끝내지 않는다.
+거부는 성공 출력이 아니라 Necto 브리지 에러로 돌려준다. 에러 코드는 `INVALID_INPUT`이다(Android `NectoBridgeError`의 `NectoBridgeErrorCode.INVALID_INPUT`, iOS `.invalidInput`). 에러 메시지는 거부 사유를 사람이 읽을 수 있게 적는다. 패널은 메시지를 그대로 보여 준다. 거부된 `rules.set`은 저장된 규칙을 바꾸지 않고, 거부된 `intercepts.resume`은 중단점을 끝내지 않는다.
 
 `notFound`, `alreadyEnded`, 없는 `id`의 `rules.remove`는 거부가 아니라 정상 출력(`resumed: false`, `removed: false`)이다.
 
