@@ -10,7 +10,9 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.value
 import platform.Foundation.NSError
 import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSData
@@ -24,7 +26,10 @@ import platform.posix.memcpy
 
 /** Stores rules in one file; `atomically = true` writes a temporary file and renames it over the target. */
 public class FileRuleStorage(private val path: String) : RuleStorage {
-    override suspend fun read(): ByteArray? = withContext(Dispatchers.Default) {
+    /** Foundation file calls block their thread, so they run on the IO pool, not the CPU-bound Default pool. */
+    internal val dispatcher: CoroutineDispatcher = Dispatchers.IO
+
+    override suspend fun read(): ByteArray? = withContext(dispatcher) {
         if (!NSFileManager.defaultManager.fileExistsAtPath(path)) return@withContext null
         memScoped {
             val error = alloc<ObjCObjectVar<NSError?>>()
@@ -34,14 +39,14 @@ public class FileRuleStorage(private val path: String) : RuleStorage {
     }
 
     override suspend fun write(bytes: ByteArray) {
-        withContext(Dispatchers.Default) {
+        withContext(dispatcher) {
             ensureParent()
             check(bytes.toNSData().writeToFile(path, atomically = true)) { "could not write $path" }
         }
     }
 
     override suspend fun preserveCorrupt(bytes: ByteArray) {
-        withContext(Dispatchers.Default) {
+        withContext(dispatcher) {
             ensureParent()
             val target = "$path.corrupt-${currentEpochMilliseconds()}"
             check(bytes.toNSData().writeToFile(target, atomically = true)) { "could not write $target" }
