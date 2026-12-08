@@ -18,10 +18,17 @@ import io.github.citytexi.necto.networkinterceptor.ResponseStep
 import io.github.citytexi.necto.networkinterceptor.normalizeUrl
 import io.ktor.client.HttpClient
 import io.ktor.client.call.HttpClientCall
+import io.ktor.client.call.save
+import io.ktor.client.plugins.ClientRequestException
+import io.ktor.client.plugins.RedirectResponseException
+import io.ktor.client.plugins.ResponseException
+import io.ktor.client.plugins.ServerResponseException
+import io.ktor.client.plugins.expectSuccess
 import io.ktor.client.plugins.api.ClientPlugin
 import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.HttpRequestPipeline
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
@@ -31,6 +38,7 @@ import io.ktor.http.content.OutgoingContent
 import io.ktor.http.takeFrom
 import io.ktor.util.pipeline.PipelinePhase
 import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.charsets.MalformedInputException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -54,6 +62,14 @@ public class NetworkInterceptorKtorConfig {
  * `HttpSend` interceptor (contract section 6 "호출 단위"). Redirects (`HttpRedirect`), retries
  * (`HttpRequestRetry`) and other re-sends happen inside one call whatever the install order: rules match the
  * request the app made once, and response rules apply to the final response the app gets.
+ *
+ * `expectSuccess`: the chain inside runs with `expectSuccess = false`, so an error response from the server
+ * still goes through the response rules. If the app's request expects success and the response the app gets
+ * (from the server, a rule or a mock) has a status of 300 or more, the plugin throws Ktor's own
+ * `RedirectResponseException`, `ClientRequestException`, `ServerResponseException` or `ResponseException`, as
+ * Ktor's default validation does. Limitation: custom `HttpResponseValidator { validateResponse { … } }` handlers
+ * still run inside the chain, on the server's response before response rules apply; they do not see mocked or
+ * modified responses.
  */
 public val NetworkInterceptorKtor: ClientPlugin<NetworkInterceptorKtorConfig> =
     createClientPlugin("NetworkInterceptor", ::NetworkInterceptorKtorConfig) {
@@ -65,13 +81,42 @@ public val NetworkInterceptorKtor: ClientPlugin<NetworkInterceptorKtorConfig> =
         client.requestPipeline.intercept(phase) { subject ->
             // Not yet a body: HttpSend reports the missing transformation.
             val content = subject as? OutgoingContent ?: return@intercept
-            val call = KtorCall(core, client, marksCalls, newCallId()) { body ->
-                proceedWith(body) as? HttpClientCall ?: error("network-interceptor: the send chain did not produce a call")
-            }.run(context, content)
+            val expectsSuccess = context.expectSuccess
+            context.expectSuccess = false
+            val call = try {
+                KtorCall(core, client, marksCalls, newCallId()) { body ->
+                    proceedWith(body) as? HttpClientCall ?: error("network-interceptor: the send chain did not produce a call")
+                }.run(context, content)
+            } finally {
+                context.expectSuccess = expectsSuccess
+            }
+            if (expectsSuccess) throwIfUnsuccessful(call)
             this.subject = call
             finish()
         }
     }
+
+/**
+ * Ktor's default response validation (`addDefaultResponseValidation`), applied to the response the app gets.
+ * Uses the same exception types, so their messages have the same format.
+ */
+private suspend fun throwIfUnsuccessful(call: HttpClientCall) {
+    val status = call.response.status.value
+    if (status < 300) return
+    val saved = call.save()
+    val response = saved.response
+    val text = try {
+        response.bodyAsText()
+    } catch (e: MalformedInputException) {
+        "<body failed decoding>"
+    }
+    throw when (status) {
+        in 300..399 -> RedirectResponseException(response, text)
+        in 400..499 -> ClientRequestException(response, text)
+        in 500..599 -> ServerResponseException(response, text)
+        else -> ResponseException(response, text)
+    }
+}
 
 private fun newCallId(): String {
     val bytes = Random.nextBytes(16)

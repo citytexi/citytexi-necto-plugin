@@ -15,7 +15,9 @@ import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.plugins.HttpRequestRetry
+import io.ktor.client.plugins.ServerResponseException
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.client.request.get
@@ -109,7 +111,8 @@ private fun TestScope.mockEngine(
     },
 )
 
-private fun client(engine: MockEngine, core: NetworkInterceptorCore?): HttpClient = HttpClient(engine) {
+private fun client(engine: MockEngine, core: NetworkInterceptorCore?, expectSuccess: Boolean = false): HttpClient = HttpClient(engine) {
+    this.expectSuccess = expectSuccess
     install(NetworkInterceptorKtor) { this.core = core }
 }
 
@@ -414,5 +417,67 @@ class KtorPluginTest {
         assertEquals(302, response.status.value)
         assertEquals(0, engine.requestHistory.size)
         assertEquals(1, f.hitCount("m"))
+    }
+
+    @Test fun expectSuccessErrorStillGetsResponseRules() = runTest {
+        val f = fixture()
+        f.addRule(
+            modifyRule(
+                "res",
+                "response",
+                """[{"op":"setHeader","name":"X-R","value":"1"},{"op":"replaceBody","body":{"encoding":"utf8","data":"modified"}}]""",
+            ),
+        )
+        f.addRule(breakpointRule("bp", "response"))
+        val events = observe(f)
+        val engine = mockEngine { respond("boom", HttpStatusCode.InternalServerError) }
+        val call = async { runCatching { client(engine, f.core, expectSuccess = true).get(URL) } }
+        runCurrent()
+        val paused = events.single()
+        assertEquals(JsonPrimitive(500), paused["intercept"]!!.jsonObject["response"]!!.jsonObject["status"])
+        f.core.handlers.interceptsResume(json("""{"interceptId":"${pausedId(paused)}","action":"continue"}"""))
+        val error = assertIs<ServerResponseException>(call.await().exceptionOrNull())
+        assertEquals(500, error.response.status.value)
+        assertEquals("1", error.response.headers["X-R"])
+        assertEquals("modified", error.response.bodyAsText())
+        assertTrue(error.message.contains("modified"), error.message)
+        assertEquals(1, f.hitCount("res"))
+        assertEquals(1, f.hitCount("bp"))
+        assertEquals(InterceptedCall.State.COMPLETED, f.reporter.calls.last().state)
+    }
+
+    @Test fun mockErrorStatusThrowsWithExpectSuccess() = runTest {
+        val f = fixture()
+        f.addRule(
+            """
+            {"id":"m","enabled":true,"match":{"url":{"type":"glob","value":"https://api.example.com/*"}},
+             "action":{"type":"mock","response":{"status":404,"body":{"encoding":"utf8","data":"missing"}}}}
+            """.trimIndent(),
+        )
+        val engine = mockEngine { respond("server", HttpStatusCode.OK) }
+        val error = assertFailsWith<ClientRequestException> { client(engine, f.core, expectSuccess = true).get(URL) }
+        assertEquals(404, error.response.status.value)
+        assertTrue(error.message.contains("missing"), error.message)
+        assertEquals(0, engine.requestHistory.size)
+    }
+
+    @Test fun modifiedToSuccessDoesNotThrow() = runTest {
+        val f = fixture()
+        f.addRule(modifyRule("res", "response", """[{"op":"setStatus","value":200}]"""))
+        val engine = mockEngine { respond("boom", HttpStatusCode.InternalServerError) }
+        val response = client(engine, f.core, expectSuccess = true).get(URL)
+        assertEquals(200, response.status.value)
+        assertEquals("boom", response.bodyAsText())
+        assertEquals(1, f.hitCount("res"))
+    }
+
+    @Test fun expectSuccessFalseNeverThrows() = runTest {
+        val f = fixture()
+        f.addRule(modifyRule("res", "response", """[{"op":"setStatus","value":404}]"""))
+        val engine = mockEngine { respond("boom", HttpStatusCode.InternalServerError) }
+        val response = client(engine, f.core, expectSuccess = false).get(URL)
+        assertEquals(404, response.status.value)
+        assertEquals("boom", response.bodyAsText())
+        assertEquals(1, f.hitCount("res"))
     }
 }
