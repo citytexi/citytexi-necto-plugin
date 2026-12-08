@@ -96,9 +96,7 @@
                       "type": "object",
                       "properties": {
                         "status": {
-                          "type": "integer",
-                          "minimum": 100,
-                          "maximum": 599
+                          "type": "integer"
                         },
                         "headers": {
                           "type": "array",
@@ -367,7 +365,7 @@
                       "status": {
                         "type": "integer",
                         "minimum": 100,
-                        "maximum": 599
+                        "maximum": 999
                       },
                       "headers": {
                         "type": "array",
@@ -605,9 +603,7 @@
                     "type": "object",
                     "properties": {
                       "status": {
-                        "type": "integer",
-                        "minimum": 100,
-                        "maximum": 599
+                        "type": "integer"
                       },
                       "headers": {
                         "type": "array",
@@ -935,9 +931,7 @@
                 "type": "object",
                 "properties": {
                   "status": {
-                    "type": "integer",
-                    "minimum": 100,
-                    "maximum": 599
+                    "type": "integer"
                   },
                   "headers": {
                     "type": "array",
@@ -1105,7 +1099,7 @@
               "status": {
                 "type": "integer",
                 "minimum": 100,
-                "maximum": 599
+                "maximum": 999
               },
               "headers": {
                 "type": "array",

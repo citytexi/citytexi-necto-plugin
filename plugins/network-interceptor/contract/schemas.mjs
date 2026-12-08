@@ -18,7 +18,8 @@ const int = (extra = {}) => ({ type: "integer", ...extra });
 const bool = () => ({ type: "boolean" });
 const arr = (items, extra = {}) => ({ type: "array", items, ...extra });
 const target = () => str({ enum: ["request", "response"] });
-const status = () => int({ minimum: 100, maximum: 599 });
+// 입력: 클라이언트가 만들 수 있는 세 자리 코드. 출력: 서버가 비표준 코드(예: 999)를 보낼 수 있어 범위를 두지 않는다.
+const status = (mode) => (mode === "in" ? int({ minimum: 100, maximum: 999 }) : int());
 
 // 공통 형식
 
@@ -49,7 +50,7 @@ export function request(mode) {
 
 export function response(mode) {
   return obj(mode, {
-    status: status(),
+    status: status(mode),
     headers: headers(mode),
     body: body(mode),
     bodyUnavailable: str(),
@@ -62,13 +63,13 @@ export function requestEdit() {
 }
 
 export function responseEdit() {
-  return obj("in", { status: status(), headers: headers("in"), body: body("in") });
+  return obj("in", { status: status("in"), headers: headers("in"), body: body("in") });
 }
 
 // mock action의 응답. 출력(rules.list)에서는 저장된 규칙을 그대로 돌려준다.
 export function mockResponse(mode = "in") {
   return obj(mode, {
-    status: status(),
+    status: status(mode),
     headers: headers(mode),
     body: body(mode, { measured: false }),
   }, ["status"]);

@@ -46,3 +46,19 @@ test("입력은 미지원 action과 오타를 거부", () => {
   assert.equal(validate({ rule: { ...validRuleIn, action: { type: "fail" } } }, set).path, "rule.action.type");
   assert.equal(validate({ rule: { ...validRuleIn, enabeld: true } }, set).path, "rule.enabeld");
 });
+
+test("응답 status: 출력은 범위 없음, 입력은 100–999", () => {
+  const paused = {
+    type: "paused",
+    intercept: {
+      id: "i1", ruleId: "r1", target: "response",
+      pausedAtMilliseconds: 0, deadlineAtMilliseconds: 30000,
+      request: { method: "GET", url: "https://a", headers: [] },
+      response: { status: 999, headers: [] },
+    },
+  };
+  assert.equal(validate(paused, op("intercepts.observe").outputSchema), null);
+  const resume = op("intercepts.resume").inputSchema;
+  assert.equal(validate({ interceptId: "i1", action: "continue", response: { status: 999 } }, resume), null);
+  assert.equal(validate({ interceptId: "i1", action: "continue", response: { status: 1000 } }, resume).path, "response.status");
+});
