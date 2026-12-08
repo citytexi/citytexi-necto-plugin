@@ -229,6 +229,79 @@ class ValidatorTest {
         goodUrl("http://a-b.c_d~e%41!\$&'()*+,;=@x.example/p")
     }
 
+    /** Hosts OkHttp refuses with IllegalArgumentException, which would otherwise escape from inside the engine. */
+    @Test
+    fun urlHostPercentEscapesAreCheckedAfterDecoding() {
+        badUrl("http://ho%2Fst/x")
+        badUrl("http://ho%20st/x")
+        badUrl("http://ho%3Ast/x")
+        badUrl("http://ho%/x")
+        badUrl("http://ho%4/x")
+        badUrl("http://ho%zz/x")
+        badUrl("http://ho%+1st/x")
+        badUrl("http://ho%FFst/x") // not UTF-8
+        goodUrl("http://ho%41st/x")
+        goodUrl("http://b%C3%BCcher.example/x")
+    }
+
+    @Test
+    fun urlHostLabelsMustNotBeEmpty() {
+        badUrl("http://a..b/x")
+        badUrl("http://.a/x")
+        badUrl("http://./x")
+        badUrl("http://a.b../x")
+        badUrl("http://a\u3002\u3002b/x")
+        goodUrl("http://a.example./x") // one trailing dot: the absolute DNS name
+    }
+
+    @Test
+    fun urlBracketedHostMustBeAnIpv6Literal() {
+        badUrl("http://[zz]/x")
+        badUrl("http://[1:2:3:4:5:6:7:8:9]/x")
+        badUrl("http://[1::2::3]/x")
+        badUrl("http://[12345::]/x")
+        badUrl("http://[:1]/x")
+        badUrl("http://[1:]/x")
+        badUrl("http://[1:2:3:4:5:6:7]/x")
+        badUrl("http://[::256.0.0.1]/x")
+        badUrl("http://[::1.2.3]/x")
+        badUrl("http://[::1%25eth0]/x")
+        badUrl("http://[v1.x]/x")
+        goodUrl("http://[::]/x")
+        goodUrl("http://[::1]/x")
+        goodUrl("http://[2001:db8::1]:8080/x")
+        goodUrl("http://[1:2:3:4:5:6:7:8]/x")
+        goodUrl("http://[1:2:3:4:5:6:7::]/x")
+        goodUrl("http://[::ffff:192.0.2.1]/x")
+        goodUrl("http://[1:2:3:4:5:6:1.2.3.4]/x")
+        goodUrl("http://[ABCD:ef01::]/x")
+    }
+
+    @Test
+    fun urlHostMustBeAValidIdn() {
+        badUrl("http://" + "a".repeat(64) + ".example/x")
+        goodUrl("http://" + "a".repeat(63) + ".example/x")
+        // 4 labels of 63 plus 3 dots = 255 characters, over the 253 of a DNS name.
+        badUrl("http://" + List(4) { "a".repeat(63) }.joinToString(".") + "/x")
+        goodUrl("http://" + List(3) { "a".repeat(63) }.joinToString(".") + "." + "a".repeat(61) + "/x")
+        // A label whose punycode form ("xn--" + encoding) is longer than 63 characters.
+        badUrl("http://" + "\u00fc".repeat(60) + ".example/x")
+        // Boundaries from RFC 3492: 57 x U+00FC encodes to 59 characters (63 with "xn--"), 58 to 60.
+        goodUrl("http://" + "\u00fc".repeat(57) + ".example/x")
+        badUrl("http://" + "\u00fc".repeat(58) + ".example/x")
+        goodUrl("http://" + "a".repeat(55) + "\u00fc.example/x")
+        badUrl("http://" + "a".repeat(56) + "\u00fc.example/x")
+        badUrl("http://a\uFDD0b.example/x") // noncharacter
+        badUrl("http://a\uE000b.example/x") // private use
+        badUrl("http://a\u200Eb.example/x") // change display property
+        badUrl("http://a\uD800b.example/x") // lone surrogate
+        badUrl("http://a\u0085b.example/x") // C1 control
+        badUrl("http://xn--b\u00fccher.example/x") // ACE prefix on a non-ASCII label
+        goodUrl("http://b\u00fccher.example/x")
+        goodUrl("http://xn--bcher-kva.example/x")
+        goodUrl("http://\uD55C\uAD6D.example/x")
+    }
+
     @Test
     fun bodyBase64RequiresPadding() {
         badRule(modify("""{"op":"replaceBody","body":{"encoding":"base64","data":"QUI"}}"""))

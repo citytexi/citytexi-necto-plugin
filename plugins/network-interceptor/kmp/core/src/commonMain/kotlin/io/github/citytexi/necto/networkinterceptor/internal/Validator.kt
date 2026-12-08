@@ -214,10 +214,21 @@ internal object Validator {
     }
 
     /**
-     * An absolute http or https URL whose authority every HTTP client adapter parses the same way (contract
-     * section 9 "파싱되는 절대 http·https URL"): RFC 3986 authority characters only, at most one `@`, a non-empty host
-     * (a bracketed IP literal or a reg-name), and a port that is empty or a number from 1 to 65535. Port 0 is
-     * refused because Ktor reads it as "not set" and would send the call to the scheme's default port instead.
+     * An absolute http or https URL whose authority the HTTP client adapters parse the same way (contract section 9
+     * "파싱되는 절대 http·https URL"). Checked:
+     * - RFC 3986 authority characters only (non-ASCII allowed for IDN hosts), at most one `@`, no `[`/`]` in userinfo.
+     * - A port that is empty or a number from 1 to 65535. Port 0 is refused because Ktor reads it as "not set" and
+     *   would send the call to the scheme's default port instead.
+     * - A bracketed host must be an IPv6 address in RFC 4291 text form (no zone ID, no IPvFuture).
+     * - Any other host is percent-decoded first (every `%` must start a `%HH` escape and the bytes must be UTF-8),
+     *   and the result must be an IDN host name: only unreserved, sub-delims or non-ASCII characters, no empty label
+     *   (one trailing dot is allowed), each label at most 63 characters in its ASCII form (punycode for non-ASCII
+     *   labels), the whole name at most 253, no code points that IDNA nameprep prohibits, and no `xn--` prefix on a
+     *   non-ASCII label.
+     *
+     * Not checked, because pure common Kotlin has no Unicode tables for it: the full nameprep mapping and
+     * normalization, unassigned code points, and the IDNA bidi rule. A client may still refuse such a host; the
+     * adapter has to turn that into a call failure.
      */
     private fun isAbsoluteHttpUrl(url: String): Boolean {
         val schemeEnd = url.indexOf("://")
@@ -249,11 +260,185 @@ internal object Validator {
             port = if (colon >= 0) hostPort.substring(colon + 1) else null
         }
         if (host.isEmpty() || '[' in host || ']' in host) return false
+        val hostValid = if (hostPort.startsWith('[')) isIpv6Literal(host) else isIdnHost(host)
+        if (!hostValid) return false
         // RFC 3986 section 3.2.3: an empty port means the scheme's default port.
         if (port.isNullOrEmpty()) return true
         if (!port.all { it in '0'..'9' }) return false
         val number = port.trimStart('0').let { if (it.length > 5) return false else it.toIntOrNull() ?: 0 }
         return number in 1..65535
+    }
+
+    /** RFC 4291 section 2.2 text form: up to 8 groups of 1-4 hex digits, one `::`, an optional dotted IPv4 tail. */
+    private fun isIpv6Literal(text: String): Boolean {
+        val doubleColon = text.indexOf("::")
+        if (doubleColon >= 0 && text.indexOf("::", doubleColon + 1) >= 0) return false
+        val head = if (doubleColon >= 0) text.substring(0, doubleColon) else text
+        val tail = if (doubleColon >= 0) text.substring(doubleColon + 2) else ""
+        val headGroups = if (head.isEmpty()) emptyList() else head.split(':')
+        val tailGroups = if (tail.isEmpty()) emptyList() else tail.split(':')
+        val all = headGroups + tailGroups
+        var count = 0
+        all.forEachIndexed { i, group ->
+            val last = i == all.lastIndex
+            if (last && '.' in group) {
+                if (!isIpv4(group)) return false
+                count += 2
+            } else {
+                if (group.length !in 1..4 || !group.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return false
+                count++
+            }
+        }
+        return if (doubleColon >= 0) count <= 7 else count == 8
+    }
+
+    private fun isIpv4(text: String): Boolean {
+        val parts = text.split('.')
+        return parts.size == 4 && parts.all { p -> p.length in 1..3 && p.all { it in '0'..'9' } && p.toInt() <= 255 }
+    }
+
+    /** See [isAbsoluteHttpUrl]: a reg-name host, percent-decoded, checked as an IDN host name. */
+    private fun isIdnHost(raw: String): Boolean {
+        val host = percentDecodeUtf8(raw) ?: return false
+        // IDNA separators: full stop and the ideographic, fullwidth and halfwidth full stops.
+        val labels = host.split('.', '\u3002', '\uFF0E', '\uFF61').let { if (it.size > 1 && it.last().isEmpty()) it.dropLast(1) else it }
+        var total = labels.size - 1
+        for (label in labels) {
+            if (label.isEmpty()) return false
+            var ascii = true
+            var i = 0
+            while (i < label.length) {
+                val c = label[i]
+                val code: Int
+                if (c.isHighSurrogate() && i + 1 < label.length && label[i + 1].isLowSurrogate()) {
+                    code = 0x10000 + ((c.code - 0xD800) shl 10) + (label[i + 1].code - 0xDC00)
+                    i += 2
+                } else {
+                    code = c.code
+                    i++
+                }
+                if (code < 0x80) {
+                    if (!isRegNameAscii(code.toChar())) return false
+                } else {
+                    ascii = false
+                    if (isNameprepProhibited(code)) return false
+                }
+            }
+            val asciiLength = if (ascii) {
+                label.length
+            } else {
+                if (label.startsWith("xn--", ignoreCase = true)) return false
+                4 + (punycodeLength(label.lowercase()) ?: return false)
+            }
+            if (asciiLength > 63) return false
+            total += asciiLength
+        }
+        return total <= 253
+    }
+
+    private fun isRegNameAscii(c: Char): Boolean =
+        c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c in "-._~!$&'()*+,;="
+
+    /** `%HH` escapes decoded as UTF-8; null when an escape is malformed or the bytes are not UTF-8. */
+    private fun percentDecodeUtf8(text: String): String? {
+        if ('%' !in text) return text
+        val bytes = ArrayList<Byte>()
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            if (c == '%') {
+                if (i + 2 >= text.length) return null
+                val hex = text.substring(i + 1, i + 3)
+                // Explicit ASCII check: toIntOrNull(16) alone also takes a sign and, on the JVM, non-ASCII digits.
+                if (!hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
+                bytes.add(hex.toInt(16).toByte())
+                i += 3
+            } else {
+                bytes.addAll(text.substring(i, i + 1).encodeToByteArray().toList())
+                i++
+            }
+        }
+        return try {
+            bytes.toByteArray().decodeToString(throwOnInvalidSequence = true)
+        } catch (e: CharacterCodingException) {
+            null
+        }
+    }
+
+    /**
+     * RFC 3491 (nameprep) prohibited output (RFC 3454 tables C.1.2 to C.9) and lone surrogates. ASCII is checked
+     * separately.
+     */
+    private fun isNameprepProhibited(code: Int): Boolean =
+        code in 0xD800..0xDFFF || // surrogate (C.5): a lone one is left after decoding pairs
+            code in 0x80..0x9F || code == 0xA0 || code == 0x1680 || code in 0x2000..0x200F || // C.1.2, C.2.2, C.8
+            code in 0x2028..0x202F || code == 0x205F || code == 0x3000 || // C.1.2, C.2.2, C.8
+            code == 0x06DD || code == 0x070F || code == 0x180E || code in 0x2060..0x2063 || // C.2.2
+            code in 0x206A..0x206F || code == 0xFEFF || code in 0xFFF9..0xFFFD || // C.2.2, C.6, C.8
+            code in 0x1D173..0x1D17A || // C.2.2
+            code in 0xE000..0xF8FF || code in 0xF0000..0xFFFFD || code in 0x100000..0x10FFFD || // C.3
+            code in 0xFDD0..0xFDEF || (code and 0xFFFE) == 0xFFFE || // C.4
+            code in 0x2FF0..0x2FFB || code == 0x0340 || code == 0x0341 || // C.7, C.8
+            code == 0xE0001 || code in 0xE0020..0xE007F // C.9
+
+    /** Length of the RFC 3492 punycode encoding of [label] (without the `xn--` prefix); null on overflow. */
+    private fun punycodeLength(label: String): Int? {
+        val input = ArrayList<Int>()
+        var i = 0
+        while (i < label.length) {
+            val c = label[i]
+            if (c.isHighSurrogate() && i + 1 < label.length && label[i + 1].isLowSurrogate()) {
+                input.add(0x10000 + ((c.code - 0xD800) shl 10) + (label[i + 1].code - 0xDC00))
+                i += 2
+            } else {
+                input.add(c.code)
+                i++
+            }
+        }
+        val basic = input.count { it < 0x80 }
+        var length = if (basic > 0) basic + 1 else 0
+        var n = 128
+        var delta = 0L
+        var bias = 72
+        var handled = basic
+        while (handled < input.size) {
+            val m = input.filter { it >= n }.min()
+            delta += (m - n).toLong() * (handled + 1)
+            if (delta > Int.MAX_VALUE) return null
+            n = m
+            for (code in input) {
+                if (code < n) delta++
+                if (code == n) {
+                    var q = delta
+                    var k = 36
+                    while (true) {
+                        val t = if (k <= bias) 1 else if (k >= bias + 26) 26 else k - bias
+                        if (q < t) break
+                        length++
+                        q = (q - t) / (36 - t)
+                        k += 36
+                    }
+                    length++
+                    bias = punycodeAdapt(delta, handled + 1, handled == basic)
+                    delta = 0
+                    handled++
+                }
+            }
+            delta++
+            n++
+        }
+        return length
+    }
+
+    private fun punycodeAdapt(deltaIn: Long, numPoints: Int, first: Boolean): Int {
+        var delta = if (first) deltaIn / 700 else deltaIn / 2
+        delta += delta / numPoints
+        var k = 0
+        while (delta > ((36 - 1) * 26) / 2) {
+            delta /= 36 - 1
+            k += 36
+        }
+        return (k + (36 * delta) / (delta + 38)).toInt()
     }
 
     /** RFC 3986 authority characters: unreserved, pct-encoded, sub-delims, `:`, `@`, `[`, `]`; non-ASCII host names pass. */
