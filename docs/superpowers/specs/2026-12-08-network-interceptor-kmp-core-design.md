@@ -206,12 +206,14 @@ public class NetworkInterceptorConfig private constructor(builder: Builder) {
 public fun NetworkInterceptorConfig(block: NetworkInterceptorConfig.Builder.() -> Unit): NetworkInterceptorConfig
 public class NetworkInterceptorCore(storage: RuleStorage, connection: ConnectionState, config: NetworkInterceptorConfig) {
     public constructor(storage: RuleStorage, connection: ConnectionState)  // NetworkInterceptorConfig.Default
+    override fun close()   // AutoCloseable: 코어가 직접 만든 scope만 취소한다. 넘긴 scope는 그대로. 여러 번 불러도 된다
 }
 ```
 
 - 선택 협력자(reporter, logger, clock, scope)와 설정은 모두 `NetworkInterceptorConfig`에 둔다. 새 옵션은 빌더 속성으로만 더하므로 기존 생성자·함수의 JVM 시그니처가 바뀌지 않는다. Kotlin 기본 인자 생성자는 인자를 더하면 합성 `$default` 시그니처가 바뀌어 이미 컴파일된 앱이 깨지므로 공개 생성자에 기본 인자를 쓰지 않는다(내 판단).
 - 모든 모듈의 JVM/Android 컴파일은 `-Xjvm-default=all`로 해서, 앱이 구현하는 공개 인터페이스(`RuleStorage`, `CallReporter`, `ConnectionState`, `Clock`, `InterceptorLogger`)에 기본 구현이 있는 메서드를 더해도 바이너리 호환이 유지된다.
 - `scope`가 취소되면(코어 생성 전이어도) 호출은 기다리지 않고 진행하고, 저장 규칙을 아직 읽지 못했으면 그 세션에는 저장 파일을 쓰지 않는다.
+- 코어와 `NetworkInterceptorPlugin`은 앱 수명 동안 하나만 만든다. scope를 넘기지 않아 스스로 만든 경우, 도중에 버리는 인스턴스는 `close()`(AutoCloseable)로 그 scope를 취소해 연결 구독·`stateIn` 수집이 남지 않게 한다. `close()` 뒤의 동작은 scope가 취소된 경우와 같다. 넘긴 scope는 호출한 쪽 것이라 취소하지 않는다.
 
 - 대기(시작 대기, 중단점 타임아웃)는 코루틴 `delay`·`withTimeout`으로 해서 `kotlinx-coroutines-test` 가상 시간으로 시험한다. 걸린 시간(`durationMilliseconds`)과 남은 시간(`remainingMilliseconds`)은 단조 시계 `timeSource`로 재서, 기기 시계를 바꿔도 실제 타임아웃과 어긋나지 않는다(테스트는 `testScheduler.timeSource`를 넣는다). `Clock`에서는 계약이 Unix epoch로 정한 절대 시각만 읽는다: 시작 시각, `pausedAtMilliseconds`, 그리고 `deadlineAtMilliseconds`(= 보낼 때의 벽시계 + 단조 시계로 잰 남은 시간, `Long.MAX_VALUE`에서 포화).
 - 코어는 자체 `CoroutineScope`(SupervisorJob)를 가진다. 연결 상태 구독, 저장 쓰기, 타임아웃이 여기서 돈다.
@@ -315,7 +317,7 @@ public class AbortReason internal constructor(public val message: String)
 ### Android 등록 (`:necto`)
 
 ```kotlin
-public class NetworkInterceptorPlugin : NectoPlugin {
+public class NetworkInterceptorPlugin : NectoPlugin, AutoCloseable {   // close(): 플러그인이 만든 scope만 취소
     public constructor(context: Context)
     public constructor(context: Context, config: NetworkInterceptorConfig)
     public constructor(context: Context, reporting: NectoNetworkReporting?)

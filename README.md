@@ -51,6 +51,8 @@ val client = HttpClient(OkHttp) {
 }
 ```
 
+플러그인과 코어는 앱 수명 동안 하나만 만든다(`Application.onCreate` 같은 곳). `config.scope`를 넘기지 않으면 플러그인이 자기 scope를 만들어 연결 추적과 타이머를 돌린다. 도중에 버리는 플러그인·코어는 `close()`를 불러 그 scope를 끝낸다. 넘긴 scope는 호출한 쪽 것이라 `close()`가 취소하지 않는다.
+
 ### KMP 앱
 
 `commonMain`의 `HttpClient` 설정은 `NetworkInterceptorCore?`만 받는다. `:ktor`와 `:core`는 Necto 타입을 공개 API에 쓰지 않아 release에서도 컴파일된다. Necto 연결(`:necto`)은 Android debug에서만 만들어 코어를 넘긴다.

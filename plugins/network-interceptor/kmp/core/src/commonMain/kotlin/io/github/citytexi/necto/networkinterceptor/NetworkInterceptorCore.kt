@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
@@ -35,18 +36,23 @@ public sealed interface InterceptorHandlers {
  * Optional collaborators (reporter, logger, clock, coroutine scope) and settings come in [config]; new options
  * are added there, so these constructors keep their signatures. See [NetworkInterceptorConfig.scope] for what
  * happens when the scope is cancelled.
+ *
+ * Create one core for the app's lifetime. A core that is dropped early should be [close]d: without an injected
+ * scope it runs connection tracking and timers in a scope it made itself, and only [close] ends them.
  */
 public class NetworkInterceptorCore(
     storage: RuleStorage,
     connection: ConnectionState,
     config: NetworkInterceptorConfig,
-) {
+) : AutoCloseable {
     /** A core with every option at its default ([NetworkInterceptorConfig.Default]). */
     public constructor(storage: RuleStorage, connection: ConnectionState) : this(storage, connection, NetworkInterceptorConfig.Default)
 
     private val logger = config.logger ?: InterceptorLogger.None
     private val clock = config.clock
-    private val scope = config.scope ?: CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** The scope this core made because none was injected; null when [NetworkInterceptorConfig.scope] was given. */
+    private val ownScope: CoroutineScope? = if (config.scope == null) CoroutineScope(SupervisorJob() + Dispatchers.Default) else null
+    private val scope: CoroutineScope = config.scope ?: ownScope!!
     private val store = RuleStore(storage, clock, logger, scope)
     private val loaded = CompletableDeferred<Unit>()
 
@@ -97,4 +103,16 @@ public class NetworkInterceptorCore(
 
     /** Inner adapter: whether [token] marks a call an outer adapter already handles. */
     public fun isPassThrough(token: String): Boolean = engine.isPassThrough(token)
+
+    /**
+     * Cancels the scope this core made for itself (when [NetworkInterceptorConfig.scope] is null), ending its
+     * connection tracking, startup timer and pending debounced saves (hit counts of the last moment may not be
+     * stored). An injected scope belongs to the caller and is left running. Safe to call more than once.
+     *
+     * After closing, the core behaves as with a cancelled scope (see [NetworkInterceptorConfig.scope]): calls go on
+     * without waiting, and stored rules that were not loaded yet stay on disk untouched.
+     */
+    override fun close() {
+        ownScope?.cancel()
+    }
 }

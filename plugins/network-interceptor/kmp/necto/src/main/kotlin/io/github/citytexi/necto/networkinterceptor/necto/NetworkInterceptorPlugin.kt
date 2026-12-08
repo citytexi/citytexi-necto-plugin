@@ -18,6 +18,7 @@ import io.github.citytexi.necto.networkinterceptor.RuleStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -50,6 +51,9 @@ internal const val PANEL_RESOURCE_ROOT: String = "necto-panels/$PLUGIN_ID"
  *
  * The constructors are explicit overloads without default arguments, so a later option (added to
  * [NetworkInterceptorConfig]) never changes their signatures.
+ *
+ * Create one plugin for the app's lifetime. Without `config.scope` the plugin makes its own scope for Necto
+ * connection tracking and the core; [close] a plugin you drop so that work ends.
  */
 public class NetworkInterceptorPlugin internal constructor(
     storage: RuleStorage,
@@ -57,7 +61,7 @@ public class NetworkInterceptorPlugin internal constructor(
     config: NetworkInterceptorConfig,
     reporting: NectoNetworkReporting?,
     defaultLogger: InterceptorLogger,
-) : NectoPlugin {
+) : NectoPlugin, AutoCloseable {
 
     public constructor(context: Context) : this(context, NetworkInterceptorConfig.Default, null)
 
@@ -74,7 +78,9 @@ public class NetworkInterceptorPlugin internal constructor(
     )
 
     private val logger: InterceptorLogger = config.logger ?: defaultLogger
-    private val scope: CoroutineScope = config.scope ?: CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** The scope this plugin made because none was injected; null when `config.scope` was given. */
+    private val ownScope: CoroutineScope? = if (config.scope == null) CoroutineScope(SupervisorJob() + Dispatchers.Default) else null
+    private val scope: CoroutineScope = config.scope ?: ownScope!!
 
     public val core: NetworkInterceptorCore = NetworkInterceptorCore(
         storage = storage,
@@ -89,6 +95,17 @@ public class NetworkInterceptorPlugin internal constructor(
     override val id: String = PLUGIN_ID
 
     override val panel: NectoPluginPanel = NectoPluginPanel.resources(PANEL_RESOURCE_ROOT, NetworkInterceptorPlugin::class.java.classLoader!!)
+
+    /**
+     * Cancels the scope this plugin made for itself (when `config.scope` is null): Necto connection tracking and
+     * the core's background work end, and the core then behaves as described for a cancelled scope in
+     * [NetworkInterceptorConfig.scope]. An injected scope belongs to the caller and is left running. Safe to call
+     * more than once.
+     */
+    override fun close() {
+        core.close()
+        ownScope?.cancel()
+    }
 
     override fun register(necto: NectoRegistrar) {
         registerOperations(core, packagedManifest(), RegistrarSink(necto, logger))
