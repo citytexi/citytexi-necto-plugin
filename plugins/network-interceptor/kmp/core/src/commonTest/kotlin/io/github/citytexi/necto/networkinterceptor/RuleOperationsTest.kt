@@ -102,7 +102,16 @@ class RuleOperationsTest {
     }
 
     @Test fun patchJsonOnNotCapturedIsProgrammingError() {
-        assertFailsWith<IllegalStateException> { applyOperations(msg(BodyState.NotCaptured), ops(PATCH)) }
+        val e = assertFailsWith<IllegalStateException> { applyOperations(msg(BodyState.NotCaptured), ops(PATCH)) }
+        assertEquals("patchJson needs buffered body but body was not captured", e.message)
+    }
+
+    @Test fun replaceBodyWithUndecodableBodyIsUnsupported() {
+        val badBase64 = failed(msg(), """[{"op":"replaceBody","body":{"encoding":"base64","data":"!!!"}}]""")
+        assertEquals("unsupportedOperation", badBase64.reason)
+        assertEquals("Unsupported or malformed operation at index 0: replaceBody", badBase64.message)
+        val badEncoding = failed(msg(), """[{"op":"replaceBody","body":{"encoding":"hex","data":"00"}}]""")
+        assertEquals("unsupportedOperation", badEncoding.reason)
     }
 
     @Test fun patchFailedReason() {

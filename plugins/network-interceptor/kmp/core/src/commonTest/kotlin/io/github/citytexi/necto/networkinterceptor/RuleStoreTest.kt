@@ -17,8 +17,10 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -26,23 +28,32 @@ import kotlin.test.assertTrue
 private class FakeStorage(
     var bytes: ByteArray? = null,
 ) : RuleStorage {
+    /** Calls to [write], failed ones included. */
     var writes = 0
     var corrupt: ByteArray? = null
-    var failRead = false
-    var failPreserve = false
+
+    /** Thrown by [read] when set. */
+    var readFailure: Throwable? = null
+
+    /** Thrown by [write] when set. */
+    var writeFailure: Throwable? = null
+
+    /** Thrown by [preserveCorrupt] when set. */
+    var preserveFailure: Throwable? = null
 
     override suspend fun read(): ByteArray? {
-        if (failRead) throw IllegalStateException("read boom")
+        readFailure?.let { throw it }
         return bytes
     }
 
     override suspend fun write(bytes: ByteArray) {
-        this.bytes = bytes
         writes++
+        writeFailure?.let { throw it }
+        this.bytes = bytes
     }
 
     override suspend fun preserveCorrupt(bytes: ByteArray) {
-        if (failPreserve) throw IllegalStateException("preserve boom")
+        preserveFailure?.let { throw it }
         corrupt = bytes
     }
 }
@@ -87,7 +98,8 @@ class RuleStoreTest {
     private fun TestScope.store(
         storage: FakeStorage = FakeStorage(),
         clock: Clock = FixedClock(),
-    ) = RuleStore(storage, clock, InterceptorLogger.None, backgroundScope)
+        logger: InterceptorLogger = InterceptorLogger.None,
+    ) = RuleStore(storage, clock, logger, backgroundScope)
 
     private suspend fun RuleStore.ids() = snapshot().map { it.id }
 
@@ -295,7 +307,7 @@ class RuleStoreTest {
 
     @Test fun failedReadNeverOverwritesStoredFile() =
         runTest {
-            val storage = FakeStorage("keep".encodeToByteArray()).also { it.failRead = true }
+            val storage = FakeStorage("keep".encodeToByteArray()).also { it.readFailure = IllegalStateException("read boom") }
             val s = store(storage)
             s.load()
             s.set(rule("a"), null)
@@ -308,13 +320,103 @@ class RuleStoreTest {
 
     @Test fun failedPreserveNeverOverwritesCorruptFile() =
         runTest {
-            val storage = FakeStorage("{not json".encodeToByteArray()).also { it.failPreserve = true }
-            val s = store(storage)
+            val storage = FakeStorage("{not json".encodeToByteArray()).also { it.preserveFailure = IllegalStateException("preserve boom") }
+            val logger = RecordingLogger()
+            val s = store(storage, logger = logger)
             s.load()
+            assertEquals(
+                listOf(
+                    InterceptorLogger.Level.ERROR to "rule storage is unreadable, starting empty: " + decodeErrorMessage("{not json"),
+                    InterceptorLogger.Level.ERROR to
+                        "could not preserve corrupt rule storage, not overwriting it this session: preserve boom",
+                ),
+                logger.entries,
+            )
             s.set(rule("a"), null)
             advanceTimeBy(1000)
             assertEquals(0, storage.writes)
             assertEquals(listOf("a"), s.ids())
+        }
+
+    private fun decodeErrorMessage(src: String): String? =
+        assertFailsWith<Exception> { StorageFormat.decode(src.encodeToByteArray()) }.message
+
+    @Test fun readFailureWithCheckedExceptionTurnsReadOnlyAndLogs() =
+        runTest {
+            val storage = FakeStorage("keep".encodeToByteArray()).also { it.readFailure = Exception("read boom") }
+            val logger = RecordingLogger()
+            val s = store(storage, logger = logger)
+            s.load()
+            assertEquals(
+                listOf(InterceptorLogger.Level.ERROR to "rule storage read failed, rules stay on disk untouched this session: read boom"),
+                logger.entries,
+            )
+            s.set(rule("a"), null)
+            assertEquals(0, storage.writes)
+            assertEquals(
+                InterceptorLogger.Level.WARN to "rule storage is read-only this session, skipping write",
+                logger.entries.last(),
+            )
+        }
+
+    @Test fun readFailureWithErrorPropagates() =
+        runTest {
+            val storage = FakeStorage().also { it.readFailure = AssertionError("fatal") }
+            val s = store(storage)
+            assertFailsWith<AssertionError> { s.load() }
+        }
+
+    @Test fun cancellationDuringReadPropagates() =
+        runTest {
+            val storage = FakeStorage().also { it.readFailure = CancellationException("stop") }
+            val s = store(storage)
+            assertFailsWith<CancellationException> { s.load() }
+        }
+
+    @Test fun writeFailureIsLoggedAndDoesNotThrow() =
+        runTest {
+            val storage = FakeStorage().also { it.writeFailure = RuntimeException("write boom") }
+            val logger = RecordingLogger()
+            val s = store(storage, logger = logger)
+            val failed = InterceptorLogger.Level.ERROR to "rule storage write failed: write boom"
+            s.set(rule("a"), null)
+            assertEquals(listOf(failed), logger.entries)
+            s.consume(assertNotNull(s.reserve("a")))
+            advanceTimeBy(RuleStore.SAVE_DEBOUNCE_MILLISECONDS + 1)
+            assertEquals(2, storage.writes)
+            assertEquals(listOf(failed, failed), logger.entries)
+            assertEquals(1, s.snapshot().single().hitCount)
+        }
+
+    @Test fun newerVersionLogsWarningOnce() =
+        runTest {
+            val src = """{"formatVersion":2,"rules":[]}"""
+            val logger = RecordingLogger()
+            val s = store(FakeStorage(src.encodeToByteArray()), logger = logger)
+            s.load()
+            assertEquals(
+                listOf(
+                    InterceptorLogger.Level.WARN to
+                        "rule storage formatVersion 2 is newer than 1: reading it, never writing it this session",
+                ),
+                logger.entries,
+            )
+        }
+
+    @Test fun unreadableNewerVersionLogsWarning() =
+        runTest {
+            val src = """{"formatVersion":2,"rules":{"byId":{}}}"""
+            val logger = RecordingLogger()
+            val s = store(FakeStorage(src.encodeToByteArray()), logger = logger)
+            s.load()
+            assertEquals(
+                listOf(
+                    InterceptorLogger.Level.WARN to
+                        "rule storage formatVersion 2 is newer than 1: reading it, never writing it this session",
+                    InterceptorLogger.Level.WARN to "rule storage in newer formatVersion 2 cannot be read, starting empty: missing rules",
+                ),
+                logger.entries,
+            )
         }
 
     @Test fun consumeFreesOutstandingSlot() =

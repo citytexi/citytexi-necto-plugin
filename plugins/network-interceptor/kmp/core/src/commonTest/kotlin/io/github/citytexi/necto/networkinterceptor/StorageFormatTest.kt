@@ -62,6 +62,25 @@ class StorageFormatTest {
         assertEquals(2, StorageFormat.decode(StorageFormat.encode(d.rules, d.extra, d.formatVersion)).formatVersion)
     }
 
+    @Test fun peekVersionOfUnreadableBytesIsNull() {
+        assertNull(StorageFormat.peekVersion("{not json".encodeToByteArray()))
+        assertNull(StorageFormat.peekVersion("[]".encodeToByteArray()))
+        assertNull(StorageFormat.peekVersion("""{"formatVersion":"1"}""".encodeToByteArray()))
+        assertEquals(2, StorageFormat.peekVersion("""{"formatVersion":2,"rules":{}}""".encodeToByteArray()))
+    }
+
+    private fun message(src: String) = assertFailsWith<IllegalArgumentException> { StorageFormat.decode(src.encodeToByteArray()) }.message
+
+    @Test fun decodeFailureMessages() {
+        assertEquals("storage root is not an object", message("[]"))
+        assertEquals("missing formatVersion", message("""{"rules":[]}"""))
+        assertEquals("missing rules", message("""{"formatVersion":1}"""))
+        assertEquals("rule entry is not an object", message("""{"formatVersion":1,"rules":[1]}"""))
+        assertEquals("entry has no rule", message("""{"formatVersion":1,"rules":[{}]}"""))
+        assertEquals("rule has no id", message("""{"formatVersion":1,"rules":[{"rule":{}}]}"""))
+        assertEquals("rule has empty id", message("""{"formatVersion":1,"rules":[{"rule":{"id":""}}]}"""))
+    }
+
     @Test fun garbageFails() {
         assertFailsWith<Exception> { StorageFormat.decode("{not json".encodeToByteArray()) }
         assertFailsWith<Exception> { StorageFormat.decode("[]".encodeToByteArray()) }

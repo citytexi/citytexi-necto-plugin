@@ -214,4 +214,29 @@ class EngineOrderTest {
             assertEquals(1L, f.remaining("future"))
             assertEquals(0, f.hitCount("future"))
         }
+
+    /** A stored rule whose `match` this version cannot read (unknown type, wrong JSON shape) does not match. */
+    @Test fun malformedStoredMatchDoesNotMatch() =
+        runTest {
+            val modify = """"action":{"type":"modify","target":"request","operations":[{"op":"setHeader","name":"X-Bad","value":"1"}]}"""
+            val stored =
+                """
+                {"formatVersion":1,"rules":[
+                  {"rule":{"id":"unknownType","enabled":true,"match":{"url":{"type":"regex","value":".*"}},$modify},"hitCount":0},
+                  {"rule":{"id":"urlNotObject","enabled":true,"match":{"url":"*"},$modify},"hitCount":0},
+                  {"rule":{"id":"methodNotPrimitive","enabled":true,"match":{"method":{"x":1},"url":{"type":"glob","value":"*"}},$modify},
+                   "hitCount":0},
+                  {"rule":{"id":"good","enabled":true,"match":{"url":{"type":"glob","value":"*"}},
+                           "action":{"type":"modify","target":"request","operations":[{"op":"setHeader","name":"X-Good","value":"1"}]}},"hitCount":0}
+                ]}
+                """.trimIndent()
+            val f = engineFixture(storage = MemoryRuleStorage(stored.encodeToByteArray()))
+            val proceed = assertIs<RequestDecision.Proceed>(f.core.beginCall("c1", request()))
+            assertEquals("1", proceed.head.headers.value("X-Good"))
+            assertNull(proceed.head.headers.value("X-Bad"))
+            for (id in listOf("unknownType", "urlNotObject", "methodNotPrimitive")) {
+                assertEquals(0, f.hitCount(id), id)
+                assertNull(f.lastErrorReason(id), id)
+            }
+        }
 }
