@@ -9,8 +9,8 @@
 ## 목표
 
 - `.claude/rules/`에 `no-local-functions.md`, `one-type-per-file.md`, `kmp-library.md`를 두고 셋 다 `paths` 프론트매터를 갖는다.
-- `one-type-per-file.md`에 "타입을 옮길 때 top-level 함수는 옮기지 않는다(JVM facade 클래스 유지)" 줄이 있다.
-- 루트 `CLAUDE.md`에 금지 사항 절이 있다: `@Suppress`, detekt baseline, ktlint 비활성화로 검사를 우회하지 않는다. Konsist 규칙을 약화하거나 지우지 않는다. 규칙이 막으면 구조를 고친다.
+- `one-type-per-file.md`에 "타입을 옮길 때 공개 top-level 함수·프로퍼티는 옮기지 않는다(JVM facade 클래스 유지)" 줄이 있다.
+- 루트 `CLAUDE.md`에 금지 사항 절이 있다: `@Suppress`(ktlint·detekt 규칙), detekt baseline, ktlint 비활성화로 검사를 우회하지 않는다. Konsist 규칙을 약화하거나 지우지 않는다. 규칙이 막으면 구조를 고친다. 컴파일러 경고 억제는 좁게 두고 이유를 적는다(기존 `EngineInspection.android.kt`의 `@Suppress("UNCHECKED_CAST")`와 충돌하지 않게, 최종 리뷰 반영).
 - 루트 라우팅 표에서 규칙 폴더를 찾을 수 있다.
 
 ## 비목표
@@ -49,13 +49,13 @@
 ### `.claude/rules/no-local-functions.md`
 
 - `paths`: `plugins/**/*.kt`, `plugins/**/*.kts`. `.kts`는 이슈 본문에 없지만 `LocalFunctionRulesTest`가 `.kts`도 막으므로 더한다(내 판단).
-- 내용: 함수·람다 본문 안에 `fun`을 선언하지 않는다. 파일 레벨 `private fun`으로 빼고 캡처하던 값은 파라미터로 넘긴다. 특정 타입을 리시버로 쓰면 그 타입의 `private` 확장 함수로 둔다. 람다 값(`val f = { }`)과 클래스 본문의 멤버(로컬 클래스·object 식의 멤버 포함)는 대상이 아니다. 이유: 긴 본문 속에 숨어 읽기 어렵고, 무엇을 캡처하는지가 시그니처에 드러나지 않는다. 빌드에서는 `LocalFunctionRulesTest`가 막는다(경로 링크).
+- 내용: 함수 본문·`init`·접근자·람다 안에 이름 있는 `fun`을 선언하지 않는다. 파일 레벨 `private fun`이나 클래스의 `private` 멤버 함수로 빼고 캡처하던 값은 파라미터로 넘긴다. 특정 타입을 리시버로 쓰면 그 타입의 `private` 확장 함수로 둔다. 람다 값(`val f = { }`)과 클래스 본문의 멤버(로컬 클래스·object 식의 멤버 포함)는 대상이 아니다. 이유: 긴 본문 속에 숨어 읽기 어렵고, 무엇을 캡처하는지가 시그니처에 드러나지 않는다. network-interceptor KMP 프로젝트에서는 빌드에서 `LocalFunctionRulesTest`가 막는다(경로 링크). 익명 함수와 `.kts` top-level 함수도 예외다.
 
 ### `.claude/rules/one-type-per-file.md`
 
 - `paths`: `plugins/**/src/main/**/*.kt`, `plugins/**/src/*Main/**/*.kt`. 배포 소스셋 판정(`isProductionSourceSet`)과 같은 범위.
-- 내용: 파일 하나에 `private`이 아닌 top-level `class`·`interface`·`object`는 하나. 파일 이름은 그 선언 이름과 맞춘다. 예외: 중첩 선언(sealed 하위 타입, companion object), 그 파일 안에서만 쓰는 `private` 헬퍼. 타입을 다른 파일로 옮길 때 top-level 함수는 옮기지 않는다. 옮기면 JVM facade 클래스(`XxxKt`)가 바뀌어 배포된 바이너리 호환이 깨진다.
-- 이 규칙은 아직 빌드 검사가 없다는 점을 적지 않는다(검사 도입 여부는 #23 이후 결정). 기존 위반은 #23에서 고친다는 줄을 둔다: 기존 파일을 고칠 때 그 파일의 분할을 이 PR 범위로 끌어오지 않는다.
+- 내용: 파일 하나에 `private`이 아닌 top-level `class`·`interface`·`object`는 하나. 파일 이름은 그 선언 이름과 맞춘다. 예외: 중첩 선언(sealed 하위 타입, companion object), 그 파일 안에서만 쓰는 `private` 헬퍼. 타입을 다른 파일로 옮길 때 `public`·`@PublishedApi` top-level 함수와 프로퍼티는 원래 파일에 둔다. 옮기면 JVM facade 클래스(`XxxKt`)가 바뀌어 배포된 바이너리 호환이 깨진다. 옮기는 타입만 쓰는 `private` 헬퍼는 함께 옮긴다. 공개 top-level 함수·프로퍼티가 남은 파일은 이름을 바꾸지 않는다(파일 이름이 남은 타입 이름과 달라도 된다).
+- 기존 위반은 따로 나누는 작업에서 고친다는 줄을 둔다. 이슈 번호는 적지 않는다(머지 뒤 낡지 않게). 기존 파일을 고칠 때 그 파일의 분할을 이 PR 범위로 끌어오지 않는다.
 
 TEAMYG의 매퍼·DTO 분리 줄은 앱 데이터 계층 전제라 들여오지 않는다.
 
@@ -63,9 +63,9 @@ TEAMYG의 매퍼·DTO 분리 줄은 앱 데이터 계층 전제라 들여오지 
 
 - `paths`: `plugins/**/kmp/**`.
 - 내용:
-  - `commonMain`에 플랫폼 API(`java.*`, `android.*`, `platform.*`)를 쓰지 않는다. 플랫폼 차이는 `expect`/`actual`로 둔다.
-  - 공개 API(시그니처, 이름, 가시성)를 바꾸면 하위 호환을 확인하고 PR 본문에 적는다. 모든 모듈이 `explicitApi()`라 공개 선언은 가시성을 적어야 한다.
-  - 모듈 경계와 internal 패키지 비공개는 `ModuleImportRulesTest`·`InternalVisibilityRulesTest`가 막는다. 경계가 무엇인지는 그 플러그인의 `CLAUDE.md` 모듈 표를 본다(반복하지 않는다).
+  - `commonMain`에 플랫폼 전용 API와 라이브러리(예: `java.*`, `android.*`, `platform.*`)를 쓰지 않는다. 플랫폼 차이는 `expect`/`actual`로 둔다.
+  - 공개 API(시그니처, 이름, 가시성)를 바꾸면 하위 호환을 확인하고 PR 본문에 적는다. 라이브러리 모듈에는 `explicitApi()`를 켜고 공개 선언은 가시성을 적는다.
+  - network-interceptor KMP 프로젝트에서는 모듈 경계와 internal 패키지 비공개를 `ModuleImportRulesTest`·`InternalVisibilityRulesTest`가 막는다. 새 KMP 프로젝트는 같은 Konsist 검사(`:konsist`)를 갖춘다. 경계가 무엇인지는 그 플러그인의 `CLAUDE.md` 모듈 표를 본다(반복하지 않는다).
   - 끝내기 전에 그 KMP 프로젝트 폴더에서 `./gradlew check`를 돌린다. 포맷 오류는 `./gradlew ktlintFormat`. 포맷 기준은 저장소 루트 `.editorconfig`.
   - KMP 라이브러리는 `plugins/<이름>/kmp/` 아래 독립 Gradle 프로젝트로 둔다.
   - `konsist/src/fixture/`는 일부러 위반을 담은 픽스처라 고치지 않는다.
