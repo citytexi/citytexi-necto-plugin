@@ -62,6 +62,14 @@ fun projectRootFailsWithCauseWhenScopeIsEmpty() {
 }
 ```
 
+```kotlin
+@Test
+fun violationPrefixesRelativePath() {
+    val file = Konsist.scopeFromFile("konsist/src/fixture/kotlin/onetypeperfile/Matching.kt").files.single()
+    assertEquals("konsist/src/fixture/kotlin/onetypeperfile/Matching.kt: detail", violation(file, "detail"))
+}
+```
+
 `OneTypePerFileRulesTest.countFixture`와 `nameFixtures`에 추가:
 
 ```kotlin
@@ -83,7 +91,7 @@ ProjectScope.kt에 위 Interfaces 넷을 둔다. 세 규칙 파일의 `"${file.p
 - [ ] **Step 4: 통과 확인**
 
 Run: `./gradlew :konsist:test`
-Expected: BUILD SUCCESSFUL. `grep -n 'projectPath}' konsist/src/test` 결과 없음.
+Expected: BUILD SUCCESSFUL. `grep -rn 'projectPath}' konsist/src/test` 출력 없음, 종료 코드 1.
 
 - [ ] **Step 5: Commit**
 
@@ -117,6 +125,14 @@ fun `name parser reads nested generics and receivers`() {
         fun `with space`() = 3
         """.trimIndent()
     assertEquals(listOf("foo", "bar", "baz", "call", "`with space`"), namedFunctions(code).map { it.name })
+}
+
+@Test
+fun `name parser offset is the fun keyword across lines`() {
+    val code = "val a = 1\nfun <T>\n    foo(x: T) = x"
+    val found = namedFunctions(code).single()
+    assertEquals("foo", found.name)
+    assertEquals(code.indexOf("fun"), found.offset)
 }
 ```
 
@@ -179,9 +195,13 @@ fun `text scan stops block headers at statement ends`() {
                 Other {
                 fun superListMember() = 4
             }
+            val p =
+                object : X() { override fun afterEquals() = 5 }
+            foo()
+            run { fun afterCall() = 6 }
         }
         """.trimIndent()
-    assertEquals(listOf("afterDataClass"), scanLocalFunctions("Fixture.kt", source).map { it.name })
+    assertEquals(listOf("afterDataClass", "afterCall"), scanLocalFunctions("Fixture.kt", source).map { it.name })
 }
 ```
 
