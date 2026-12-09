@@ -31,6 +31,7 @@ Necto 플러그인은 `manifest.json`과 웹 에셋으로 이루어진다. 플�
 | PR 머지, 머지 뒤 이슈 현행화 | `merge-pr` 스킬 |
 | Necto manifest 형식, 브리지 | Necto 문서 [plugin-manifest](https://github.com/toss/necto/blob/main/docs/plugin-manifest.md), [bridges](https://github.com/toss/necto/blob/main/docs/bridges.md), 검사 도구 [`tools/necto-contract/`](tools/necto-contract/) |
 | network-interceptor (계약, 패널 manifest, KMP 라이브러리) | [`plugins/network-interceptor/CLAUDE.md`](plugins/network-interceptor/CLAUDE.md) |
+| Kotlin·KMP 코드 규칙 | [`.claude/rules/`](.claude/rules/). `paths`에 맞는 파일을 다룰 때 자동으로 붙으므로 따로 읽지 않아도 된다 |
 
 ## 설계 판단 기준
 
@@ -41,6 +42,12 @@ Necto 플러그인은 `manifest.json`과 웹 에셋으로 이루어진다. 플�
 - 추천할 때는 이 두 기준으로 이유를 댄다. "구현이 쉽다", "작업이 적다"는 추천 이유가 아니다.
 
 예: `operations`에는 실제로 호출하는 브리지만 넣는다. 브리지가 곧 플러그인이 요청하는 권한이라, 쓰지 않는 브리지를 넣으면 설치 승인 범위가 불필요하게 넓어진다.
+
+## 금지 사항
+
+- `@Suppress`, detekt baseline, ktlint 규칙 비활성화로 검사를 우회하지 않는다.
+- Konsist 규칙(테스트)을 약화하거나 지우지 않는다.
+- 규칙이 막으면 코드 구조를 고친다. 규칙이 틀렸다고 보면 우회하지 말고 이슈로 올린다.
 
 ## 커밋
 
