@@ -135,8 +135,8 @@ class EngineOrderTest {
             val f = engineFixture()
             f.addRule(breakpointRule("bp", "request"))
             // Would match only the edited request: must not be used.
-            f.addRule(mockRule("edited", 500, url = "https://other.example.com/x", urlType = "exact"))
-            f.addRule(mockRule("original", 200, url = USERS_URL, urlType = "exact"))
+            f.addRule(mockRule("edited", 500, url = UrlMatch("https://other.example.com/x", "exact")))
+            f.addRule(mockRule("original", 200, url = UrlMatch(USERS_URL, "exact")))
             val events = observe(f)
             val call = async { f.core.beginCall("c1", request()) }
             runCurrent()

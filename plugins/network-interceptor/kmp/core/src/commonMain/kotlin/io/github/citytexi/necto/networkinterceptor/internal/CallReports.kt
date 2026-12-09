@@ -2,6 +2,8 @@ package io.github.citytexi.necto.networkinterceptor.internal
 
 import io.github.citytexi.necto.networkinterceptor.CapturedBody
 import io.github.citytexi.necto.networkinterceptor.InterceptedCall
+import io.github.citytexi.necto.networkinterceptor.InterceptedRequest
+import io.github.citytexi.necto.networkinterceptor.InterceptedResponse
 import io.github.citytexi.necto.networkinterceptor.InterceptorLogger
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -44,16 +46,21 @@ internal class CallReports(
             InterceptedCall(
                 id = call.callId,
                 state = state,
-                method = call.method,
-                url = call.url,
-                startedAtMilliseconds = call.startedAtMilliseconds,
-                requestHeaders = call.request.message.headers,
-                requestBody = call.request.currentBody(),
-                status = response?.message?.status,
-                responseHeaders = response?.message?.headers ?: emptyList(),
-                responseBody =
+                request =
+                    InterceptedRequest(
+                        method = call.method,
+                        url = call.url,
+                        startedAtMilliseconds = call.startedAtMilliseconds,
+                        headers = call.request.message.headers,
+                        body = call.request.currentBody(),
+                    ),
+                response =
                     response?.let { side ->
-                        side.currentBody() ?: call.mockBytes?.takeIf { side.needsCapture }?.let { CapturedBody { bytes = it } }
+                        InterceptedResponse(
+                            status = side.message.status,
+                            headers = side.message.headers,
+                            body = side.currentBody() ?: call.mockBytes?.takeIf { side.needsCapture }?.let { CapturedBody { bytes = it } },
+                        )
                     },
                 durationMilliseconds = if (isEnd) call.startMark.elapsedNow().inWholeMilliseconds else null,
                 errorSummary = errorSummary,

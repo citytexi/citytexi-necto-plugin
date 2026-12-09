@@ -220,18 +220,23 @@ internal fun breakpointRule(
      "action":{"type":"breakpoint","target":"$target"}${remainingField(remaining)}}
     """.trimIndent()
 
+/** A rule's `match.url`: [value] read as [type] (`glob` or `exact`). */
+internal class UrlMatch(
+    val value: String,
+    val type: String = "glob",
+)
+
 internal fun mockRule(
     id: String,
     status: Int,
     body: String? = null,
-    url: String = "https://api.example.com/*",
-    urlType: String = "glob",
+    url: UrlMatch = UrlMatch("https://api.example.com/*"),
     remaining: Long? = null,
 ): String {
     val bodyField = if (body != null) ""","body":{"encoding":"utf8","data":${JsonPrimitive(body)}}""" else ""
     val headers = """[{"name":"Content-Type","value":"application/json"}]"""
     return """
-        {"id":"$id","enabled":true,"match":{"url":{"type":"$urlType","value":"$url"}},
+        {"id":"$id","enabled":true,"match":{"url":{"type":"${url.type}","value":"${url.value}"}},
          "action":{"type":"mock","response":{"status":$status,"headers":$headers$bodyField}}${remainingField(remaining)}}
         """.trimIndent()
 }

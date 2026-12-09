@@ -187,6 +187,26 @@ class EngineConditionsTest {
             assertEquals(BASE_TIME, completed.startedAtMilliseconds)
         }
 
+    @Test fun startedReportHasNoResponseFields() =
+        runTest {
+            val f = engineFixture()
+            f.addRule(modifyRule("m", "request", setHeaderOp("X-A", "1")))
+            assertIs<RequestDecision.Proceed>(f.core.beginCall("c1", request()))
+            val started = f.reporter.calls.single()
+            assertEquals(InterceptedCall.State.STARTED, started.state)
+            assertNull(started.status)
+            assertTrue(started.responseHeaders.isEmpty())
+            assertNull(started.responseBody)
+            assertNull(started.durationMilliseconds)
+            assertIs<ResponseDecision.Deliver>(f.core.receiveResponse("c1", response(201, listOf(header("X-R", "r")))))
+            f.core.endCall("c1", CallOutcome.COMPLETED)
+            val completed = f.reporter.calls.last()
+            assertEquals(InterceptedCall.State.COMPLETED, completed.state)
+            assertEquals(201, completed.status)
+            assertEquals("r", completed.responseHeaders.value("X-R"))
+            assertEquals(0L, completed.durationMilliseconds)
+        }
+
     /** Contract section 8: the duration is elapsed time, so a device clock change during the call does not move it. */
     @Test fun reportedDurationIgnoresWallClockChanges() =
         runTest {

@@ -126,7 +126,8 @@ class RuleOperationsTest {
             applyOperations(
                 original,
                 ops(
-                    """[{"op":"setHeader","name":"A","value":"2"},{"op":"setStatus","value":500},{"op":"patchJson","patch":[{"op":"remove","path":"/x"}]}]""",
+                    """[{"op":"setHeader","name":"A","value":"2"},{"op":"setStatus","value":500},""" +
+                        """{"op":"patchJson","patch":[{"op":"remove","path":"/x"}]}]""",
                 ),
             )
         assertIs<OperationResult.Failed>(r)
@@ -146,7 +147,8 @@ class RuleOperationsTest {
         val r =
             applied(
                 msg(BodyState.Streaming),
-                """[{"op":"replaceBody","body":{"encoding":"utf8","data":"{}"}},{"op":"patchJson","patch":[{"op":"add","path":"/a","value":1}]}]""",
+                """[{"op":"replaceBody","body":{"encoding":"utf8","data":"{}"}},""" +
+                    """{"op":"patchJson","patch":[{"op":"add","path":"/a","value":1}]}]""",
             )
         assertEquals("""{"a":1}""", assertIs<BodyState.Bytes>(r.body).bytes.decodeToString())
     }

@@ -2,9 +2,7 @@ package io.github.citytexi.necto.networkinterceptor.internal
 
 import io.github.citytexi.necto.networkinterceptor.Header
 import io.github.citytexi.necto.networkinterceptor.InvalidInputException
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -46,7 +44,7 @@ internal sealed interface OperationResult {
 internal fun needsBodyContent(operations: JsonArray): Boolean =
     operations.any { ((it as? JsonObject)?.get("op") as? JsonPrimitive)?.content == "patchJson" }
 
-private fun asciiLower(s: String): String = buildString(s.length) { for (c in s) append(if (c in 'A'..'Z') c + 32 else c) }
+private fun asciiLower(s: String): String = buildString(s.length) { for (c in s) append(if (c in 'A'..'Z') c + ASCII_CASE_OFFSET else c) }
 
 private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
@@ -59,78 +57,95 @@ internal fun applyOperations(
     operations: JsonArray,
 ): OperationResult {
     val m = target.copy()
-    for ((i, raw) in operations.withIndex()) {
-        val op = raw as? JsonObject
-        val name = op?.str("op")
-        if (op == null || name == null) return unsupported(i, name)
-        when (name) {
-            "setStatus" -> {
-                val p = op["value"] as? JsonPrimitive
-                val v = if (p == null || p.isString) null else p.content.toIntOrNull()
-                if (v == null || v !in 100..999) return unsupported(i, name)
-                m.status = v
-            }
-            "setHeader" -> {
-                val hn = op.str("name") ?: return unsupported(i, name)
-                val hv = op.str("value") ?: return unsupported(i, name)
-                val key = asciiLower(hn)
-                m.headers = m.headers.filter { asciiLower(it.name) != key } +
-                    Header {
-                        this.name = hn
-                        this.value = hv
-                    }
-            }
-            "removeHeader" -> {
-                val key = asciiLower(op.str("name") ?: return unsupported(i, name))
-                m.headers = m.headers.filter { asciiLower(it.name) != key }
-            }
-            "replaceBody" -> {
-                val body = op["body"] as? JsonObject ?: return unsupported(i, name)
-                val bytes =
-                    runCatchingNonFatal { Validator.decodeBody(body) }
-                        .getOrElse { e -> if (e is InvalidInputException) return unsupported(i, name) else throw e }
-                m.body = BodyState.Bytes(bytes, isTruncated = false)
-            }
-            "patchJson" -> {
-                val patch = op["patch"] as? JsonArray ?: return unsupported(i, name)
-                patchBody(m, patch)?.let { return it }
-            }
-            else -> return unsupported(i, name)
-        }
-    }
-    return OperationResult.Applied(m)
+    val failure = operations.withIndex().firstNotNullOfOrNull { (i, raw) -> applyOperation(m, raw as? JsonObject, i) }
+    return failure ?: OperationResult.Applied(m)
 }
 
-private fun patchBody(
+/** Applies the operation at [index] to [m] in place. Null when it applied, else the failure of the whole rule. */
+private fun applyOperation(
     m: Message,
-    patch: JsonArray,
+    op: JsonObject?,
+    index: Int,
 ): OperationResult.Failed? {
-    val bytes =
-        when (val b = m.body) {
-            BodyState.NotCaptured -> error("patchJson needs buffered body but body was not captured")
-            BodyState.Streaming -> return OperationResult.Failed("streamingBody", "Body is streaming and was not read")
-            BodyState.NotReadable -> return OperationResult.Failed("bodyNotReadable", "Adapter cannot read this body")
-            BodyState.Absent -> return OperationResult.Failed("bodyNotJson", "No body to patch")
-            is BodyState.Bytes -> {
-                if (b.isTruncated) return OperationResult.Failed("bodyTooLarge", "Body exceeds the capture limit")
-                b.bytes
+    val name = op?.str("op")
+    if (op == null || name == null) return unsupported(index, name)
+    return when (name) {
+        "setStatus" -> setStatus(m, op, index)
+        "setHeader" -> setHeader(m, op, index)
+        "removeHeader" -> removeHeader(m, op, index)
+        "replaceBody" -> replaceBody(m, op, index)
+        "patchJson" ->
+            when (val patch = op["patch"]) {
+                is JsonArray -> JsonBodyPatch.apply(m, patch)
+                else -> unsupported(index, name)
             }
-        }
-    val doc =
-        runCatchingNonFatal { Json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)) }
-            .getOrElse { return OperationResult.Failed("bodyNotJson", "Body is not UTF-8 JSON") }
-    val patched =
-        try {
-            JsonPatch.apply(doc, patch)
-        } catch (e: PatchFailure) {
-            return OperationResult.Failed("patchFailed", e.message ?: "Patch failed")
-        }
-    m.body = BodyState.Bytes(Json.encodeToString(JsonElement.serializer(), patched).encodeToByteArray(), isTruncated = false)
+        else -> unsupported(index, name)
+    }
+}
+
+private fun setStatus(
+    m: Message,
+    op: JsonObject,
+    index: Int,
+): OperationResult.Failed? {
+    val p = op["value"] as? JsonPrimitive
+    val v = if (p == null || p.isString) null else p.content.toIntOrNull()
+    if (v == null || v !in MIN_STATUS..MAX_STATUS) return unsupported(index, "setStatus")
+    m.status = v
     return null
+}
+
+private fun setHeader(
+    m: Message,
+    op: JsonObject,
+    index: Int,
+): OperationResult.Failed? {
+    val hn = op.str("name")
+    val hv = op.str("value")
+    if (hn == null || hv == null) return unsupported(index, "setHeader")
+    val key = asciiLower(hn)
+    m.headers = m.headers.filter { asciiLower(it.name) != key } +
+        Header {
+            this.name = hn
+            this.value = hv
+        }
+    return null
+}
+
+private fun removeHeader(
+    m: Message,
+    op: JsonObject,
+    index: Int,
+): OperationResult.Failed? {
+    val name = op.str("name") ?: return unsupported(index, "removeHeader")
+    val key = asciiLower(name)
+    m.headers = m.headers.filter { asciiLower(it.name) != key }
+    return null
+}
+
+private fun replaceBody(
+    m: Message,
+    op: JsonObject,
+    index: Int,
+): OperationResult.Failed? {
+    val body = op["body"] as? JsonObject ?: return unsupported(index, "replaceBody")
+    val bytes =
+        runCatchingNonFatal { Validator.decodeBody(body) }
+            .getOrElse { e -> if (e is InvalidInputException) null else throw e }
+    if (bytes != null) m.body = BodyState.Bytes(bytes, isTruncated = false)
+    return if (bytes == null) unsupported(index, "replaceBody") else null
 }
 
 /** The failure for the operation at [index] whose `op` is [name] (null when missing or not a string). */
 private fun unsupported(
     index: Int,
     name: String?,
-): OperationResult = OperationResult.Failed("unsupportedOperation", "Unsupported or malformed operation at index $index: ${name ?: "?"}")
+): OperationResult.Failed =
+    OperationResult.Failed("unsupportedOperation", "Unsupported or malformed operation at index $index: ${name ?: "?"}")
+
+/** The `setStatus` values allowed: three digits. */
+private const val MIN_STATUS = 100
+private const val MAX_STATUS = 999
+
+/** `'a' - 'A'` in ASCII. */
+private const val ASCII_CASE_OFFSET = 32

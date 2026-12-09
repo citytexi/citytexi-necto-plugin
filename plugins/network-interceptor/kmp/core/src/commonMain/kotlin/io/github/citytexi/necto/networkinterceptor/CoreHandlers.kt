@@ -32,7 +32,9 @@ internal class CoreHandlers(
         Validator.checkRulesSet(obj)
         val rule = obj["rule"] as JsonObject
         val id = (rule["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-        if (id == null || id.isEmpty() || id.length > 128) throw InvalidInputException("rule.id must be a string of 1 to 128 characters")
+        if (id == null || id.isEmpty() || id.length > MAX_RULE_ID_LENGTH) {
+            throw InvalidInputException("rule.id must be a string of 1 to 128 characters")
+        }
         val remaining =
             rule["remaining"]?.let { r ->
                 (r as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull?.takeIf { it >= 0 }
@@ -76,4 +78,8 @@ internal class CoreHandlers(
 
     private fun asObject(input: JsonElement): JsonObject =
         input as? JsonObject ?: throw InvalidInputException("input must be a JSON object")
+
+    private companion object {
+        const val MAX_RULE_ID_LENGTH = 128
+    }
 }

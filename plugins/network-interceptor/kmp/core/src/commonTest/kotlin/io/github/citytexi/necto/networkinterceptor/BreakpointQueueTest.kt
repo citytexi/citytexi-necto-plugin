@@ -505,7 +505,9 @@ class BreakpointQueueTest {
     private class MemoryStorage : RuleStorage {
         override suspend fun read(): ByteArray? = null
 
-        override suspend fun write(bytes: ByteArray) {}
+        override suspend fun write(bytes: ByteArray) {
+            // These tests never read back what was saved.
+        }
     }
 
     private fun parse(s: String): JsonObject = Json.parseToJsonElement(s).jsonObject
