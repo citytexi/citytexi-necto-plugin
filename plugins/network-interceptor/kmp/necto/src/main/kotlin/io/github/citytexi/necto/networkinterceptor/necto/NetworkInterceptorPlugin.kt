@@ -49,7 +49,9 @@ internal const val PANEL_RESOURCE_ROOT: String = "necto-panels/$PLUGIN_ID"
  *   `reporter`, both get every report.
  *
  * The constructors are explicit overloads without default arguments, so a later option (added to
- * [NetworkInterceptorConfig]) never changes their signatures.
+ * [NetworkInterceptorConfig]) never changes their signatures. Only the three-argument constructor takes a null
+ * `reporting`: the two-argument ones take non-null values, so `NetworkInterceptorPlugin(context, null)` does not
+ * compile instead of matching two overloads (use `NetworkInterceptorPlugin(context)` to report nothing).
  *
  * Create one plugin for the app's lifetime. Without `config.scope` the plugin makes its own scope for Necto
  * connection tracking and the core; [close] a plugin you drop so that work ends.
@@ -66,7 +68,7 @@ public class NetworkInterceptorPlugin internal constructor(
 
     public constructor(context: Context, config: NetworkInterceptorConfig) : this(context, config, null)
 
-    public constructor(context: Context, reporting: NectoNetworkReporting?) : this(context, NetworkInterceptorConfig.Default, reporting)
+    public constructor(context: Context, reporting: NectoNetworkReporting) : this(context, NetworkInterceptorConfig.Default, reporting)
 
     public constructor(context: Context, config: NetworkInterceptorConfig, reporting: NectoNetworkReporting?) : this(
         storage = FileRuleStorage.default(context),
