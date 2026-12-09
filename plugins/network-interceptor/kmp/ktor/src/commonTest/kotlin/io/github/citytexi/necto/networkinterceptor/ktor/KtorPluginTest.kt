@@ -38,6 +38,7 @@ import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.availableForRead
+import io.ktor.utils.io.charsets.MalformedInputException
 import io.ktor.utils.io.readRemaining
 import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.async
@@ -291,6 +292,13 @@ class KtorPluginTest {
             assertEquals(1, f.hitCount("r"))
             assertTrue(
                 f.logger.lines.any { (level, line) -> level == InterceptorLogger.Level.WARN && line.contains("\"json\"") },
+                "logs: ${f.logger.lines}",
+            )
+            assertTrue(
+                f.logger.lines.contains(
+                    InterceptorLogger.Level.WARN to
+                        "network-interceptor: Content-Type \"json\" is not a media type Ktor can parse; sending it as given",
+                ),
                 "logs: ${f.logger.lines}",
             )
         }
@@ -677,6 +685,30 @@ class KtorPluginTest {
             assertEquals(404, error.response.status.value)
             assertTrue(error.message.contains("missing"), error.message)
             assertEquals(0, engine.requestHistory.size)
+        }
+
+    @Test fun errorBodyThatFailsDecodingIsNamedInTheMessage() =
+        runTest {
+            val f = fixture()
+            // Not valid UTF-8. Ktor's decoder fails on it with MalformedInputException on iOS and replaces the bad
+            // bytes on the JVM; the message then names the failure or carries the text, as Ktor's own validation does.
+            val bytes = byteArrayOf(0xC3.toByte(), 0x28, 0xFF.toByte())
+            val engine =
+                mockEngine {
+                    respond(bytes, HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "text/plain; charset=UTF-8"))
+                }
+            val decoded = runCatching { client(engine, null).get(URL).bodyAsText() }
+            val expected =
+                decoded.fold(
+                    onSuccess = { it },
+                    onFailure = {
+                        assertIs<MalformedInputException>(it)
+                        "<body failed decoding>"
+                    },
+                )
+            val error = assertFailsWith<ClientRequestException> { client(engine, f.core, expectSuccess = true).get(URL) }
+            assertEquals(404, error.response.status.value)
+            assertTrue(error.message.endsWith("Text: \"$expected\""), error.message)
         }
 
     @Test fun modifiedToSuccessDoesNotThrow() =
