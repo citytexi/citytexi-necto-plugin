@@ -9,6 +9,7 @@ plugins {
     alias(libs.plugins.vanniktech.publish) apply false
     // Applied to the root too, so ktlint also checks build.gradle.kts and settings.gradle.kts here.
     alias(libs.plugins.ktlint)
+    alias(libs.plugins.kotlinx.binary.compatibility.validator)
 }
 
 // 버전의 단일 출처: 패널 manifest.json
@@ -55,4 +56,11 @@ subprojects {
             }
         }
     }
+}
+
+apiValidation {
+    // Test-only module, not published.
+    ignoredProjects += "konsist"
+    @OptIn(kotlinx.validation.ExperimentalBCVApi::class)
+    klib { enabled = true }
 }

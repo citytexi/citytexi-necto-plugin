@@ -1,0 +1,421 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <io.github.citytexi:core>
+final enum class io.github.citytexi.necto.networkinterceptor/BodyPresence : kotlin/Enum<io.github.citytexi.necto.networkinterceptor/BodyPresence> { // io.github.citytexi.necto.networkinterceptor/BodyPresence|null[0]
+    enum entry NONE // io.github.citytexi.necto.networkinterceptor/BodyPresence.NONE|null[0]
+    enum entry NOT_READABLE // io.github.citytexi.necto.networkinterceptor/BodyPresence.NOT_READABLE|null[0]
+    enum entry READABLE // io.github.citytexi.necto.networkinterceptor/BodyPresence.READABLE|null[0]
+    enum entry STREAMING // io.github.citytexi.necto.networkinterceptor/BodyPresence.STREAMING|null[0]
+
+    final val entries // io.github.citytexi.necto.networkinterceptor/BodyPresence.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.citytexi.necto.networkinterceptor/BodyPresence> // io.github.citytexi.necto.networkinterceptor/BodyPresence.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.citytexi.necto.networkinterceptor/BodyPresence // io.github.citytexi.necto.networkinterceptor/BodyPresence.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.citytexi.necto.networkinterceptor/BodyPresence> // io.github.citytexi.necto.networkinterceptor/BodyPresence.values|values#static(){}[0]
+}
+
+final enum class io.github.citytexi.necto.networkinterceptor/CallOutcome : kotlin/Enum<io.github.citytexi.necto.networkinterceptor/CallOutcome> { // io.github.citytexi.necto.networkinterceptor/CallOutcome|null[0]
+    enum entry CANCELLED // io.github.citytexi.necto.networkinterceptor/CallOutcome.CANCELLED|null[0]
+    enum entry COMPLETED // io.github.citytexi.necto.networkinterceptor/CallOutcome.COMPLETED|null[0]
+    enum entry FAILED // io.github.citytexi.necto.networkinterceptor/CallOutcome.FAILED|null[0]
+
+    final val entries // io.github.citytexi.necto.networkinterceptor/CallOutcome.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.citytexi.necto.networkinterceptor/CallOutcome> // io.github.citytexi.necto.networkinterceptor/CallOutcome.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): io.github.citytexi.necto.networkinterceptor/CallOutcome // io.github.citytexi.necto.networkinterceptor/CallOutcome.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<io.github.citytexi.necto.networkinterceptor/CallOutcome> // io.github.citytexi.necto.networkinterceptor/CallOutcome.values|values#static(){}[0]
+}
+
+abstract interface io.github.citytexi.necto.networkinterceptor/CallReporter { // io.github.citytexi.necto.networkinterceptor/CallReporter|null[0]
+    abstract fun report(io.github.citytexi.necto.networkinterceptor/InterceptedCall) // io.github.citytexi.necto.networkinterceptor/CallReporter.report|report(io.github.citytexi.necto.networkinterceptor.InterceptedCall){}[0]
+}
+
+abstract interface io.github.citytexi.necto.networkinterceptor/Clock { // io.github.citytexi.necto.networkinterceptor/Clock|null[0]
+    abstract fun nowEpochMilliseconds(): kotlin/Long // io.github.citytexi.necto.networkinterceptor/Clock.nowEpochMilliseconds|nowEpochMilliseconds(){}[0]
+
+    final object Companion { // io.github.citytexi.necto.networkinterceptor/Clock.Companion|null[0]
+        final val System // io.github.citytexi.necto.networkinterceptor/Clock.Companion.System|{}System[0]
+            final fun <get-System>(): io.github.citytexi.necto.networkinterceptor/Clock // io.github.citytexi.necto.networkinterceptor/Clock.Companion.System.<get-System>|<get-System>(){}[0]
+    }
+}
+
+abstract interface io.github.citytexi.necto.networkinterceptor/ConnectionState { // io.github.citytexi.necto.networkinterceptor/ConnectionState|null[0]
+    abstract val isConnected // io.github.citytexi.necto.networkinterceptor/ConnectionState.isConnected|{}isConnected[0]
+        abstract fun <get-isConnected>(): kotlinx.coroutines.flow/StateFlow<kotlin/Boolean> // io.github.citytexi.necto.networkinterceptor/ConnectionState.isConnected.<get-isConnected>|<get-isConnected>(){}[0]
+}
+
+abstract interface io.github.citytexi.necto.networkinterceptor/InterceptorLogger { // io.github.citytexi.necto.networkinterceptor/InterceptorLogger|null[0]
+    abstract fun log(io.github.citytexi.necto.networkinterceptor/InterceptorLogger.Level, kotlin/String) // io.github.citytexi.necto.networkinterceptor/InterceptorLogger.log|log(io.github.citytexi.necto.networkinterceptor.InterceptorLogger.Level;kotlin.String){}[0]
+
+    final enum class Level : kotlin/Enum<io.github.citytexi.necto.networkinterceptor/InterceptorLogger.Level> { // io.github.citytexi.necto.networkinterceptor/InterceptorLogger.Level|null[0]
+        enum entry DEBUG // io.github.citytexi.necto.networkinterceptor/InterceptorLogger.Level.DEBUG|null[0]
+        enum entry ERROR // io.github.citytexi.necto.networkinterceptor/InterceptorLogger.Level.ERROR|null[0]
+        enum entry INFO // io.github.citytexi.necto.networkinterceptor/InterceptorLogger.Level.INFO|null[0]
+        enum entry WARN // io.github.citytexi.necto.networkinterceptor/InterceptorLogger.Level.WARN|null[0]
+
+        final val entries // io.github.citytexi.necto.networkinterceptor/InterceptorLogger.Level.entries|#static{}entries[0]
+            final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.citytexi.necto.networkinterceptor/InterceptorLogger.Level> // io.github.citytexi.necto.networkinterceptor/InterceptorLogger.Level.entries.<get-entries>|<get-entries>#static(){}[0]
+
+        final fun valueOf(kotlin/String): io.github.citytexi.necto.networkinterceptor/InterceptorLogger.Level // io.github.citytexi.necto.networkinterceptor/InterceptorLogger.Level.valueOf|valueOf#static(kotlin.String){}[0]
+        final fun values(): kotlin/Array<io.github.citytexi.necto.networkinterceptor/InterceptorLogger.Level> // io.github.citytexi.necto.networkinterceptor/InterceptorLogger.Level.values|values#static(){}[0]
+    }
+
+    final object Companion { // io.github.citytexi.necto.networkinterceptor/InterceptorLogger.Companion|null[0]
+        final val None // io.github.citytexi.necto.networkinterceptor/InterceptorLogger.Companion.None|{}None[0]
+            final fun <get-None>(): io.github.citytexi.necto.networkinterceptor/InterceptorLogger // io.github.citytexi.necto.networkinterceptor/InterceptorLogger.Companion.None.<get-None>|<get-None>(){}[0]
+    }
+}
+
+abstract interface io.github.citytexi.necto.networkinterceptor/NetworkInterceptorInnerAdapter // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorInnerAdapter|null[0]
+
+abstract interface io.github.citytexi.necto.networkinterceptor/RuleStorage { // io.github.citytexi.necto.networkinterceptor/RuleStorage|null[0]
+    abstract suspend fun read(): kotlin/ByteArray? // io.github.citytexi.necto.networkinterceptor/RuleStorage.read|read(){}[0]
+    abstract suspend fun write(kotlin/ByteArray) // io.github.citytexi.necto.networkinterceptor/RuleStorage.write|write(kotlin.ByteArray){}[0]
+    open suspend fun preserveCorrupt(kotlin/ByteArray) // io.github.citytexi.necto.networkinterceptor/RuleStorage.preserveCorrupt|preserveCorrupt(kotlin.ByteArray){}[0]
+}
+
+sealed interface io.github.citytexi.necto.networkinterceptor/BodyChoice { // io.github.citytexi.necto.networkinterceptor/BodyChoice|null[0]
+    final class Replaced : io.github.citytexi.necto.networkinterceptor/BodyChoice { // io.github.citytexi.necto.networkinterceptor/BodyChoice.Replaced|null[0]
+        final val bytes // io.github.citytexi.necto.networkinterceptor/BodyChoice.Replaced.bytes|{}bytes[0]
+            final fun <get-bytes>(): kotlin/ByteArray // io.github.citytexi.necto.networkinterceptor/BodyChoice.Replaced.bytes.<get-bytes>|<get-bytes>(){}[0]
+    }
+
+    final object None : io.github.citytexi.necto.networkinterceptor/BodyChoice { // io.github.citytexi.necto.networkinterceptor/BodyChoice.None|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.citytexi.necto.networkinterceptor/BodyChoice.None.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.citytexi.necto.networkinterceptor/BodyChoice.None.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.citytexi.necto.networkinterceptor/BodyChoice.None.toString|toString(){}[0]
+    }
+
+    final object Unchanged : io.github.citytexi.necto.networkinterceptor/BodyChoice { // io.github.citytexi.necto.networkinterceptor/BodyChoice.Unchanged|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.citytexi.necto.networkinterceptor/BodyChoice.Unchanged.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.citytexi.necto.networkinterceptor/BodyChoice.Unchanged.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.citytexi.necto.networkinterceptor/BodyChoice.Unchanged.toString|toString(){}[0]
+    }
+}
+
+sealed interface io.github.citytexi.necto.networkinterceptor/InterceptorHandlers { // io.github.citytexi.necto.networkinterceptor/InterceptorHandlers|null[0]
+    abstract fun interceptsObserve(kotlinx.serialization.json/JsonElement): kotlinx.coroutines.flow/Flow<kotlinx.serialization.json/JsonElement> // io.github.citytexi.necto.networkinterceptor/InterceptorHandlers.interceptsObserve|interceptsObserve(kotlinx.serialization.json.JsonElement){}[0]
+    abstract suspend fun interceptsResume(kotlinx.serialization.json/JsonElement): kotlinx.serialization.json/JsonElement // io.github.citytexi.necto.networkinterceptor/InterceptorHandlers.interceptsResume|interceptsResume(kotlinx.serialization.json.JsonElement){}[0]
+    abstract suspend fun rulesList(kotlinx.serialization.json/JsonElement): kotlinx.serialization.json/JsonElement // io.github.citytexi.necto.networkinterceptor/InterceptorHandlers.rulesList|rulesList(kotlinx.serialization.json.JsonElement){}[0]
+    abstract suspend fun rulesRemove(kotlinx.serialization.json/JsonElement): kotlinx.serialization.json/JsonElement // io.github.citytexi.necto.networkinterceptor/InterceptorHandlers.rulesRemove|rulesRemove(kotlinx.serialization.json.JsonElement){}[0]
+    abstract suspend fun rulesSet(kotlinx.serialization.json/JsonElement): kotlinx.serialization.json/JsonElement // io.github.citytexi.necto.networkinterceptor/InterceptorHandlers.rulesSet|rulesSet(kotlinx.serialization.json.JsonElement){}[0]
+}
+
+sealed interface io.github.citytexi.necto.networkinterceptor/RequestDecision : io.github.citytexi.necto.networkinterceptor/RequestStep { // io.github.citytexi.necto.networkinterceptor/RequestDecision|null[0]
+    final class Fail : io.github.citytexi.necto.networkinterceptor/RequestDecision { // io.github.citytexi.necto.networkinterceptor/RequestDecision.Fail|null[0]
+        final val reason // io.github.citytexi.necto.networkinterceptor/RequestDecision.Fail.reason|{}reason[0]
+            final fun <get-reason>(): io.github.citytexi.necto.networkinterceptor/AbortReason // io.github.citytexi.necto.networkinterceptor/RequestDecision.Fail.reason.<get-reason>|<get-reason>(){}[0]
+    }
+
+    final class Proceed : io.github.citytexi.necto.networkinterceptor/RequestDecision { // io.github.citytexi.necto.networkinterceptor/RequestDecision.Proceed|null[0]
+        final val body // io.github.citytexi.necto.networkinterceptor/RequestDecision.Proceed.body|{}body[0]
+            final fun <get-body>(): io.github.citytexi.necto.networkinterceptor/BodyChoice // io.github.citytexi.necto.networkinterceptor/RequestDecision.Proceed.body.<get-body>|<get-body>(){}[0]
+        final val head // io.github.citytexi.necto.networkinterceptor/RequestDecision.Proceed.head|{}head[0]
+            final fun <get-head>(): io.github.citytexi.necto.networkinterceptor/RequestHead // io.github.citytexi.necto.networkinterceptor/RequestDecision.Proceed.head.<get-head>|<get-head>(){}[0]
+    }
+
+    final class Respond : io.github.citytexi.necto.networkinterceptor/RequestDecision { // io.github.citytexi.necto.networkinterceptor/RequestDecision.Respond|null[0]
+        final val bytes // io.github.citytexi.necto.networkinterceptor/RequestDecision.Respond.bytes|{}bytes[0]
+            final fun <get-bytes>(): kotlin/ByteArray? // io.github.citytexi.necto.networkinterceptor/RequestDecision.Respond.bytes.<get-bytes>|<get-bytes>(){}[0]
+        final val headers // io.github.citytexi.necto.networkinterceptor/RequestDecision.Respond.headers|{}headers[0]
+            final fun <get-headers>(): kotlin.collections/List<io.github.citytexi.necto.networkinterceptor/Header> // io.github.citytexi.necto.networkinterceptor/RequestDecision.Respond.headers.<get-headers>|<get-headers>(){}[0]
+        final val status // io.github.citytexi.necto.networkinterceptor/RequestDecision.Respond.status|{}status[0]
+            final fun <get-status>(): kotlin/Int // io.github.citytexi.necto.networkinterceptor/RequestDecision.Respond.status.<get-status>|<get-status>(){}[0]
+    }
+}
+
+sealed interface io.github.citytexi.necto.networkinterceptor/RequestStep { // io.github.citytexi.necto.networkinterceptor/RequestStep|null[0]
+    final object NeedBody : io.github.citytexi.necto.networkinterceptor/RequestStep { // io.github.citytexi.necto.networkinterceptor/RequestStep.NeedBody|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.citytexi.necto.networkinterceptor/RequestStep.NeedBody.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.citytexi.necto.networkinterceptor/RequestStep.NeedBody.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.citytexi.necto.networkinterceptor/RequestStep.NeedBody.toString|toString(){}[0]
+    }
+}
+
+sealed interface io.github.citytexi.necto.networkinterceptor/ResponseDecision : io.github.citytexi.necto.networkinterceptor/ResponseStep { // io.github.citytexi.necto.networkinterceptor/ResponseDecision|null[0]
+    final class Deliver : io.github.citytexi.necto.networkinterceptor/ResponseDecision { // io.github.citytexi.necto.networkinterceptor/ResponseDecision.Deliver|null[0]
+        final val body // io.github.citytexi.necto.networkinterceptor/ResponseDecision.Deliver.body|{}body[0]
+            final fun <get-body>(): io.github.citytexi.necto.networkinterceptor/BodyChoice // io.github.citytexi.necto.networkinterceptor/ResponseDecision.Deliver.body.<get-body>|<get-body>(){}[0]
+        final val head // io.github.citytexi.necto.networkinterceptor/ResponseDecision.Deliver.head|{}head[0]
+            final fun <get-head>(): io.github.citytexi.necto.networkinterceptor/ResponseHead // io.github.citytexi.necto.networkinterceptor/ResponseDecision.Deliver.head.<get-head>|<get-head>(){}[0]
+    }
+
+    final class Fail : io.github.citytexi.necto.networkinterceptor/ResponseDecision { // io.github.citytexi.necto.networkinterceptor/ResponseDecision.Fail|null[0]
+        final val reason // io.github.citytexi.necto.networkinterceptor/ResponseDecision.Fail.reason|{}reason[0]
+            final fun <get-reason>(): io.github.citytexi.necto.networkinterceptor/AbortReason // io.github.citytexi.necto.networkinterceptor/ResponseDecision.Fail.reason.<get-reason>|<get-reason>(){}[0]
+    }
+}
+
+sealed interface io.github.citytexi.necto.networkinterceptor/ResponseStep { // io.github.citytexi.necto.networkinterceptor/ResponseStep|null[0]
+    final object NeedBody : io.github.citytexi.necto.networkinterceptor/ResponseStep { // io.github.citytexi.necto.networkinterceptor/ResponseStep.NeedBody|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.citytexi.necto.networkinterceptor/ResponseStep.NeedBody.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.citytexi.necto.networkinterceptor/ResponseStep.NeedBody.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.citytexi.necto.networkinterceptor/ResponseStep.NeedBody.toString|toString(){}[0]
+    }
+}
+
+final class io.github.citytexi.necto.networkinterceptor/AbortReason { // io.github.citytexi.necto.networkinterceptor/AbortReason|null[0]
+    final val message // io.github.citytexi.necto.networkinterceptor/AbortReason.message|{}message[0]
+        final fun <get-message>(): kotlin/String // io.github.citytexi.necto.networkinterceptor/AbortReason.message.<get-message>|<get-message>(){}[0]
+}
+
+final class io.github.citytexi.necto.networkinterceptor/CapturedBody { // io.github.citytexi.necto.networkinterceptor/CapturedBody|null[0]
+    final val byteCount // io.github.citytexi.necto.networkinterceptor/CapturedBody.byteCount|{}byteCount[0]
+        final fun <get-byteCount>(): kotlin/Long // io.github.citytexi.necto.networkinterceptor/CapturedBody.byteCount.<get-byteCount>|<get-byteCount>(){}[0]
+    final val bytes // io.github.citytexi.necto.networkinterceptor/CapturedBody.bytes|{}bytes[0]
+        final fun <get-bytes>(): kotlin/ByteArray // io.github.citytexi.necto.networkinterceptor/CapturedBody.bytes.<get-bytes>|<get-bytes>(){}[0]
+    final val isTruncated // io.github.citytexi.necto.networkinterceptor/CapturedBody.isTruncated|{}isTruncated[0]
+        final fun <get-isTruncated>(): kotlin/Boolean // io.github.citytexi.necto.networkinterceptor/CapturedBody.isTruncated.<get-isTruncated>|<get-isTruncated>(){}[0]
+
+    final fun toBuilder(): io.github.citytexi.necto.networkinterceptor/CapturedBody.Builder // io.github.citytexi.necto.networkinterceptor/CapturedBody.toBuilder|toBuilder(){}[0]
+
+    final class Builder { // io.github.citytexi.necto.networkinterceptor/CapturedBody.Builder|null[0]
+        constructor <init>() // io.github.citytexi.necto.networkinterceptor/CapturedBody.Builder.<init>|<init>(){}[0]
+        constructor <init>(io.github.citytexi.necto.networkinterceptor/CapturedBody) // io.github.citytexi.necto.networkinterceptor/CapturedBody.Builder.<init>|<init>(io.github.citytexi.necto.networkinterceptor.CapturedBody){}[0]
+
+        final var byteCount // io.github.citytexi.necto.networkinterceptor/CapturedBody.Builder.byteCount|{}byteCount[0]
+            final fun <get-byteCount>(): kotlin/Long? // io.github.citytexi.necto.networkinterceptor/CapturedBody.Builder.byteCount.<get-byteCount>|<get-byteCount>(){}[0]
+            final fun <set-byteCount>(kotlin/Long?) // io.github.citytexi.necto.networkinterceptor/CapturedBody.Builder.byteCount.<set-byteCount>|<set-byteCount>(kotlin.Long?){}[0]
+        final var bytes // io.github.citytexi.necto.networkinterceptor/CapturedBody.Builder.bytes|{}bytes[0]
+            final fun <get-bytes>(): kotlin/ByteArray? // io.github.citytexi.necto.networkinterceptor/CapturedBody.Builder.bytes.<get-bytes>|<get-bytes>(){}[0]
+            final fun <set-bytes>(kotlin/ByteArray?) // io.github.citytexi.necto.networkinterceptor/CapturedBody.Builder.bytes.<set-bytes>|<set-bytes>(kotlin.ByteArray?){}[0]
+        final var isTruncated // io.github.citytexi.necto.networkinterceptor/CapturedBody.Builder.isTruncated|{}isTruncated[0]
+            final fun <get-isTruncated>(): kotlin/Boolean // io.github.citytexi.necto.networkinterceptor/CapturedBody.Builder.isTruncated.<get-isTruncated>|<get-isTruncated>(){}[0]
+            final fun <set-isTruncated>(kotlin/Boolean) // io.github.citytexi.necto.networkinterceptor/CapturedBody.Builder.isTruncated.<set-isTruncated>|<set-isTruncated>(kotlin.Boolean){}[0]
+
+        final fun build(): io.github.citytexi.necto.networkinterceptor/CapturedBody // io.github.citytexi.necto.networkinterceptor/CapturedBody.Builder.build|build(){}[0]
+    }
+}
+
+final class io.github.citytexi.necto.networkinterceptor/FileRuleStorage : io.github.citytexi.necto.networkinterceptor/RuleStorage { // io.github.citytexi.necto.networkinterceptor/FileRuleStorage|null[0]
+    constructor <init>(kotlin/String) // io.github.citytexi.necto.networkinterceptor/FileRuleStorage.<init>|<init>(kotlin.String){}[0]
+
+    final suspend fun preserveCorrupt(kotlin/ByteArray) // io.github.citytexi.necto.networkinterceptor/FileRuleStorage.preserveCorrupt|preserveCorrupt(kotlin.ByteArray){}[0]
+    final suspend fun read(): kotlin/ByteArray? // io.github.citytexi.necto.networkinterceptor/FileRuleStorage.read|read(){}[0]
+    final suspend fun write(kotlin/ByteArray) // io.github.citytexi.necto.networkinterceptor/FileRuleStorage.write|write(kotlin.ByteArray){}[0]
+
+    final object Companion { // io.github.citytexi.necto.networkinterceptor/FileRuleStorage.Companion|null[0]
+        final fun default(): io.github.citytexi.necto.networkinterceptor/FileRuleStorage // io.github.citytexi.necto.networkinterceptor/FileRuleStorage.Companion.default|default(){}[0]
+    }
+}
+
+final class io.github.citytexi.necto.networkinterceptor/Header { // io.github.citytexi.necto.networkinterceptor/Header|null[0]
+    final val name // io.github.citytexi.necto.networkinterceptor/Header.name|{}name[0]
+        final fun <get-name>(): kotlin/String // io.github.citytexi.necto.networkinterceptor/Header.name.<get-name>|<get-name>(){}[0]
+    final val value // io.github.citytexi.necto.networkinterceptor/Header.value|{}value[0]
+        final fun <get-value>(): kotlin/String // io.github.citytexi.necto.networkinterceptor/Header.value.<get-value>|<get-value>(){}[0]
+
+    final fun toBuilder(): io.github.citytexi.necto.networkinterceptor/Header.Builder // io.github.citytexi.necto.networkinterceptor/Header.toBuilder|toBuilder(){}[0]
+
+    final class Builder { // io.github.citytexi.necto.networkinterceptor/Header.Builder|null[0]
+        constructor <init>() // io.github.citytexi.necto.networkinterceptor/Header.Builder.<init>|<init>(){}[0]
+        constructor <init>(io.github.citytexi.necto.networkinterceptor/Header) // io.github.citytexi.necto.networkinterceptor/Header.Builder.<init>|<init>(io.github.citytexi.necto.networkinterceptor.Header){}[0]
+
+        final var name // io.github.citytexi.necto.networkinterceptor/Header.Builder.name|{}name[0]
+            final fun <get-name>(): kotlin/String? // io.github.citytexi.necto.networkinterceptor/Header.Builder.name.<get-name>|<get-name>(){}[0]
+            final fun <set-name>(kotlin/String?) // io.github.citytexi.necto.networkinterceptor/Header.Builder.name.<set-name>|<set-name>(kotlin.String?){}[0]
+        final var value // io.github.citytexi.necto.networkinterceptor/Header.Builder.value|{}value[0]
+            final fun <get-value>(): kotlin/String? // io.github.citytexi.necto.networkinterceptor/Header.Builder.value.<get-value>|<get-value>(){}[0]
+            final fun <set-value>(kotlin/String?) // io.github.citytexi.necto.networkinterceptor/Header.Builder.value.<set-value>|<set-value>(kotlin.String?){}[0]
+
+        final fun build(): io.github.citytexi.necto.networkinterceptor/Header // io.github.citytexi.necto.networkinterceptor/Header.Builder.build|build(){}[0]
+    }
+}
+
+final class io.github.citytexi.necto.networkinterceptor/InterceptedCall { // io.github.citytexi.necto.networkinterceptor/InterceptedCall|null[0]
+    final val durationMilliseconds // io.github.citytexi.necto.networkinterceptor/InterceptedCall.durationMilliseconds|{}durationMilliseconds[0]
+        final fun <get-durationMilliseconds>(): kotlin/Long? // io.github.citytexi.necto.networkinterceptor/InterceptedCall.durationMilliseconds.<get-durationMilliseconds>|<get-durationMilliseconds>(){}[0]
+    final val errorSummary // io.github.citytexi.necto.networkinterceptor/InterceptedCall.errorSummary|{}errorSummary[0]
+        final fun <get-errorSummary>(): kotlin/String? // io.github.citytexi.necto.networkinterceptor/InterceptedCall.errorSummary.<get-errorSummary>|<get-errorSummary>(){}[0]
+    final val id // io.github.citytexi.necto.networkinterceptor/InterceptedCall.id|{}id[0]
+        final fun <get-id>(): kotlin/String // io.github.citytexi.necto.networkinterceptor/InterceptedCall.id.<get-id>|<get-id>(){}[0]
+    final val method // io.github.citytexi.necto.networkinterceptor/InterceptedCall.method|{}method[0]
+        final fun <get-method>(): kotlin/String // io.github.citytexi.necto.networkinterceptor/InterceptedCall.method.<get-method>|<get-method>(){}[0]
+    final val requestBody // io.github.citytexi.necto.networkinterceptor/InterceptedCall.requestBody|{}requestBody[0]
+        final fun <get-requestBody>(): io.github.citytexi.necto.networkinterceptor/CapturedBody? // io.github.citytexi.necto.networkinterceptor/InterceptedCall.requestBody.<get-requestBody>|<get-requestBody>(){}[0]
+    final val requestHeaders // io.github.citytexi.necto.networkinterceptor/InterceptedCall.requestHeaders|{}requestHeaders[0]
+        final fun <get-requestHeaders>(): kotlin.collections/List<io.github.citytexi.necto.networkinterceptor/Header> // io.github.citytexi.necto.networkinterceptor/InterceptedCall.requestHeaders.<get-requestHeaders>|<get-requestHeaders>(){}[0]
+    final val responseBody // io.github.citytexi.necto.networkinterceptor/InterceptedCall.responseBody|{}responseBody[0]
+        final fun <get-responseBody>(): io.github.citytexi.necto.networkinterceptor/CapturedBody? // io.github.citytexi.necto.networkinterceptor/InterceptedCall.responseBody.<get-responseBody>|<get-responseBody>(){}[0]
+    final val responseHeaders // io.github.citytexi.necto.networkinterceptor/InterceptedCall.responseHeaders|{}responseHeaders[0]
+        final fun <get-responseHeaders>(): kotlin.collections/List<io.github.citytexi.necto.networkinterceptor/Header> // io.github.citytexi.necto.networkinterceptor/InterceptedCall.responseHeaders.<get-responseHeaders>|<get-responseHeaders>(){}[0]
+    final val startedAtMilliseconds // io.github.citytexi.necto.networkinterceptor/InterceptedCall.startedAtMilliseconds|{}startedAtMilliseconds[0]
+        final fun <get-startedAtMilliseconds>(): kotlin/Long // io.github.citytexi.necto.networkinterceptor/InterceptedCall.startedAtMilliseconds.<get-startedAtMilliseconds>|<get-startedAtMilliseconds>(){}[0]
+    final val state // io.github.citytexi.necto.networkinterceptor/InterceptedCall.state|{}state[0]
+        final fun <get-state>(): io.github.citytexi.necto.networkinterceptor/InterceptedCall.State // io.github.citytexi.necto.networkinterceptor/InterceptedCall.state.<get-state>|<get-state>(){}[0]
+    final val status // io.github.citytexi.necto.networkinterceptor/InterceptedCall.status|{}status[0]
+        final fun <get-status>(): kotlin/Int? // io.github.citytexi.necto.networkinterceptor/InterceptedCall.status.<get-status>|<get-status>(){}[0]
+    final val url // io.github.citytexi.necto.networkinterceptor/InterceptedCall.url|{}url[0]
+        final fun <get-url>(): kotlin/String // io.github.citytexi.necto.networkinterceptor/InterceptedCall.url.<get-url>|<get-url>(){}[0]
+
+    final enum class State : kotlin/Enum<io.github.citytexi.necto.networkinterceptor/InterceptedCall.State> { // io.github.citytexi.necto.networkinterceptor/InterceptedCall.State|null[0]
+        enum entry COMPLETED // io.github.citytexi.necto.networkinterceptor/InterceptedCall.State.COMPLETED|null[0]
+        enum entry FAILED // io.github.citytexi.necto.networkinterceptor/InterceptedCall.State.FAILED|null[0]
+        enum entry STARTED // io.github.citytexi.necto.networkinterceptor/InterceptedCall.State.STARTED|null[0]
+
+        final val entries // io.github.citytexi.necto.networkinterceptor/InterceptedCall.State.entries|#static{}entries[0]
+            final fun <get-entries>(): kotlin.enums/EnumEntries<io.github.citytexi.necto.networkinterceptor/InterceptedCall.State> // io.github.citytexi.necto.networkinterceptor/InterceptedCall.State.entries.<get-entries>|<get-entries>#static(){}[0]
+
+        final fun valueOf(kotlin/String): io.github.citytexi.necto.networkinterceptor/InterceptedCall.State // io.github.citytexi.necto.networkinterceptor/InterceptedCall.State.valueOf|valueOf#static(kotlin.String){}[0]
+        final fun values(): kotlin/Array<io.github.citytexi.necto.networkinterceptor/InterceptedCall.State> // io.github.citytexi.necto.networkinterceptor/InterceptedCall.State.values|values#static(){}[0]
+    }
+}
+
+final class io.github.citytexi.necto.networkinterceptor/InvalidInputException : kotlin/Exception { // io.github.citytexi.necto.networkinterceptor/InvalidInputException|null[0]
+    constructor <init>(kotlin/String) // io.github.citytexi.necto.networkinterceptor/InvalidInputException.<init>|<init>(kotlin.String){}[0]
+}
+
+final class io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig { // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig|null[0]
+    final val breakpointTimeoutMilliseconds // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.breakpointTimeoutMilliseconds|{}breakpointTimeoutMilliseconds[0]
+        final fun <get-breakpointTimeoutMilliseconds>(): kotlin/Long // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.breakpointTimeoutMilliseconds.<get-breakpointTimeoutMilliseconds>|<get-breakpointTimeoutMilliseconds>(){}[0]
+    final val clock // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.clock|{}clock[0]
+        final fun <get-clock>(): io.github.citytexi.necto.networkinterceptor/Clock // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.clock.<get-clock>|<get-clock>(){}[0]
+    final val logger // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.logger|{}logger[0]
+        final fun <get-logger>(): io.github.citytexi.necto.networkinterceptor/InterceptorLogger? // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.logger.<get-logger>|<get-logger>(){}[0]
+    final val reporter // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.reporter|{}reporter[0]
+        final fun <get-reporter>(): io.github.citytexi.necto.networkinterceptor/CallReporter? // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.reporter.<get-reporter>|<get-reporter>(){}[0]
+    final val scope // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.scope|{}scope[0]
+        final fun <get-scope>(): kotlinx.coroutines/CoroutineScope? // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.scope.<get-scope>|<get-scope>(){}[0]
+    final val startupWaitMilliseconds // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.startupWaitMilliseconds|{}startupWaitMilliseconds[0]
+        final fun <get-startupWaitMilliseconds>(): kotlin/Long // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.startupWaitMilliseconds.<get-startupWaitMilliseconds>|<get-startupWaitMilliseconds>(){}[0]
+    final val timeSource // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.timeSource|{}timeSource[0]
+        final fun <get-timeSource>(): kotlin.time/TimeSource // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.timeSource.<get-timeSource>|<get-timeSource>(){}[0]
+
+    final fun toBuilder(): io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.toBuilder|toBuilder(){}[0]
+
+    final class Builder { // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder|null[0]
+        constructor <init>() // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.<init>|<init>(){}[0]
+        constructor <init>(io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig) // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.<init>|<init>(io.github.citytexi.necto.networkinterceptor.NetworkInterceptorConfig){}[0]
+
+        final var breakpointTimeoutMilliseconds // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.breakpointTimeoutMilliseconds|{}breakpointTimeoutMilliseconds[0]
+            final fun <get-breakpointTimeoutMilliseconds>(): kotlin/Long // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.breakpointTimeoutMilliseconds.<get-breakpointTimeoutMilliseconds>|<get-breakpointTimeoutMilliseconds>(){}[0]
+            final fun <set-breakpointTimeoutMilliseconds>(kotlin/Long) // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.breakpointTimeoutMilliseconds.<set-breakpointTimeoutMilliseconds>|<set-breakpointTimeoutMilliseconds>(kotlin.Long){}[0]
+        final var clock // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.clock|{}clock[0]
+            final fun <get-clock>(): io.github.citytexi.necto.networkinterceptor/Clock // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.clock.<get-clock>|<get-clock>(){}[0]
+            final fun <set-clock>(io.github.citytexi.necto.networkinterceptor/Clock) // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.clock.<set-clock>|<set-clock>(io.github.citytexi.necto.networkinterceptor.Clock){}[0]
+        final var logger // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.logger|{}logger[0]
+            final fun <get-logger>(): io.github.citytexi.necto.networkinterceptor/InterceptorLogger? // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.logger.<get-logger>|<get-logger>(){}[0]
+            final fun <set-logger>(io.github.citytexi.necto.networkinterceptor/InterceptorLogger?) // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.logger.<set-logger>|<set-logger>(io.github.citytexi.necto.networkinterceptor.InterceptorLogger?){}[0]
+        final var reporter // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.reporter|{}reporter[0]
+            final fun <get-reporter>(): io.github.citytexi.necto.networkinterceptor/CallReporter? // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.reporter.<get-reporter>|<get-reporter>(){}[0]
+            final fun <set-reporter>(io.github.citytexi.necto.networkinterceptor/CallReporter?) // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.reporter.<set-reporter>|<set-reporter>(io.github.citytexi.necto.networkinterceptor.CallReporter?){}[0]
+        final var scope // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.scope|{}scope[0]
+            final fun <get-scope>(): kotlinx.coroutines/CoroutineScope? // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.scope.<get-scope>|<get-scope>(){}[0]
+            final fun <set-scope>(kotlinx.coroutines/CoroutineScope?) // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.scope.<set-scope>|<set-scope>(kotlinx.coroutines.CoroutineScope?){}[0]
+        final var startupWaitMilliseconds // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.startupWaitMilliseconds|{}startupWaitMilliseconds[0]
+            final fun <get-startupWaitMilliseconds>(): kotlin/Long // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.startupWaitMilliseconds.<get-startupWaitMilliseconds>|<get-startupWaitMilliseconds>(){}[0]
+            final fun <set-startupWaitMilliseconds>(kotlin/Long) // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.startupWaitMilliseconds.<set-startupWaitMilliseconds>|<set-startupWaitMilliseconds>(kotlin.Long){}[0]
+        final var timeSource // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.timeSource|{}timeSource[0]
+            final fun <get-timeSource>(): kotlin.time/TimeSource // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.timeSource.<get-timeSource>|<get-timeSource>(){}[0]
+            final fun <set-timeSource>(kotlin.time/TimeSource) // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.timeSource.<set-timeSource>|<set-timeSource>(kotlin.time.TimeSource){}[0]
+
+        final fun build(): io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder.build|build(){}[0]
+    }
+
+    final object Companion { // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Companion|null[0]
+        final val Default // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Companion.Default|{}Default[0]
+            final fun <get-Default>(): io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Companion.Default.<get-Default>|<get-Default>(){}[0]
+    }
+}
+
+final class io.github.citytexi.necto.networkinterceptor/NetworkInterceptorCore : kotlin/AutoCloseable { // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorCore|null[0]
+    constructor <init>(io.github.citytexi.necto.networkinterceptor/RuleStorage, io.github.citytexi.necto.networkinterceptor/ConnectionState) // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorCore.<init>|<init>(io.github.citytexi.necto.networkinterceptor.RuleStorage;io.github.citytexi.necto.networkinterceptor.ConnectionState){}[0]
+    constructor <init>(io.github.citytexi.necto.networkinterceptor/RuleStorage, io.github.citytexi.necto.networkinterceptor/ConnectionState, io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig) // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorCore.<init>|<init>(io.github.citytexi.necto.networkinterceptor.RuleStorage;io.github.citytexi.necto.networkinterceptor.ConnectionState;io.github.citytexi.necto.networkinterceptor.NetworkInterceptorConfig){}[0]
+
+    final val handlers // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorCore.handlers|{}handlers[0]
+        final fun <get-handlers>(): io.github.citytexi.necto.networkinterceptor/InterceptorHandlers // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorCore.handlers.<get-handlers>|<get-handlers>(){}[0]
+    final val logger // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorCore.logger|{}logger[0]
+        final fun <get-logger>(): io.github.citytexi.necto.networkinterceptor/InterceptorLogger // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorCore.logger.<get-logger>|<get-logger>(){}[0]
+
+    final fun close() // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorCore.close|close(){}[0]
+    final fun endCall(kotlin/String, io.github.citytexi.necto.networkinterceptor/CallOutcome) // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorCore.endCall|endCall(kotlin.String;io.github.citytexi.necto.networkinterceptor.CallOutcome){}[0]
+    final fun isPassThrough(kotlin/String): kotlin/Boolean // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorCore.isPassThrough|isPassThrough(kotlin.String){}[0]
+    final fun issuePassThroughToken(kotlin/String): kotlin/String // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorCore.issuePassThroughToken|issuePassThroughToken(kotlin.String){}[0]
+    final suspend fun beginCall(kotlin/String, io.github.citytexi.necto.networkinterceptor/RequestHead): io.github.citytexi.necto.networkinterceptor/RequestStep // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorCore.beginCall|beginCall(kotlin.String;io.github.citytexi.necto.networkinterceptor.RequestHead){}[0]
+    final suspend fun provideRequestBody(kotlin/String, io.github.citytexi.necto.networkinterceptor/CapturedBody): io.github.citytexi.necto.networkinterceptor/RequestDecision // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorCore.provideRequestBody|provideRequestBody(kotlin.String;io.github.citytexi.necto.networkinterceptor.CapturedBody){}[0]
+    final suspend fun provideResponseBody(kotlin/String, io.github.citytexi.necto.networkinterceptor/CapturedBody): io.github.citytexi.necto.networkinterceptor/ResponseDecision // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorCore.provideResponseBody|provideResponseBody(kotlin.String;io.github.citytexi.necto.networkinterceptor.CapturedBody){}[0]
+    final suspend fun provideResponseBodyUnavailable(kotlin/String, io.github.citytexi.necto.networkinterceptor/BodyPresence): io.github.citytexi.necto.networkinterceptor/ResponseDecision // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorCore.provideResponseBodyUnavailable|provideResponseBodyUnavailable(kotlin.String;io.github.citytexi.necto.networkinterceptor.BodyPresence){}[0]
+    final suspend fun receiveResponse(kotlin/String, io.github.citytexi.necto.networkinterceptor/ResponseHead): io.github.citytexi.necto.networkinterceptor/ResponseStep // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorCore.receiveResponse|receiveResponse(kotlin.String;io.github.citytexi.necto.networkinterceptor.ResponseHead){}[0]
+}
+
+final class io.github.citytexi.necto.networkinterceptor/RequestHead { // io.github.citytexi.necto.networkinterceptor/RequestHead|null[0]
+    final val body // io.github.citytexi.necto.networkinterceptor/RequestHead.body|{}body[0]
+        final fun <get-body>(): io.github.citytexi.necto.networkinterceptor/BodyPresence // io.github.citytexi.necto.networkinterceptor/RequestHead.body.<get-body>|<get-body>(){}[0]
+    final val headers // io.github.citytexi.necto.networkinterceptor/RequestHead.headers|{}headers[0]
+        final fun <get-headers>(): kotlin.collections/List<io.github.citytexi.necto.networkinterceptor/Header> // io.github.citytexi.necto.networkinterceptor/RequestHead.headers.<get-headers>|<get-headers>(){}[0]
+    final val method // io.github.citytexi.necto.networkinterceptor/RequestHead.method|{}method[0]
+        final fun <get-method>(): kotlin/String // io.github.citytexi.necto.networkinterceptor/RequestHead.method.<get-method>|<get-method>(){}[0]
+    final val url // io.github.citytexi.necto.networkinterceptor/RequestHead.url|{}url[0]
+        final fun <get-url>(): kotlin/String // io.github.citytexi.necto.networkinterceptor/RequestHead.url.<get-url>|<get-url>(){}[0]
+
+    final fun toBuilder(): io.github.citytexi.necto.networkinterceptor/RequestHead.Builder // io.github.citytexi.necto.networkinterceptor/RequestHead.toBuilder|toBuilder(){}[0]
+
+    final class Builder { // io.github.citytexi.necto.networkinterceptor/RequestHead.Builder|null[0]
+        constructor <init>() // io.github.citytexi.necto.networkinterceptor/RequestHead.Builder.<init>|<init>(){}[0]
+        constructor <init>(io.github.citytexi.necto.networkinterceptor/RequestHead) // io.github.citytexi.necto.networkinterceptor/RequestHead.Builder.<init>|<init>(io.github.citytexi.necto.networkinterceptor.RequestHead){}[0]
+
+        final var body // io.github.citytexi.necto.networkinterceptor/RequestHead.Builder.body|{}body[0]
+            final fun <get-body>(): io.github.citytexi.necto.networkinterceptor/BodyPresence? // io.github.citytexi.necto.networkinterceptor/RequestHead.Builder.body.<get-body>|<get-body>(){}[0]
+            final fun <set-body>(io.github.citytexi.necto.networkinterceptor/BodyPresence?) // io.github.citytexi.necto.networkinterceptor/RequestHead.Builder.body.<set-body>|<set-body>(io.github.citytexi.necto.networkinterceptor.BodyPresence?){}[0]
+        final var headers // io.github.citytexi.necto.networkinterceptor/RequestHead.Builder.headers|{}headers[0]
+            final fun <get-headers>(): kotlin.collections/List<io.github.citytexi.necto.networkinterceptor/Header> // io.github.citytexi.necto.networkinterceptor/RequestHead.Builder.headers.<get-headers>|<get-headers>(){}[0]
+            final fun <set-headers>(kotlin.collections/List<io.github.citytexi.necto.networkinterceptor/Header>) // io.github.citytexi.necto.networkinterceptor/RequestHead.Builder.headers.<set-headers>|<set-headers>(kotlin.collections.List<io.github.citytexi.necto.networkinterceptor.Header>){}[0]
+        final var method // io.github.citytexi.necto.networkinterceptor/RequestHead.Builder.method|{}method[0]
+            final fun <get-method>(): kotlin/String? // io.github.citytexi.necto.networkinterceptor/RequestHead.Builder.method.<get-method>|<get-method>(){}[0]
+            final fun <set-method>(kotlin/String?) // io.github.citytexi.necto.networkinterceptor/RequestHead.Builder.method.<set-method>|<set-method>(kotlin.String?){}[0]
+        final var url // io.github.citytexi.necto.networkinterceptor/RequestHead.Builder.url|{}url[0]
+            final fun <get-url>(): kotlin/String? // io.github.citytexi.necto.networkinterceptor/RequestHead.Builder.url.<get-url>|<get-url>(){}[0]
+            final fun <set-url>(kotlin/String?) // io.github.citytexi.necto.networkinterceptor/RequestHead.Builder.url.<set-url>|<set-url>(kotlin.String?){}[0]
+
+        final fun build(): io.github.citytexi.necto.networkinterceptor/RequestHead // io.github.citytexi.necto.networkinterceptor/RequestHead.Builder.build|build(){}[0]
+    }
+}
+
+final class io.github.citytexi.necto.networkinterceptor/ResponseHead { // io.github.citytexi.necto.networkinterceptor/ResponseHead|null[0]
+    final val body // io.github.citytexi.necto.networkinterceptor/ResponseHead.body|{}body[0]
+        final fun <get-body>(): io.github.citytexi.necto.networkinterceptor/BodyPresence // io.github.citytexi.necto.networkinterceptor/ResponseHead.body.<get-body>|<get-body>(){}[0]
+    final val headers // io.github.citytexi.necto.networkinterceptor/ResponseHead.headers|{}headers[0]
+        final fun <get-headers>(): kotlin.collections/List<io.github.citytexi.necto.networkinterceptor/Header> // io.github.citytexi.necto.networkinterceptor/ResponseHead.headers.<get-headers>|<get-headers>(){}[0]
+    final val status // io.github.citytexi.necto.networkinterceptor/ResponseHead.status|{}status[0]
+        final fun <get-status>(): kotlin/Int // io.github.citytexi.necto.networkinterceptor/ResponseHead.status.<get-status>|<get-status>(){}[0]
+
+    final fun toBuilder(): io.github.citytexi.necto.networkinterceptor/ResponseHead.Builder // io.github.citytexi.necto.networkinterceptor/ResponseHead.toBuilder|toBuilder(){}[0]
+
+    final class Builder { // io.github.citytexi.necto.networkinterceptor/ResponseHead.Builder|null[0]
+        constructor <init>() // io.github.citytexi.necto.networkinterceptor/ResponseHead.Builder.<init>|<init>(){}[0]
+        constructor <init>(io.github.citytexi.necto.networkinterceptor/ResponseHead) // io.github.citytexi.necto.networkinterceptor/ResponseHead.Builder.<init>|<init>(io.github.citytexi.necto.networkinterceptor.ResponseHead){}[0]
+
+        final var body // io.github.citytexi.necto.networkinterceptor/ResponseHead.Builder.body|{}body[0]
+            final fun <get-body>(): io.github.citytexi.necto.networkinterceptor/BodyPresence? // io.github.citytexi.necto.networkinterceptor/ResponseHead.Builder.body.<get-body>|<get-body>(){}[0]
+            final fun <set-body>(io.github.citytexi.necto.networkinterceptor/BodyPresence?) // io.github.citytexi.necto.networkinterceptor/ResponseHead.Builder.body.<set-body>|<set-body>(io.github.citytexi.necto.networkinterceptor.BodyPresence?){}[0]
+        final var headers // io.github.citytexi.necto.networkinterceptor/ResponseHead.Builder.headers|{}headers[0]
+            final fun <get-headers>(): kotlin.collections/List<io.github.citytexi.necto.networkinterceptor/Header> // io.github.citytexi.necto.networkinterceptor/ResponseHead.Builder.headers.<get-headers>|<get-headers>(){}[0]
+            final fun <set-headers>(kotlin.collections/List<io.github.citytexi.necto.networkinterceptor/Header>) // io.github.citytexi.necto.networkinterceptor/ResponseHead.Builder.headers.<set-headers>|<set-headers>(kotlin.collections.List<io.github.citytexi.necto.networkinterceptor.Header>){}[0]
+        final var status // io.github.citytexi.necto.networkinterceptor/ResponseHead.Builder.status|{}status[0]
+            final fun <get-status>(): kotlin/Int? // io.github.citytexi.necto.networkinterceptor/ResponseHead.Builder.status.<get-status>|<get-status>(){}[0]
+            final fun <set-status>(kotlin/Int?) // io.github.citytexi.necto.networkinterceptor/ResponseHead.Builder.status.<set-status>|<set-status>(kotlin.Int?){}[0]
+
+        final fun build(): io.github.citytexi.necto.networkinterceptor/ResponseHead // io.github.citytexi.necto.networkinterceptor/ResponseHead.Builder.build|build(){}[0]
+    }
+}
+
+final const val io.github.citytexi.necto.networkinterceptor/BODY_CAPTURE_LIMIT // io.github.citytexi.necto.networkinterceptor/BODY_CAPTURE_LIMIT|{}BODY_CAPTURE_LIMIT[0]
+    final fun <get-BODY_CAPTURE_LIMIT>(): kotlin/Int // io.github.citytexi.necto.networkinterceptor/BODY_CAPTURE_LIMIT.<get-BODY_CAPTURE_LIMIT>|<get-BODY_CAPTURE_LIMIT>(){}[0]
+final const val io.github.citytexi.necto.networkinterceptor/INPUT_BYTE_LIMIT // io.github.citytexi.necto.networkinterceptor/INPUT_BYTE_LIMIT|{}INPUT_BYTE_LIMIT[0]
+    final fun <get-INPUT_BYTE_LIMIT>(): kotlin/Int // io.github.citytexi.necto.networkinterceptor/INPUT_BYTE_LIMIT.<get-INPUT_BYTE_LIMIT>|<get-INPUT_BYTE_LIMIT>(){}[0]
+final const val io.github.citytexi.necto.networkinterceptor/PASS_THROUGH_HEADER // io.github.citytexi.necto.networkinterceptor/PASS_THROUGH_HEADER|{}PASS_THROUGH_HEADER[0]
+    final fun <get-PASS_THROUGH_HEADER>(): kotlin/String // io.github.citytexi.necto.networkinterceptor/PASS_THROUGH_HEADER.<get-PASS_THROUGH_HEADER>|<get-PASS_THROUGH_HEADER>(){}[0]
+final const val io.github.citytexi.necto.networkinterceptor/PLUGIN_ID // io.github.citytexi.necto.networkinterceptor/PLUGIN_ID|{}PLUGIN_ID[0]
+    final fun <get-PLUGIN_ID>(): kotlin/String // io.github.citytexi.necto.networkinterceptor/PLUGIN_ID.<get-PLUGIN_ID>|<get-PLUGIN_ID>(){}[0]
+
+final fun io.github.citytexi.necto.networkinterceptor/CapturedBody(kotlin/Function1<io.github.citytexi.necto.networkinterceptor/CapturedBody.Builder, kotlin/Unit>): io.github.citytexi.necto.networkinterceptor/CapturedBody // io.github.citytexi.necto.networkinterceptor/CapturedBody|CapturedBody(kotlin.Function1<io.github.citytexi.necto.networkinterceptor.CapturedBody.Builder,kotlin.Unit>){}[0]
+final fun io.github.citytexi.necto.networkinterceptor/Header(kotlin/Function1<io.github.citytexi.necto.networkinterceptor/Header.Builder, kotlin/Unit>): io.github.citytexi.necto.networkinterceptor/Header // io.github.citytexi.necto.networkinterceptor/Header|Header(kotlin.Function1<io.github.citytexi.necto.networkinterceptor.Header.Builder,kotlin.Unit>){}[0]
+final fun io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig(kotlin/Function1<io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig.Builder, kotlin/Unit>): io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig // io.github.citytexi.necto.networkinterceptor/NetworkInterceptorConfig|NetworkInterceptorConfig(kotlin.Function1<io.github.citytexi.necto.networkinterceptor.NetworkInterceptorConfig.Builder,kotlin.Unit>){}[0]
+final fun io.github.citytexi.necto.networkinterceptor/RequestHead(kotlin/Function1<io.github.citytexi.necto.networkinterceptor/RequestHead.Builder, kotlin/Unit>): io.github.citytexi.necto.networkinterceptor/RequestHead // io.github.citytexi.necto.networkinterceptor/RequestHead|RequestHead(kotlin.Function1<io.github.citytexi.necto.networkinterceptor.RequestHead.Builder,kotlin.Unit>){}[0]
+final fun io.github.citytexi.necto.networkinterceptor/ResponseHead(kotlin/Function1<io.github.citytexi.necto.networkinterceptor/ResponseHead.Builder, kotlin/Unit>): io.github.citytexi.necto.networkinterceptor/ResponseHead // io.github.citytexi.necto.networkinterceptor/ResponseHead|ResponseHead(kotlin.Function1<io.github.citytexi.necto.networkinterceptor.ResponseHead.Builder,kotlin.Unit>){}[0]
+final fun io.github.citytexi.necto.networkinterceptor/normalizeUrl(kotlin/String): kotlin/String // io.github.citytexi.necto.networkinterceptor/normalizeUrl|normalizeUrl(kotlin.String){}[0]

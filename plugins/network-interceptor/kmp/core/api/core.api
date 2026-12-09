@@ -1,0 +1,342 @@
+public final class io/github/citytexi/necto/networkinterceptor/AbortReason {
+	public final fun getMessage ()Ljava/lang/String;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/AdapterApiKt {
+	public static final fun CapturedBody (Lkotlin/jvm/functions/Function1;)Lio/github/citytexi/necto/networkinterceptor/CapturedBody;
+	public static final fun Header (Lkotlin/jvm/functions/Function1;)Lio/github/citytexi/necto/networkinterceptor/Header;
+	public static final fun RequestHead (Lkotlin/jvm/functions/Function1;)Lio/github/citytexi/necto/networkinterceptor/RequestHead;
+	public static final fun ResponseHead (Lkotlin/jvm/functions/Function1;)Lio/github/citytexi/necto/networkinterceptor/ResponseHead;
+}
+
+public abstract interface class io/github/citytexi/necto/networkinterceptor/BodyChoice {
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/BodyChoice$None : io/github/citytexi/necto/networkinterceptor/BodyChoice {
+	public static final field INSTANCE Lio/github/citytexi/necto/networkinterceptor/BodyChoice$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/BodyChoice$Replaced : io/github/citytexi/necto/networkinterceptor/BodyChoice {
+	public final fun getBytes ()[B
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/BodyChoice$Unchanged : io/github/citytexi/necto/networkinterceptor/BodyChoice {
+	public static final field INSTANCE Lio/github/citytexi/necto/networkinterceptor/BodyChoice$Unchanged;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/BodyPresence : java/lang/Enum {
+	public static final field NONE Lio/github/citytexi/necto/networkinterceptor/BodyPresence;
+	public static final field NOT_READABLE Lio/github/citytexi/necto/networkinterceptor/BodyPresence;
+	public static final field READABLE Lio/github/citytexi/necto/networkinterceptor/BodyPresence;
+	public static final field STREAMING Lio/github/citytexi/necto/networkinterceptor/BodyPresence;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/citytexi/necto/networkinterceptor/BodyPresence;
+	public static fun values ()[Lio/github/citytexi/necto/networkinterceptor/BodyPresence;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/CallOutcome : java/lang/Enum {
+	public static final field CANCELLED Lio/github/citytexi/necto/networkinterceptor/CallOutcome;
+	public static final field COMPLETED Lio/github/citytexi/necto/networkinterceptor/CallOutcome;
+	public static final field FAILED Lio/github/citytexi/necto/networkinterceptor/CallOutcome;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/citytexi/necto/networkinterceptor/CallOutcome;
+	public static fun values ()[Lio/github/citytexi/necto/networkinterceptor/CallOutcome;
+}
+
+public abstract interface class io/github/citytexi/necto/networkinterceptor/CallReporter {
+	public abstract fun report (Lio/github/citytexi/necto/networkinterceptor/InterceptedCall;)V
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/CapturedBody {
+	public synthetic fun <init> (Lio/github/citytexi/necto/networkinterceptor/CapturedBody$Builder;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getByteCount ()J
+	public final fun getBytes ()[B
+	public final fun isTruncated ()Z
+	public final fun toBuilder ()Lio/github/citytexi/necto/networkinterceptor/CapturedBody$Builder;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/CapturedBody$Builder {
+	public fun <init> ()V
+	public fun <init> (Lio/github/citytexi/necto/networkinterceptor/CapturedBody;)V
+	public final fun build ()Lio/github/citytexi/necto/networkinterceptor/CapturedBody;
+	public final fun getByteCount ()Ljava/lang/Long;
+	public final fun getBytes ()[B
+	public final fun isTruncated ()Z
+	public final fun setByteCount (Ljava/lang/Long;)V
+	public final fun setBytes ([B)V
+	public final fun setTruncated (Z)V
+}
+
+public abstract interface class io/github/citytexi/necto/networkinterceptor/Clock {
+	public static final field Companion Lio/github/citytexi/necto/networkinterceptor/Clock$Companion;
+	public abstract fun nowEpochMilliseconds ()J
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/Clock$Companion {
+	public final fun getSystem ()Lio/github/citytexi/necto/networkinterceptor/Clock;
+}
+
+public abstract interface class io/github/citytexi/necto/networkinterceptor/ConnectionState {
+	public abstract fun isConnected ()Lkotlinx/coroutines/flow/StateFlow;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/FileRuleStorage : io/github/citytexi/necto/networkinterceptor/RuleStorage {
+	public static final field Companion Lio/github/citytexi/necto/networkinterceptor/FileRuleStorage$Companion;
+	public fun <init> (Ljava/io/File;)V
+	public fun preserveCorrupt ([BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun read (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun write ([BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/FileRuleStorage$Companion {
+	public final fun default (Landroid/content/Context;)Lio/github/citytexi/necto/networkinterceptor/FileRuleStorage;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/Header {
+	public synthetic fun <init> (Lio/github/citytexi/necto/networkinterceptor/Header$Builder;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getName ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/String;
+	public final fun toBuilder ()Lio/github/citytexi/necto/networkinterceptor/Header$Builder;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/Header$Builder {
+	public fun <init> ()V
+	public fun <init> (Lio/github/citytexi/necto/networkinterceptor/Header;)V
+	public final fun build ()Lio/github/citytexi/necto/networkinterceptor/Header;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/String;
+	public final fun setName (Ljava/lang/String;)V
+	public final fun setValue (Ljava/lang/String;)V
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/InterceptedCall {
+	public final fun getDurationMilliseconds ()Ljava/lang/Long;
+	public final fun getErrorSummary ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getMethod ()Ljava/lang/String;
+	public final fun getRequestBody ()Lio/github/citytexi/necto/networkinterceptor/CapturedBody;
+	public final fun getRequestHeaders ()Ljava/util/List;
+	public final fun getResponseBody ()Lio/github/citytexi/necto/networkinterceptor/CapturedBody;
+	public final fun getResponseHeaders ()Ljava/util/List;
+	public final fun getStartedAtMilliseconds ()J
+	public final fun getState ()Lio/github/citytexi/necto/networkinterceptor/InterceptedCall$State;
+	public final fun getStatus ()Ljava/lang/Integer;
+	public final fun getUrl ()Ljava/lang/String;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/InterceptedCall$State : java/lang/Enum {
+	public static final field COMPLETED Lio/github/citytexi/necto/networkinterceptor/InterceptedCall$State;
+	public static final field FAILED Lio/github/citytexi/necto/networkinterceptor/InterceptedCall$State;
+	public static final field STARTED Lio/github/citytexi/necto/networkinterceptor/InterceptedCall$State;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/citytexi/necto/networkinterceptor/InterceptedCall$State;
+	public static fun values ()[Lio/github/citytexi/necto/networkinterceptor/InterceptedCall$State;
+}
+
+public abstract interface class io/github/citytexi/necto/networkinterceptor/InterceptorHandlers {
+	public abstract fun interceptsObserve (Lkotlinx/serialization/json/JsonElement;)Lkotlinx/coroutines/flow/Flow;
+	public abstract fun interceptsResume (Lkotlinx/serialization/json/JsonElement;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun rulesList (Lkotlinx/serialization/json/JsonElement;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun rulesRemove (Lkotlinx/serialization/json/JsonElement;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun rulesSet (Lkotlinx/serialization/json/JsonElement;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class io/github/citytexi/necto/networkinterceptor/InterceptorLogger {
+	public static final field Companion Lio/github/citytexi/necto/networkinterceptor/InterceptorLogger$Companion;
+	public abstract fun log (Lio/github/citytexi/necto/networkinterceptor/InterceptorLogger$Level;Ljava/lang/String;)V
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/InterceptorLogger$Companion {
+	public final fun getNone ()Lio/github/citytexi/necto/networkinterceptor/InterceptorLogger;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/InterceptorLogger$Level : java/lang/Enum {
+	public static final field DEBUG Lio/github/citytexi/necto/networkinterceptor/InterceptorLogger$Level;
+	public static final field ERROR Lio/github/citytexi/necto/networkinterceptor/InterceptorLogger$Level;
+	public static final field INFO Lio/github/citytexi/necto/networkinterceptor/InterceptorLogger$Level;
+	public static final field WARN Lio/github/citytexi/necto/networkinterceptor/InterceptorLogger$Level;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/citytexi/necto/networkinterceptor/InterceptorLogger$Level;
+	public static fun values ()[Lio/github/citytexi/necto/networkinterceptor/InterceptorLogger$Level;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/InvalidInputException : java/lang/Exception {
+	public fun <init> (Ljava/lang/String;)V
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/LimitsKt {
+	public static final field BODY_CAPTURE_LIMIT I
+	public static final field INPUT_BYTE_LIMIT I
+	public static final field PASS_THROUGH_HEADER Ljava/lang/String;
+	public static final field PLUGIN_ID Ljava/lang/String;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/NetworkInterceptorConfig {
+	public static final field Companion Lio/github/citytexi/necto/networkinterceptor/NetworkInterceptorConfig$Companion;
+	public synthetic fun <init> (Lio/github/citytexi/necto/networkinterceptor/NetworkInterceptorConfig$Builder;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBreakpointTimeoutMilliseconds ()J
+	public final fun getClock ()Lio/github/citytexi/necto/networkinterceptor/Clock;
+	public final fun getLogger ()Lio/github/citytexi/necto/networkinterceptor/InterceptorLogger;
+	public final fun getReporter ()Lio/github/citytexi/necto/networkinterceptor/CallReporter;
+	public final fun getScope ()Lkotlinx/coroutines/CoroutineScope;
+	public final fun getStartupWaitMilliseconds ()J
+	public final fun getTimeSource ()Lkotlin/time/TimeSource;
+	public final fun toBuilder ()Lio/github/citytexi/necto/networkinterceptor/NetworkInterceptorConfig$Builder;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/NetworkInterceptorConfig$Builder {
+	public fun <init> ()V
+	public fun <init> (Lio/github/citytexi/necto/networkinterceptor/NetworkInterceptorConfig;)V
+	public final fun build ()Lio/github/citytexi/necto/networkinterceptor/NetworkInterceptorConfig;
+	public final fun getBreakpointTimeoutMilliseconds ()J
+	public final fun getClock ()Lio/github/citytexi/necto/networkinterceptor/Clock;
+	public final fun getLogger ()Lio/github/citytexi/necto/networkinterceptor/InterceptorLogger;
+	public final fun getReporter ()Lio/github/citytexi/necto/networkinterceptor/CallReporter;
+	public final fun getScope ()Lkotlinx/coroutines/CoroutineScope;
+	public final fun getStartupWaitMilliseconds ()J
+	public final fun getTimeSource ()Lkotlin/time/TimeSource;
+	public final fun setBreakpointTimeoutMilliseconds (J)V
+	public final fun setClock (Lio/github/citytexi/necto/networkinterceptor/Clock;)V
+	public final fun setLogger (Lio/github/citytexi/necto/networkinterceptor/InterceptorLogger;)V
+	public final fun setReporter (Lio/github/citytexi/necto/networkinterceptor/CallReporter;)V
+	public final fun setScope (Lkotlinx/coroutines/CoroutineScope;)V
+	public final fun setStartupWaitMilliseconds (J)V
+	public final fun setTimeSource (Lkotlin/time/TimeSource;)V
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/NetworkInterceptorConfig$Companion {
+	public final fun getDefault ()Lio/github/citytexi/necto/networkinterceptor/NetworkInterceptorConfig;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/NetworkInterceptorCore : java/lang/AutoCloseable {
+	public fun <init> (Lio/github/citytexi/necto/networkinterceptor/RuleStorage;Lio/github/citytexi/necto/networkinterceptor/ConnectionState;)V
+	public fun <init> (Lio/github/citytexi/necto/networkinterceptor/RuleStorage;Lio/github/citytexi/necto/networkinterceptor/ConnectionState;Lio/github/citytexi/necto/networkinterceptor/NetworkInterceptorConfig;)V
+	public final fun beginCall (Ljava/lang/String;Lio/github/citytexi/necto/networkinterceptor/RequestHead;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun close ()V
+	public final fun endCall (Ljava/lang/String;Lio/github/citytexi/necto/networkinterceptor/CallOutcome;)V
+	public final fun getHandlers ()Lio/github/citytexi/necto/networkinterceptor/InterceptorHandlers;
+	public final fun getLogger ()Lio/github/citytexi/necto/networkinterceptor/InterceptorLogger;
+	public final fun isPassThrough (Ljava/lang/String;)Z
+	public final fun issuePassThroughToken (Ljava/lang/String;)Ljava/lang/String;
+	public final fun provideRequestBody (Ljava/lang/String;Lio/github/citytexi/necto/networkinterceptor/CapturedBody;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun provideResponseBody (Ljava/lang/String;Lio/github/citytexi/necto/networkinterceptor/CapturedBody;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun provideResponseBodyUnavailable (Ljava/lang/String;Lio/github/citytexi/necto/networkinterceptor/BodyPresence;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun receiveResponse (Ljava/lang/String;Lio/github/citytexi/necto/networkinterceptor/ResponseHead;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class io/github/citytexi/necto/networkinterceptor/NetworkInterceptorInnerAdapter {
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/PlatformKt {
+	public static final fun NetworkInterceptorConfig (Lkotlin/jvm/functions/Function1;)Lio/github/citytexi/necto/networkinterceptor/NetworkInterceptorConfig;
+}
+
+public abstract interface class io/github/citytexi/necto/networkinterceptor/RequestDecision : io/github/citytexi/necto/networkinterceptor/RequestStep {
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/RequestDecision$Fail : io/github/citytexi/necto/networkinterceptor/RequestDecision {
+	public final fun getReason ()Lio/github/citytexi/necto/networkinterceptor/AbortReason;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/RequestDecision$Proceed : io/github/citytexi/necto/networkinterceptor/RequestDecision {
+	public final fun getBody ()Lio/github/citytexi/necto/networkinterceptor/BodyChoice;
+	public final fun getHead ()Lio/github/citytexi/necto/networkinterceptor/RequestHead;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/RequestDecision$Respond : io/github/citytexi/necto/networkinterceptor/RequestDecision {
+	public final fun getBytes ()[B
+	public final fun getHeaders ()Ljava/util/List;
+	public final fun getStatus ()I
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/RequestHead {
+	public synthetic fun <init> (Lio/github/citytexi/necto/networkinterceptor/RequestHead$Builder;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBody ()Lio/github/citytexi/necto/networkinterceptor/BodyPresence;
+	public final fun getHeaders ()Ljava/util/List;
+	public final fun getMethod ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/lang/String;
+	public final fun toBuilder ()Lio/github/citytexi/necto/networkinterceptor/RequestHead$Builder;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/RequestHead$Builder {
+	public fun <init> ()V
+	public fun <init> (Lio/github/citytexi/necto/networkinterceptor/RequestHead;)V
+	public final fun build ()Lio/github/citytexi/necto/networkinterceptor/RequestHead;
+	public final fun getBody ()Lio/github/citytexi/necto/networkinterceptor/BodyPresence;
+	public final fun getHeaders ()Ljava/util/List;
+	public final fun getMethod ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/lang/String;
+	public final fun setBody (Lio/github/citytexi/necto/networkinterceptor/BodyPresence;)V
+	public final fun setHeaders (Ljava/util/List;)V
+	public final fun setMethod (Ljava/lang/String;)V
+	public final fun setUrl (Ljava/lang/String;)V
+}
+
+public abstract interface class io/github/citytexi/necto/networkinterceptor/RequestStep {
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/RequestStep$NeedBody : io/github/citytexi/necto/networkinterceptor/RequestStep {
+	public static final field INSTANCE Lio/github/citytexi/necto/networkinterceptor/RequestStep$NeedBody;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class io/github/citytexi/necto/networkinterceptor/ResponseDecision : io/github/citytexi/necto/networkinterceptor/ResponseStep {
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/ResponseDecision$Deliver : io/github/citytexi/necto/networkinterceptor/ResponseDecision {
+	public final fun getBody ()Lio/github/citytexi/necto/networkinterceptor/BodyChoice;
+	public final fun getHead ()Lio/github/citytexi/necto/networkinterceptor/ResponseHead;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/ResponseDecision$Fail : io/github/citytexi/necto/networkinterceptor/ResponseDecision {
+	public final fun getReason ()Lio/github/citytexi/necto/networkinterceptor/AbortReason;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/ResponseHead {
+	public synthetic fun <init> (Lio/github/citytexi/necto/networkinterceptor/ResponseHead$Builder;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBody ()Lio/github/citytexi/necto/networkinterceptor/BodyPresence;
+	public final fun getHeaders ()Ljava/util/List;
+	public final fun getStatus ()I
+	public final fun toBuilder ()Lio/github/citytexi/necto/networkinterceptor/ResponseHead$Builder;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/ResponseHead$Builder {
+	public fun <init> ()V
+	public fun <init> (Lio/github/citytexi/necto/networkinterceptor/ResponseHead;)V
+	public final fun build ()Lio/github/citytexi/necto/networkinterceptor/ResponseHead;
+	public final fun getBody ()Lio/github/citytexi/necto/networkinterceptor/BodyPresence;
+	public final fun getHeaders ()Ljava/util/List;
+	public final fun getStatus ()Ljava/lang/Integer;
+	public final fun setBody (Lio/github/citytexi/necto/networkinterceptor/BodyPresence;)V
+	public final fun setHeaders (Ljava/util/List;)V
+	public final fun setStatus (Ljava/lang/Integer;)V
+}
+
+public abstract interface class io/github/citytexi/necto/networkinterceptor/ResponseStep {
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/ResponseStep$NeedBody : io/github/citytexi/necto/networkinterceptor/ResponseStep {
+	public static final field INSTANCE Lio/github/citytexi/necto/networkinterceptor/ResponseStep$NeedBody;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class io/github/citytexi/necto/networkinterceptor/RuleStorage {
+	public fun preserveCorrupt ([BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun read (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun write ([BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/UrlNormalizerKt {
+	public static final fun normalizeUrl (Ljava/lang/String;)Ljava/lang/String;
+}
+
