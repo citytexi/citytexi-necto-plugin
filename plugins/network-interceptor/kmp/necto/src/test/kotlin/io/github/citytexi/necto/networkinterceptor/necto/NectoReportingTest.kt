@@ -13,6 +13,7 @@ import io.github.citytexi.necto.networkinterceptor.RequestDecision
 import io.github.citytexi.necto.networkinterceptor.RequestHead
 import io.github.citytexi.necto.networkinterceptor.ResponseDecision
 import io.github.citytexi.necto.networkinterceptor.ResponseHead
+import io.github.citytexi.necto.networkinterceptor.ResponseStep
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -190,5 +191,105 @@ class NectoReportingTest {
             plugin.core.endCall("c1", CallOutcome.COMPLETED)
             assertEquals(2, own.size)
             assertEquals(own.map { it.id }, reporting.records.map { it.id })
+        }
+
+    @Test fun recordCarriesEveryFieldOfTheInterceptedCall() =
+        runTest {
+            val reporting = RecordingReporting()
+            val own = mutableListOf<InterceptedCall>()
+            val plugin =
+                NetworkInterceptorPlugin(
+                    storage = MemoryRuleStorage(),
+                    connection = { FakeConnection(true) },
+                    config =
+                        NetworkInterceptorConfig {
+                            startupWaitMilliseconds = 0
+                            scope = backgroundScope
+                            reporter =
+                                object : CallReporter {
+                                    override fun report(call: InterceptedCall) {
+                                        own += call
+                                    }
+                                }
+                        },
+                    reporting = reporting,
+                    defaultLogger = InterceptorLogger.None,
+                )
+            val replacement = """{"encoding":"utf8","data":"{\"req\":1}"}"""
+            plugin.core.handlers.rulesSet(
+                json(
+                    """{"rule":{"id":"m","enabled":true,"match":{"url":{"type":"glob","value":"*"}},
+                "action":{"type":"modify","target":"request","operations":[
+                {"op":"setHeader","name":"X-Req","value":"a"},
+                {"op":"setHeader","name":"Content-Type","value":"application/json"},
+                {"op":"replaceBody","body":$replacement}]}}}""",
+                ),
+            )
+            plugin.core.handlers.rulesSet(
+                json(
+                    """{"rule":{"id":"k","enabled":true,"match":{"url":{"type":"glob","value":"*"}},
+                "action":{"type":"mock","response":{"status":201,
+                "headers":[{"name":"Content-Type","value":"text/plain"},{"name":"X-Res","value":"b"}],
+                "body":{"encoding":"utf8","data":"{\"a\":1}"}}}}}""",
+                ),
+            )
+            // A response rule that reads the body makes the core ask for it, so the call reports a response body.
+            plugin.core.handlers.rulesSet(
+                json(
+                    """{"rule":{"id":"p","enabled":true,"match":{"url":{"type":"glob","value":"*"}},
+                "action":{"type":"modify","target":"response","operations":[
+                {"op":"patchJson","patch":[{"op":"replace","path":"/a","value":2}]}]}}}""",
+                ),
+            )
+            val head =
+                RequestHead {
+                    method = "POST"
+                    url = "https://api.example.com/orders"
+                    body = BodyPresence.NONE
+                }
+            val respond = assertIs<RequestDecision.Respond>(plugin.core.beginCall("c1", head))
+            val responseHead =
+                ResponseHead {
+                    status = respond.status
+                    headers = respond.headers
+                    body = BodyPresence.READABLE
+                }
+            assertIs<ResponseStep.NeedBody>(plugin.core.receiveResponse("c1", responseHead))
+            val bytes = respond.bytes!!
+            assertIs<ResponseDecision.Deliver>(
+                plugin.core.provideResponseBody(
+                    "c1",
+                    CapturedBody {
+                        this.bytes = bytes
+                        byteCount = bytes.size.toLong()
+                    },
+                ),
+            )
+            plugin.core.endCall("c1", CallOutcome.COMPLETED)
+
+            val call = own.last()
+            val record = reporting.records.last()
+            assertEquals(InterceptedCall.State.COMPLETED, call.state)
+            assertEquals(call.id, record.id)
+            assertEquals(call.method, record.method)
+            assertEquals(call.url, record.url)
+            assertEquals(call.startedAtMilliseconds.toDouble(), record.startedAtMilliseconds)
+            assertEquals(NectoNetworkRecord.State.COMPLETED, record.state)
+            assertEquals(call.status, record.statusCode)
+            assertEquals(call.durationMilliseconds?.toDouble(), record.durationMilliseconds)
+            assertEquals(call.responseBody?.byteCount, record.responseByteCount)
+            assertEquals(call.errorSummary, record.errorSummary)
+            assertEquals(call.requestHeaders.toHeaderMap(), record.requestHeaders)
+            assertEquals(call.responseHeaders.toHeaderMap(), record.responseHeaders)
+            assertEquals(call.requestBody?.bytes?.decodeToString(), record.requestBody?.text)
+            assertEquals(call.responseBody?.bytes?.decodeToString(), record.responseBody?.text)
+            // Inputs differ from each other, so a swapped field is caught.
+            assertEquals(201, record.statusCode)
+            assertEquals("a", record.requestHeaders["X-Req"])
+            assertEquals("b", record.responseHeaders["X-Res"])
+            assertEquals("""{"req":1}""", record.requestBody?.text)
+            assertEquals("""{"a":2}""", record.responseBody?.text)
+            assertEquals("application/json", record.requestBody?.contentType)
+            assertEquals("text/plain", record.responseBody?.contentType)
         }
 }

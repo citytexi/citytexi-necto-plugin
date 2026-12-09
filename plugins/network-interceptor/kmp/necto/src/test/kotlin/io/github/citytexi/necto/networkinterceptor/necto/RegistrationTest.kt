@@ -6,6 +6,7 @@ import im.toss.necto.model.NectoBridgeError
 import im.toss.necto.model.NectoBridgeErrorCode
 import im.toss.necto.sdk.NectoHost
 import im.toss.necto.sdk.NectoSDK
+import io.github.citytexi.necto.networkinterceptor.InvalidInputException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -20,6 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class RegistrationTest {
@@ -77,6 +79,7 @@ class RegistrationTest {
                     sink.once.getValue(PREFIX + "rules.set").body(json("""{"rule":{"id":"","enabled":true}}"""))
                 }
             assertEquals(NectoBridgeErrorCode.INVALID_INPUT, error.code)
+            assertIs<InvalidInputException>(error.cause)
         }
 
     @Test fun rejectedObserveInputAnswersInvalidInput() =
@@ -88,6 +91,7 @@ class RegistrationTest {
                     sink.streams.getValue(PREFIX + "intercepts.observe").body(JsonArray(emptyList())) {}
                 }
             assertEquals(NectoBridgeErrorCode.INVALID_INPUT, error.code)
+            assertIs<InvalidInputException>(error.cause)
         }
 
     @Test fun acceptedInputIsAnsweredByTheCore() =
