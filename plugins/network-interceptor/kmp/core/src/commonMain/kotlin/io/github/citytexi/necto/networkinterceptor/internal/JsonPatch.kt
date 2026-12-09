@@ -5,10 +5,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-internal class PatchFailure(
-    message: String,
-) : Exception(message)
-
 /** RFC 6902 JSON Patch over immutable kotlinx trees. Any failure throws [PatchFailure]; nothing is partially applied. */
 internal object JsonPatch {
     fun apply(

@@ -6,41 +6,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-internal sealed interface BodyState {
-    object Absent : BodyState
-
-    class Bytes(
-        val bytes: ByteArray,
-        val isTruncated: Boolean,
-    ) : BodyState
-
-    object Streaming : BodyState
-
-    object NotReadable : BodyState
-
-    /** Body exists and is readable but was not buffered. Content operations on it are an engine bug. */
-    object NotCaptured : BodyState
-}
-
-internal class Message(
-    var status: Int?,
-    var headers: List<Header>,
-    var body: BodyState,
-) {
-    fun copy(): Message = Message(status, headers, body)
-}
-
-internal sealed interface OperationResult {
-    class Applied(
-        val message: Message,
-    ) : OperationResult
-
-    class Failed(
-        val reason: String,
-        val message: String,
-    ) : OperationResult
-}
-
 internal fun needsBodyContent(operations: JsonArray): Boolean =
     operations.any { ((it as? JsonObject)?.get("op") as? JsonPrimitive)?.content == "patchJson" }
 

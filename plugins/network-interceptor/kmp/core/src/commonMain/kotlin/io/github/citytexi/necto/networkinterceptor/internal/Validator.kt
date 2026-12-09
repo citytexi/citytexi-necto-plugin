@@ -17,13 +17,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
-/** What the validator needs to know about a paused intercept (contract section 7). */
-internal class PausedSnapshot(
-    val target: String,
-    val requestBodyEditable: Boolean,
-    val responseBodyEditable: Boolean,
-)
-
 /** Contract section 9: checks the schema validator of Necto cannot do, plus type safety for later code. */
 internal object Validator {
     fun serializedByteCount(element: JsonElement): Int = Json.encodeToString(JsonElement.serializer(), element).encodeToByteArray().size

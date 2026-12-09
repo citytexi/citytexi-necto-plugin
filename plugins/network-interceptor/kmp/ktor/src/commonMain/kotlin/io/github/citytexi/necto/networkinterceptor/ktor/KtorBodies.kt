@@ -2,8 +2,6 @@ package io.github.citytexi.necto.networkinterceptor.ktor
 
 import io.github.citytexi.necto.networkinterceptor.BODY_CAPTURE_LIMIT
 import io.github.citytexi.necto.networkinterceptor.CapturedBody
-import io.ktor.http.ContentType
-import io.ktor.http.Headers
 import io.ktor.http.content.OutgoingContent
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.copyTo
@@ -133,9 +131,3 @@ internal object KtorBodies {
             is OutgoingContent.NoContent, is OutgoingContent.ProtocolUpgrade -> null
         }
 }
-
-/** The content type and content-level headers a request body carries. */
-internal class BodyMeta(
-    val contentType: ContentType?,
-    val headers: Headers,
-)

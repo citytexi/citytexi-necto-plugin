@@ -9,35 +9,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 
-/** A rule plus its output-only state, as kept in the store and on disk. */
-internal class StoredRule(
-    val rule: JsonObject,
-    val hitCount: Long,
-    val lastHitAtMilliseconds: Long?,
-    val lastError: JsonObject?,
-    /** Unknown per-entry fields of the stored file, kept verbatim. */
-    val extra: JsonObject = JsonObject(emptyMap()),
-) {
-    val id: String get() = (rule["id"] as JsonPrimitive).content
-
-    /** Contract section 5: the rule merged with its output-only fields. */
-    fun toOutput(): JsonObject =
-        JsonObject(
-            LinkedHashMap<String, JsonElement>(rule).apply {
-                put("hitCount", JsonPrimitive(hitCount))
-                lastHitAtMilliseconds?.let { put("lastHitAtMilliseconds", JsonPrimitive(it)) }
-                lastError?.let { put("lastError", it) }
-            },
-        )
-}
-
-internal class DecodedStorage(
-    val formatVersion: Long,
-    val rules: List<StoredRule>,
-    /** Unknown top-level fields, kept verbatim. */
-    val extra: JsonObject,
-)
-
 /** Disk format (contract section 8): `{ "formatVersion": 1, "rules": [ { "rule", "hitCount", ... } ] }`. */
 internal object StorageFormat {
     const val CURRENT_VERSION = 1L

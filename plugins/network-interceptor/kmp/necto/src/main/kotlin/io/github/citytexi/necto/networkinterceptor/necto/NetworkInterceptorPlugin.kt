@@ -1,7 +1,6 @@
 package io.github.citytexi.necto.networkinterceptor.necto
 
 import android.content.Context
-import android.util.Log
 import im.toss.necto.plugins.NectoNetworkReporting
 import im.toss.necto.sdk.NectoHost
 import im.toss.necto.sdk.NectoPlugin
@@ -144,23 +143,5 @@ internal fun nectoConnection(
     val connected = status.map { host() != null }.stateIn(scope, SharingStarted.Eagerly, host() != null)
     return object : ConnectionState {
         override val isConnected: StateFlow<Boolean> = connected
-    }
-}
-
-internal object AndroidLogger : InterceptorLogger {
-    private const val TAG = "NetworkInterceptor"
-
-    override fun log(
-        level: InterceptorLogger.Level,
-        message: String,
-    ) {
-        val priority =
-            when (level) {
-                InterceptorLogger.Level.DEBUG -> Log.DEBUG
-                InterceptorLogger.Level.INFO -> Log.INFO
-                InterceptorLogger.Level.WARN -> Log.WARN
-                InterceptorLogger.Level.ERROR -> Log.ERROR
-            }
-        Log.println(priority, TAG, message)
     }
 }
