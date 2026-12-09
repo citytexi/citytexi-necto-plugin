@@ -62,20 +62,17 @@ internal fun applyOperations(
     for ((i, raw) in operations.withIndex()) {
         val op = raw as? JsonObject
         val name = op?.str("op")
-
-        fun unsupported(): OperationResult =
-            OperationResult.Failed("unsupportedOperation", "Unsupported or malformed operation at index $i: ${name ?: "?"}")
-        if (op == null || name == null) return unsupported()
+        if (op == null || name == null) return unsupported(i, name)
         when (name) {
             "setStatus" -> {
                 val p = op["value"] as? JsonPrimitive
                 val v = if (p == null || p.isString) null else p.content.toIntOrNull()
-                if (v == null || v !in 100..999) return unsupported()
+                if (v == null || v !in 100..999) return unsupported(i, name)
                 m.status = v
             }
             "setHeader" -> {
-                val hn = op.str("name") ?: return unsupported()
-                val hv = op.str("value") ?: return unsupported()
+                val hn = op.str("name") ?: return unsupported(i, name)
+                val hv = op.str("value") ?: return unsupported(i, name)
                 val key = asciiLower(hn)
                 m.headers = m.headers.filter { asciiLower(it.name) != key } +
                     Header {
@@ -84,24 +81,24 @@ internal fun applyOperations(
                     }
             }
             "removeHeader" -> {
-                val key = asciiLower(op.str("name") ?: return unsupported())
+                val key = asciiLower(op.str("name") ?: return unsupported(i, name))
                 m.headers = m.headers.filter { asciiLower(it.name) != key }
             }
             "replaceBody" -> {
-                val body = op["body"] as? JsonObject ?: return unsupported()
+                val body = op["body"] as? JsonObject ?: return unsupported(i, name)
                 val bytes =
                     try {
                         Validator.decodeBody(body)
                     } catch (e: InvalidInputException) {
-                        return unsupported()
+                        return unsupported(i, name)
                     }
                 m.body = BodyState.Bytes(bytes, isTruncated = false)
             }
             "patchJson" -> {
-                val patch = op["patch"] as? JsonArray ?: return unsupported()
+                val patch = op["patch"] as? JsonArray ?: return unsupported(i, name)
                 patchBody(m, patch)?.let { return it }
             }
-            else -> return unsupported()
+            else -> return unsupported(i, name)
         }
     }
     return OperationResult.Applied(m)
@@ -137,3 +134,9 @@ private fun patchBody(
     m.body = BodyState.Bytes(Json.encodeToString(JsonElement.serializer(), patched).encodeToByteArray(), isTruncated = false)
     return null
 }
+
+/** The failure for the operation at [index] whose `op` is [name] (null when missing or not a string). */
+private fun unsupported(
+    index: Int,
+    name: String?,
+): OperationResult = OperationResult.Failed("unsupportedOperation", "Unsupported or malformed operation at index $index: ${name ?: "?"}")
