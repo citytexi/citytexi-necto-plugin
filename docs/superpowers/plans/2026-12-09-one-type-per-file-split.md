@@ -91,7 +91,7 @@ core의 대상 파일은 모두 `commonMain`, ktor는 `commonMain`, necto는 `ma
    - 두 결과를 `collections.Counter`로 비교한다. 다르면 넘치는 줄과 모자라는 줄을 찍는다.
 2. **선언 위치.**
    - 원래 파일마다 BASE와 현재의 top-level 함수·프로퍼티 이름 집합을 뽑는다. 둘이 같아야 한다.
-   - BASE에서 뽑은 원래 파일별 이름 집합을 찍는다. 다음 6개 파일 중 하나라도 BASE 집합이 비면 실패로 끝낸다(정규식이 아무것도 못 맞추는 경우를 막는다): `AdapterApi.kt`, `Platform.kt`, `RuleOperations.kt`, `OperationSink.kt`, `NetworkInterceptorPlugin.kt`. `Platform.kt` 집합에는 `currentEpochMilliseconds`, `RuleOperations.kt` 집합에는 `needsBodyContent`가 있어야 한다.
+   - BASE에서 뽑은 원래 파일별 이름 집합을 찍는다. 다음 5개 파일 중 하나라도 BASE 집합이 비면 실패로 끝낸다(정규식이 아무것도 못 맞추는 경우를 막는다): `AdapterApi.kt`, `Platform.kt`, `RuleOperations.kt`, `OperationSink.kt`, `NetworkInterceptorPlugin.kt`. `Platform.kt` 집합에는 `currentEpochMilliseconds`, `RuleOperations.kt` 집합에는 `needsBodyContent`가 있어야 한다.
    - 뽑을 때는 다음 정규식을 0열에서 맞춘다.
      ```
      ^(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|internal|private|protected|expect|actual|inline|suspend|const|operator|infix)\s+)*(?:fun|val|var)\s+(?:<[^>]*>\s*)?(?:[\w.<>?, ]+\.)?(\w+)
