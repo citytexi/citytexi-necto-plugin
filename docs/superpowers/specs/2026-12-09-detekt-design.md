@@ -13,7 +13,7 @@
 - 저장소 루트 `config/detekt/detekt.yml`. `buildUponDefaultConfig = true`로 detekt 기본값 위에 저장소 규칙과 맞추는 값만 적는다. 지금은 `style.MaxLineLength.maxLineLength: 140`(`.editorconfig`의 `max_line_length`) 하나다.
 - kmp의 모든 모듈(`core`, `ktor`, `necto`, `konsist`, 이후 추가 모듈)이 detekt 검사를 받고, 각 모듈 `check`가 detekt를 돈다.
 - 분석 대상은 각 모듈의 Kotlin 소스셋 전부다: `commonMain`, `commonTest`, `androidMain`, `androidUnitTest`, `iosMain`, `iosTest`(KMP), `main`, `test`(Android·JVM).
-- 기존 코드의 지적 241건(스파이크 측정, 아래 표)을 코드 수정으로 0건으로 만든다.
+- 기존 코드의 지적 258건(지연 소스셋 수집으로 다시 잰 스파이크 값. 첫 스파이크의 241건은 소스셋을 즉시 읽어 `androidMain`·`iosMain`·`necto`를 빠뜨린 값이다)을 코드 수정으로 0건으로 만든다. 아래 표의 건수는 첫 스파이크 기준이며, 추가 17건은 같은 규칙들(SwallowedException 7, LongParameterList 2, UseCheckOrError 2, MagicNumber 2, NestedBlockDepth 1, ReturnCount 1, TooGenericExceptionCaught 1, MatchingDeclarationName 1)이다.
 - 공개 API(이름, 시그니처, JVM 바이너리)가 바뀌지 않는다.
 
 ## 비목표
