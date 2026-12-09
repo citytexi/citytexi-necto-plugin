@@ -11,7 +11,7 @@
 ## 목표
 
 - 아래 표의 항목마다 고치거나, 고치지 않는 이유를 PR 본문에 적는다.
-- 배포 코드 동작이 바뀌지 않는다. 바뀌는 배포 코드는 `internal` 선언의 이름·위치와 KDoc뿐이다.
+- 배포 코드 동작이 바뀌지 않는다. 바뀌는 배포 코드는 `internal` 선언의 이름·위치, KDoc과 주석, 9번의 가시성 하나(`private` → `internal`)뿐이다.
 - 공개 API 덤프(`*/api/*.api`, `*/api/*.klib.api`) diff가 0이다. `apiDump`는 돌리지 않는다.
 - 새 파일은 파일당 top-level 타입 하나, 파일 이름 = 타입 이름(`OneTypePerFileRulesTest`).
 - `plugins/network-interceptor/kmp`에서 `./gradlew ktlintFormat` 뒤 `./gradlew check`가 통과한다.
@@ -25,7 +25,7 @@
 ## 실패로 보는 경우
 
 - 덤프 diff가 생기거나 테스트 수가 줄어든다.
-- 리팩터링하며 `private`을 넓히거나, 새 상호 참조를 만든다.
+- 리팩터링하며 `private`을 넓히거나, 새 상호 참조를 만든다. 예외는 9번 하나다: `FIRST_NON_ASCII`를 같은 모듈의 `internal object` 안에서 `internal`로 넓히고, 이미 있는 참조 방향(`HttpUrlSyntax`→`IdnHostSyntax`)으로만 쓴다. 중복을 없애는 데 다른 방법(새 top-level 상수 파일)은 facade 클래스를 하나 늘리기 때문이다.
 
 ## 항목별 설계
 
@@ -35,10 +35,10 @@
 | 2 | `RuleActions.of` 매개변수 `type`/`target`이 같은 이름의 함수를 가림 | `core/.../internal/RuleActions.kt` | 매개변수를 `actionType`, `actionTarget`으로 바꾼다. 호출부 3곳(`MockStage`, `ModifyStage`, `BreakpointStage`)은 위치 인수라 그대로다 |
 | 3 | `runCatchingNonFatal` KDoc에 파싱 용도 없음 | `core/.../internal/NonFatal.kt`, `ktor/.../NonFatal.kt` | KDoc에 한 줄 더한다: 실패 타입을 좁힌 파싱(Base64, JSON, UTF-8, Ktor `ContentType`)에도 쓰고, 호출부가 기대한 타입만 처리하고 나머지는 다시 던진다 |
 | 4 | `NectoBridgeError` cause 단언 없음 | `necto/.../OperationSink.kt:93`, `RegistrationTest.kt` | `RegistrationTest`의 INVALID_INPUT 테스트 두 개에 `assertIs<InvalidInputException>(error.cause)`를 더한다. Necto가 생성자에서 cause를 설정하게 바뀌면 `initCause`가 `IllegalStateException`을 던져 이 테스트가 깨진다 |
-| 5 | `toNectoRecord` 필드 연결 끝에서 끝 테스트 없음 | `necto/.../NectoReporting.kt`, `NectoReportingTest.kt` | 플러그인으로 실제 호출을 한 번 돌려, config `reporter`가 받은 `InterceptedCall`과 Necto가 받은 `NectoNetworkRecord`를 필드마다 비교하는 테스트를 더한다. 요청 본문·응답 본문·상태·헤더가 모두 서로 다른 값이 되게 규칙(요청 `replaceBody`·`setHeader`, 응답 mock)을 둔다 |
+| 5 | `toNectoRecord` 필드 연결 끝에서 끝 테스트 없음 | `necto/.../NectoReporting.kt`, `NectoReportingTest.kt` | `NetworkInterceptorPlugin`(Ktor 엔진 없이 `core.beginCall`·`receiveResponse`·`endCall`을 직접 부름, 기존 `pluginReportsHitCallsToTheNetworkPanel`과 같은 방식)으로 호출을 한 번 돌려, config `reporter`가 받은 `InterceptedCall`과 Necto가 받은 `NectoNetworkRecord`를 필드마다 비교하는 테스트를 더한다. 요청 본문·응답 본문·상태·헤더가 모두 서로 다른 값이 되게 규칙(요청 `replaceBody`·`setHeader`, 응답 mock)을 둔다 |
 | 6 | `BreakpointStage`의 `ensureActive()` 확인 테스트 없음 | `core/.../internal/BreakpointStage.kt:86` | 고치지 않는다(코드 유지, 주석 보강). 아래 "판단" 참고 |
 | 7 | `RuleFileWriter`↔`RuleStore` 상호 참조 | `RuleFileWriter.kt:30`, `:43`, `RuleStore.kt:201` | `SAVE_DEBOUNCE_MILLISECONDS`를 `RuleFileWriter`의 companion으로 옮긴다. 쓰는 쪽이 정의를 갖고, `RuleStore`→`RuleFileWriter` 한 방향만 남는다. `RuleStoreTest`는 새 위치를 참조한다 |
-| 8 | `Validator`↔`OperationRules` 상호 호출 | `Validator.kt:97`, `OperationRules.kt:38` | `Validator.decodeBody`를 새 `internal object BodyDecoder`(`BodyDecoder.kt`)의 `decode`로 옮긴다. `Validator`·`OperationRules`·`MockStage`·`CallJson`·`RuleOperations`가 `BodyDecoder`를 부른다. `Validator`→`OperationRules`→`BodyDecoder` 한 방향이 된다. `ValidatorTest`의 `decodeBody` 단언은 `BodyDecoder.decode`로 바꾼다 |
+| 8 | `Validator`↔`OperationRules` 상호 호출 | `Validator.kt:97`, `OperationRules.kt:38` | `Validator.decodeBody`를 새 `internal object BodyDecoder`(`BodyDecoder.kt`)의 `decode`로 옮긴다. `Validator`·`OperationRules`·`MockStage`·`CallJson`·`RuleOperations`가 `BodyDecoder`를 부른다. 참조는 `Validator`→{`OperationRules`, `BodyDecoder`}, `OperationRules`→`BodyDecoder`가 되고, `BodyDecoder`는 `JsonFields`와 `runCatchingNonFatal`에만 기댄다. 순환이 없다. `ValidatorTest`의 `decodeBody` 단언은 `BodyDecoder.decode`로 바꾼다 |
 | 9 | `FIRST_NON_ASCII` 중복 | `HttpUrlSyntax.kt:13`, `IdnHostSyntax.kt:13` | `IdnHostSyntax`의 것을 `private`에서 `internal`로 바꾸고 `HttpUrlSyntax`는 `IdnHostSyntax.FIRST_NON_ASCII`를 쓴다. `HttpUrlSyntax`→`IdnHostSyntax` 참조는 이미 있어(`isIdnHost`) 새 방향이 생기지 않는다 |
 | 10 | `clock.clock` | `CallClock.kt`, `Engine.kt:56` | `CallClock.clock`을 `wallClock`으로 바꾼다(`clock.wallClock.nowEpochMilliseconds()`) |
 | 11 | 늘 참인 단언 | `EngineConditionsTest.kt:164` | `job.cancel()` 직후 `isCancelled`는 늘 참이다. `assertTrue(job.isCompleted)`로 바꿔, 취소가 실제로 끝까지 전파돼 job이 끝났는지 본다. 같은 꼴인 `BreakpointQueueTest.kt:372`도 같이 고친다 |
@@ -71,7 +71,16 @@
 ## 검증
 
 - `./gradlew ktlintFormat`, `./gradlew check`(ktlint, detekt, Konsist, apiCheck, 모든 테스트).
-- 새로 더한 단언이 실제로 실패할 수 있는지 한 번씩 확인하고 되돌린다(커밋하지 않음): 4번(`initCause` 줄 삭제), 5번(`toNectoRecord`에서 두 필드 바꿔치기), 11번(`isCompleted`가 끝나지 않는 job에서 거짓인지).
+- 새로 더한 단언이 배포 코드 회귀를 잡는지 배포 코드를 한 번씩 변이해 확인하고 되돌린다(커밋하지 않음).
+  - 4번: `OperationSink.kt`에서 `.apply { initCause(e) }`를 지운다 → `RegistrationTest`의 cause 단언이 실패해야 한다.
+  - 5번: `NectoReporting.kt` `toNectoRecord`에서 `requestHeaders`와 `responseHeaders`(또는 `method`·`url`)를 바꿔 넘긴다 → 새 테스트가 실패해야 한다.
+  - 11번: `BreakpointStage.kt`의 `CancellationException` 처리에서 다시 던지는 대신 `withContext(NonCancellable) { awaitCancellation() }`로 매달리게 한다 → `EngineConditionsTest`의 `isCompleted` 단언이 실패해야 한다. `BreakpointQueue.pause`의 취소 처리에 같은 변이를 넣어 `BreakpointQueueTest`도 확인한다.
+- 테스트 수: develop `dfb1681`과 브랜치에서 각각 `./gradlew check` 뒤 `build/test-results/**/TEST-*.xml`의 `tests` 합계를 비교한다. 브랜치 값 ≥ develop 값이어야 한다.
+- 7–10번(동작이 같은 리팩터링)은 아래 기존 테스트가 지킨다. 각 테스트는 `check`에 들어 있다.
+  - 7번 저장 간격: `RuleStoreTest`(`advanceTimeBy(SAVE_DEBOUNCE_MILLISECONDS + 1)`의 저장 시점).
+  - 8번 본문 디코딩: `ValidatorTest`(`decodeBody` 경계와 base64), `RuleOperationsTest`(`replaceBody`), `EngineBodyTest`(resume 본문 편집), `EngineOrderTest`·`EngineConditionsTest`의 mock 규칙.
+  - 9번 비ASCII 판정: `ValidatorTest`의 IDN URL 케이스(`"\u00fc".repeat(57)` 등, `isAuthorityChar`의 `>= FIRST_NON_ASCII` 분기를 지난다).
+  - 10번 시작 시각: `EngineConditionsTest`의 `startedAtMilliseconds == BASE_TIME` 단언.
 - `git diff develop -- '*/api/*'`가 비어 있다.
 
 ## 다른 워커와 겹칠 수 있는 파일
