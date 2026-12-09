@@ -40,6 +40,14 @@ class OneTypePerFileRulesTest {
     }
 
     @Test
+    fun zeroTypeFixture() {
+        val file = fixture("NoTypes.kt")
+        assertEquals(emptyList(), topLevelTypes(file))
+        assertNull(typeCountViolation(file))
+        assertNull(fileNameViolation(file))
+    }
+
+    @Test
     fun productionFilesHaveAtMostOneTopLevelType() {
         val files = productionFiles()
         assertTrue(files.isNotEmpty(), "no production sources found, scope is wrong")
