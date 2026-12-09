@@ -92,9 +92,10 @@ class LocalFunctionRulesTest {
             }
             fun interface Callback { fun call() }
             class Member { fun member() = 1 }
+            fun `doesn't hide`() { run { fun afterQuote() = 4 } }
             """.trimIndent()
         val names = scanLocalFunctions("Fixture.kt", source).map { it.name }
-        assertEquals(listOf("inBody", "inLambda", "inObjectMember"), names, "unexpected scan result")
+        assertEquals(listOf("inBody", "inLambda", "inObjectMember", "afterQuote"), names, "unexpected scan result")
     }
 }
 
@@ -205,7 +206,10 @@ private fun stripCommentsAndStrings(source: String): String {
     var i = 0
     while (i < source.length) {
         val end = literalEnd(source, i)
-        if (end < 0) {
+        if (source[i] == '`') {
+            // A backticked name is kept as is; a quote inside it (`doesn't`) must not open a char literal.
+            i = backtickEnd(source, i)
+        } else if (end < 0) {
             i++
         } else {
             for (j in i until end) if (out[j] != '\n') out[j] = ' '
@@ -213,6 +217,16 @@ private fun stripCommentsAndStrings(source: String): String {
         }
     }
     return out.toString()
+}
+
+/** End (exclusive) of the backticked name starting at [start]; a name never spans lines. */
+private fun backtickEnd(
+    source: String,
+    start: Int,
+): Int {
+    val close = source.indexOf('`', start + 1)
+    val newline = source.indexOf('\n', start + 1).let { if (it < 0) source.length else it }
+    return if (close in 0 until newline) close + 1 else start + 1
 }
 
 /** End (exclusive) of the comment or literal starting at [start], or -1 when none starts there. */
