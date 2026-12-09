@@ -51,7 +51,7 @@ class ModuleImportRulesTest {
                 assertTrue(files.isNotEmpty(), "no $module sources found, scope is wrong")
                 files
                     .filterNot { declaresOwnModulePackage(module, it.packagee?.name.orEmpty()) }
-                    .map { "${it.projectPath}: package ${it.packagee?.name}" }
+                    .map { violation(it, "package ${it.packagee?.name}") }
             }
         assertTrue(violations.isEmpty(), "files declare another module's package:\n${violations.joinToString("\n")}")
     }
@@ -63,7 +63,7 @@ class ModuleImportRulesTest {
                 val files = productionFiles().filter { moduleOf(it.projectPath) == module }
                 assertTrue(files.isNotEmpty(), "no $module sources found, scope is wrong")
                 files.flatMap { file ->
-                    forbiddenImports(module, file.imports.map { it.name }).map { "${file.projectPath}: $it" }
+                    forbiddenImports(module, file.imports.map { it.name }).map { violation(file, it) }
                 }
             }
         assertTrue(violations.isEmpty(), "modules import packages they must not know:\n${violations.joinToString("\n")}")

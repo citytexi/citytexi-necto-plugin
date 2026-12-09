@@ -21,12 +21,14 @@ class OneTypePerFileRulesTest {
     fun countFixture() {
         val file = fixture("CountFixture.kt")
         assertEquals(listOf("Alpha", "Beta"), topLevelTypes(file).sorted())
-        assertNotNull(typeCountViolation(file))
+        val message = assertNotNull(typeCountViolation(file))
+        assertTrue(message.startsWith("konsist/src/fixture/kotlin/onetypeperfile/CountFixture.kt: "), message)
     }
 
     @Test
     fun nameFixtures() {
-        assertNotNull(fileNameViolation(fixture("NameNoCallables.kt")))
+        val message = assertNotNull(fileNameViolation(fixture("NameNoCallables.kt")))
+        assertTrue(message.startsWith("konsist/src/fixture/kotlin/onetypeperfile/NameNoCallables.kt: "), message)
         assertNotNull(fileNameViolation(fixture("NamePrivateOnly.kt")))
         assertNull(fileNameViolation(fixture("NameInternalFun.kt")))
         assertNull(fileNameViolation(fixture("NameExpectFun.kt")))
@@ -72,7 +74,7 @@ internal fun baseFileName(file: KoFileDeclaration): String = file.name.substring
 /** Violation text when [file] holds two or more non-private top-level types, else null. */
 internal fun typeCountViolation(file: KoFileDeclaration): String? {
     val types = topLevelTypes(file)
-    return if (types.size >= 2) "${file.projectPath}: ${types.joinToString()}" else null
+    return if (types.size >= 2) violation(file, types.joinToString()) else null
 }
 
 /** Violation text when [file] has one type, no top-level callables, and a name that differs from the type. */
@@ -81,7 +83,7 @@ internal fun fileNameViolation(file: KoFileDeclaration): String? {
     val base = baseFileName(file)
     val type = types.singleOrNull()
     return if (type != null && !hasTopLevelCallables(file) && base != type) {
-        "${file.projectPath}: file name $base != type $type"
+        violation(file, "file name $base != type $type")
     } else {
         null
     }

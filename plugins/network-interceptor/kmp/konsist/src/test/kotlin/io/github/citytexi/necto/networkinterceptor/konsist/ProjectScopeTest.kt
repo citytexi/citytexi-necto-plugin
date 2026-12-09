@@ -1,7 +1,9 @@
 package io.github.citytexi.necto.networkinterceptor.konsist
 
+import com.lemonappdev.konsist.api.Konsist
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -47,5 +49,23 @@ class ProjectScopeTest {
     fun moduleIsFirstSegment() {
         assertEquals("core", moduleOf("/core/src/commonMain/kotlin/A.kt"))
         assertEquals("necto", moduleOf("necto/src/main/kotlin/A.kt"))
+    }
+
+    @Test
+    fun relativePathDropsLeadingSlash() {
+        assertEquals("core/src/commonMain/kotlin/A.kt", relativePath("/core/src/commonMain/kotlin/A.kt"))
+        assertEquals("core/src/commonMain/kotlin/A.kt", relativePath("core/src/commonMain/kotlin/A.kt"))
+    }
+
+    @Test
+    fun projectRootFailsWithCauseWhenScopeIsEmpty() {
+        val e = assertFailsWith<IllegalStateException> { projectRoot(emptyList()) }
+        assertEquals("Konsist found no Kotlin files under the project, scope is wrong", e.message)
+    }
+
+    @Test
+    fun violationPrefixesRelativePath() {
+        val file = Konsist.scopeFromFile("konsist/src/fixture/kotlin/onetypeperfile/Matching.kt").files.single()
+        assertEquals("konsist/src/fixture/kotlin/onetypeperfile/Matching.kt: detail", violation(file, "detail"))
     }
 }

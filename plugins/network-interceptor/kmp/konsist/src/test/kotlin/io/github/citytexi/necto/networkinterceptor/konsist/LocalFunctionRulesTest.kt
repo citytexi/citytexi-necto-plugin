@@ -143,7 +143,7 @@ private fun KoFunctionDeclaration.declarationSite(): FunctionSite {
     val startLine = location.substringBeforeLast(':').substringAfterLast(':').toInt()
     val code = stripCommentsAndStrings(text)
     val keyword = NAMED_FUN.find(code)?.range?.first ?: 0
-    return FunctionSite(containingFile.projectPath.trimStart('/'), startLine + code.lineAt(keyword) - 1, name)
+    return FunctionSite(containingFile.relativePath, startLine + code.lineAt(keyword) - 1, name)
 }
 
 /**
