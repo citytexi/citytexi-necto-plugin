@@ -182,7 +182,7 @@ git commit -m "refactor: core 공개 타입을 파일당 하나로 나눈다 (#2
 
 **Files:**
 - Modify: `core/src/commonMain/kotlin/io/github/citytexi/necto/networkinterceptor/internal/` 아래 원래 파일 7개
-- Create: 같은 디렉터리에 15개 파일. 위 표의 해당 줄을 따른다.
+- Create: 같은 디렉터리에 14개 파일. 위 표의 해당 줄을 따른다.
 
 **Interfaces:**
 - Consumes: Task 1 스크립트
