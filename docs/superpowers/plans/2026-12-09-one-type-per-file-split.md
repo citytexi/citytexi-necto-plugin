@@ -91,6 +91,7 @@ core의 대상 파일은 모두 `commonMain`, ktor는 `commonMain`, necto는 `ma
    - 두 결과를 `collections.Counter`로 비교한다. 다르면 넘치는 줄과 모자라는 줄을 찍는다.
 2. **선언 위치.**
    - 원래 파일마다 BASE와 현재의 top-level 함수·프로퍼티 이름 집합을 뽑는다. 둘이 같아야 한다.
+   - BASE에서 뽑은 원래 파일별 이름 집합을 찍는다. 다음 6개 파일 중 하나라도 BASE 집합이 비면 실패로 끝낸다(정규식이 아무것도 못 맞추는 경우를 막는다): `AdapterApi.kt`, `Platform.kt`, `RuleOperations.kt`, `OperationSink.kt`, `NetworkInterceptorPlugin.kt`. `Platform.kt` 집합에는 `currentEpochMilliseconds`, `RuleOperations.kt` 집합에는 `needsBodyContent`가 있어야 한다.
    - 뽑을 때는 다음 정규식을 0열에서 맞춘다.
      ```
      ^(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|internal|private|protected|expect|actual|inline|suspend|const|operator|infix)\s+)*(?:fun|val|var)\s+(?:<[^>]*>\s*)?(?:[\w.<>?, ]+\.)?(\w+)
@@ -114,7 +115,18 @@ Expected: exit 1. 새 파일 37개가 없다는 타입 위치 실패가 찍힌�
 
 Expected: 줄 다중집합 실패. `}` 한 줄이 넘친다고 찍힌다.
 
-확인한 뒤 `git checkout -- . && git clean -fd -- "plugins/network-interceptor/kmp"`로 되돌린다. 이 태스크는 커밋하지 않는다.
+확인한 뒤 `git checkout -- . && git clean -fd -- "plugins/network-interceptor/kmp"`로 되돌린다.
+
+- [ ] **Step 4: 선언 위치 비교가 top-level 함수 이동을 잡는지 확인한다**
+
+방법:
+1. `core/…/internal/RuleOperations.kt`의 `internal fun needsBodyContent` 선언(KDoc 포함)을 같은 디렉터리의 `NeedsBody.kt`로 옮긴다.
+2. 스크립트를 `MOVED`에 없는 새 파일도 줄 비교 after에 넣도록 이 확인 동안만 인자 `--extra core/…/internal/NeedsBody.kt`(전체 경로)를 받게 만든다. 인자 없이 돌리면 무시된다.
+3. `--extra`를 주고 스크립트를 돌린다.
+
+Expected: 선언 위치 실패. `RuleOperations.kt`에서 `needsBodyContent`가 빠졌다고 찍힌다.
+
+확인한 뒤 Step 3과 같은 명령으로 되돌린다. 이 태스크는 커밋하지 않는다.
 
 ---
 
@@ -149,6 +161,8 @@ Expected: 이 태스크의 20개 타입에 대해서는 실패가 없다. Task 3
 
 Run: `cd plugins/network-interceptor/kmp && ./gradlew ktlintFormat && ./gradlew check`
 Expected: `BUILD SUCCESSFUL`
+
+포맷 뒤 저장소 루트에서 검증 스크립트를 한 번 더 돌린다. Expected: Step 2와 같은 결과다. 다르면 `ktlintFormat`이 package·import·빈 줄이 아닌 줄을 바꾼 것이다. 이때는 바뀐 줄을 찍어 보고하고 멈춘다. 스크립트를 느슨하게 고치지 않는다.
 
 - [ ] **Step 4: 덤프 diff가 0인지 확인한다**
 
@@ -189,6 +203,8 @@ Expected: Task 4 대상 타입(`BodyMeta`, `RegistrarSink`, `AndroidLogger`)의 
 
 Run: `cd plugins/network-interceptor/kmp && ./gradlew ktlintFormat && ./gradlew check`
 Expected: `BUILD SUCCESSFUL`
+
+포맷 뒤 저장소 루트에서 검증 스크립트를 한 번 더 돌린다. Expected: Step 2와 같은 결과다. 다르면 `ktlintFormat`이 package·import·빈 줄이 아닌 줄을 바꾼 것이다. 이때는 바뀐 줄을 찍어 보고하고 멈춘다. 스크립트를 느슨하게 고치지 않는다.
 
 - [ ] **Step 4: 덤프 diff가 0인지 확인한다**
 
@@ -232,7 +248,9 @@ Expected: `OK`, exit 0
 - [ ] **Step 3: 포맷과 전체 검사를 돌린다**
 
 Run: `cd plugins/network-interceptor/kmp && ./gradlew ktlintFormat && ./gradlew check && ./gradlew :ktor:testDebugUnitTest -PktorTestVersion=3.6.2`
-Expected: 두 명령 모두 `BUILD SUCCESSFUL`
+Expected: 세 명령 모두 `BUILD SUCCESSFUL`
+
+포맷 뒤 저장소 루트에서 검증 스크립트를 한 번 더 돌린다. Expected: `OK`. 다르면 Task 2 Step 3과 같이 보고하고 멈춘다.
 
 - [ ] **Step 4: 덤프 diff가 0인지 확인한다**
 
