@@ -1,6 +1,7 @@
 package io.github.citytexi.necto.networkinterceptor
 
 import android.content.Context
+import io.github.citytexi.necto.networkinterceptor.internal.runCatchingNonFatal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -22,11 +23,11 @@ public class FileRuleStorage(
             file.absoluteFile.parentFile?.mkdirs()
             val temp = File(file.absolutePath + ".tmp")
             temp.writeBytes(bytes)
-            try {
-                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE)
-            } catch (e: AtomicMoveNotSupportedException) {
-                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
+            runCatchingNonFatal { Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE) }
+                .getOrElse { e ->
+                    if (e !is AtomicMoveNotSupportedException) throw e
+                    Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }
         }
     }
 

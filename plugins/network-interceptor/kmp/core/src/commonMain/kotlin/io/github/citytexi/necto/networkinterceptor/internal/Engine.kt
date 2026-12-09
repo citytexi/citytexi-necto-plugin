@@ -480,13 +480,8 @@ internal class Engine(
                 durationMilliseconds = if (isEnd) call.startMark.elapsedNow().inWholeMilliseconds else null,
                 errorSummary = errorSummary,
             )
-        try {
-            r.report(record)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            logger.log(InterceptorLogger.Level.ERROR, "call reporter failed: ${e.message}")
-        }
+        runCatchingNonFatal { r.report(record) }
+            .onFailure { e -> logger.log(InterceptorLogger.Level.ERROR, "call reporter failed: ${e.message}") }
     }
 
     private fun matchingRules(call: CallState): List<StoredRule> =
@@ -495,11 +490,8 @@ internal class Engine(
             if ((rule["enabled"] as? JsonPrimitive)?.booleanOrNull != true) return@filter false
             val match = rule["match"] as? JsonObject ?: return@filter false
             // A stored rule from another app version may be malformed: it simply does not match.
-            try {
-                ruleMatches(match, call.original.method, call.normalizedUrl)
-            } catch (e: IllegalArgumentException) {
-                false
-            }
+            runCatchingNonFatal { ruleMatches(match, call.original.method, call.normalizedUrl) }
+                .getOrElse { e -> if (e is IllegalArgumentException) false else throw e }
         }
 
     private fun action(rule: StoredRule): JsonObject? = rule.rule["action"] as? JsonObject

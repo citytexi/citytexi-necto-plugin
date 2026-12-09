@@ -87,11 +87,8 @@ internal fun applyOperations(
             "replaceBody" -> {
                 val body = op["body"] as? JsonObject ?: return unsupported(i, name)
                 val bytes =
-                    try {
-                        Validator.decodeBody(body)
-                    } catch (e: InvalidInputException) {
-                        return unsupported(i, name)
-                    }
+                    runCatchingNonFatal { Validator.decodeBody(body) }
+                        .getOrElse { e -> if (e is InvalidInputException) return unsupported(i, name) else throw e }
                 m.body = BodyState.Bytes(bytes, isTruncated = false)
             }
             "patchJson" -> {
@@ -110,7 +107,7 @@ private fun patchBody(
 ): OperationResult.Failed? {
     val bytes =
         when (val b = m.body) {
-            BodyState.NotCaptured -> throw IllegalStateException("patchJson needs buffered body but body was not captured")
+            BodyState.NotCaptured -> error("patchJson needs buffered body but body was not captured")
             BodyState.Streaming -> return OperationResult.Failed("streamingBody", "Body is streaming and was not read")
             BodyState.NotReadable -> return OperationResult.Failed("bodyNotReadable", "Adapter cannot read this body")
             BodyState.Absent -> return OperationResult.Failed("bodyNotJson", "No body to patch")
@@ -120,11 +117,8 @@ private fun patchBody(
             }
         }
     val doc =
-        try {
-            Json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true))
-        } catch (e: Exception) {
-            return OperationResult.Failed("bodyNotJson", "Body is not UTF-8 JSON")
-        }
+        runCatchingNonFatal { Json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)) }
+            .getOrElse { return OperationResult.Failed("bodyNotJson", "Body is not UTF-8 JSON") }
     val patched =
         try {
             JsonPatch.apply(doc, patch)

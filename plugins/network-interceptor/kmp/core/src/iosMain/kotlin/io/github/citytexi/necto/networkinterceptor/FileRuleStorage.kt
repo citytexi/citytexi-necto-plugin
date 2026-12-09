@@ -37,7 +37,7 @@ public class FileRuleStorage(
             memScoped {
                 val error = alloc<ObjCObjectVar<NSError?>>()
                 val data = NSData.dataWithContentsOfFile(path, options = 0u, error = error.ptr)
-                data?.toByteArray() ?: throw IllegalStateException("could not read $path: ${error.value?.localizedDescription}")
+                checkNotNull(data?.toByteArray()) { "could not read $path: ${error.value?.localizedDescription}" }
             }
         }
 
