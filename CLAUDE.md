@@ -45,7 +45,8 @@ Necto 플러그인은 `manifest.json`과 웹 에셋으로 이루어진다. 플�
 
 ## 금지 사항
 
-- `@Suppress`, detekt baseline, ktlint 규칙 비활성화로 검사를 우회하지 않는다.
+- `@Suppress`로 ktlint·detekt 규칙을 끄거나, detekt baseline, ktlint 규칙 비활성화로 정적 검사를 우회하지 않는다.
+- 컴파일러 경고 억제(`@Suppress("UNCHECKED_CAST")` 등)는 꼭 필요한 선언에만 좁게 두고 이유를 주석으로 남긴다.
 - Konsist 규칙(테스트)을 약화하거나 지우지 않는다.
 - 규칙이 막으면 코드 구조를 고친다. 규칙이 틀렸다고 보면 우회하지 말고 이슈로 올린다.
 
