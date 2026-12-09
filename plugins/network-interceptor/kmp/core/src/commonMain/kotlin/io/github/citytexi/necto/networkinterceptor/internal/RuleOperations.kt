@@ -136,5 +136,7 @@ private fun patchBody(
 }
 
 /** The failure for the operation at [index] whose `op` is [name] (null when missing or not a string). */
-private fun unsupported(index: Int, name: String?): OperationResult =
-    OperationResult.Failed("unsupportedOperation", "Unsupported or malformed operation at index $index: ${name ?: "?"}")
+private fun unsupported(
+    index: Int,
+    name: String?,
+): OperationResult = OperationResult.Failed("unsupportedOperation", "Unsupported or malformed operation at index $index: ${name ?: "?"}")
