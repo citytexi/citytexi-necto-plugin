@@ -12,23 +12,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.longOrNull
 
-/** A claim on one application of a rule (contract section 6). Valid only for the rule instance that issued it. */
-internal sealed class Reservation(
-    val ruleId: String,
-    internal val generation: Long,
-) {
-    /** The rule has no `remaining`: consuming only counts the hit. */
-    class Unlimited internal constructor(
-        ruleId: String,
-        generation: Long,
-    ) : Reservation(ruleId, generation)
-
-    class Limited internal constructor(
-        ruleId: String,
-        generation: Long,
-    ) : Reservation(ruleId, generation)
-}
-
 /**
  * Holds the rules in application order. Handlers and the engine read and update rules only through here.
  * One lock guards the list and the reservations; disk I/O runs outside it, through [RuleFileReader] and [RuleFileWriter].
