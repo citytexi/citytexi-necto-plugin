@@ -27,9 +27,9 @@ internal object RuleActions {
 
     fun of(
         call: CallState,
-        type: String,
-        target: Target?,
-    ): List<StoredRule> = call.rules.filter { type(it) == type && (target == null || target(it) == target) }
+        actionType: String,
+        actionTarget: Target?,
+    ): List<StoredRule> = call.rules.filter { type(it) == actionType && (actionTarget == null || target(it) == actionTarget) }
 
     fun matching(
         rules: List<StoredRule>,

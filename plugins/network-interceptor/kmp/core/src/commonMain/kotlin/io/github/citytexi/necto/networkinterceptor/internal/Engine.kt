@@ -53,7 +53,7 @@ internal class Engine(
         callId: String,
         head: RequestHead,
     ): RequestStep {
-        val call = CallState(callId, head, clock.clock.nowEpochMilliseconds(), clock.timeSource.markNow())
+        val call = CallState(callId, head, clock.wallClock.nowEpochMilliseconds(), clock.timeSource.markNow())
         synchronized(lock) { calls[callId] = call }
         awaitLoaded()
         if (!gate.isConnected && !awaitConnection(call)) return runner.proceedWithoutRules(call)
