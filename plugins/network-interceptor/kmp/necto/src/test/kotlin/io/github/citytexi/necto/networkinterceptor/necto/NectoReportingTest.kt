@@ -237,8 +237,9 @@ class NectoReportingTest {
             assertIs<RequestDecision.Proceed>(plugin.core.beginCall("c1", head))
             plugin.core.endCall("c1", CallOutcome.COMPLETED)
             assertEquals(2, reporting.records.size)
-            val reporterFailures = logged.filter { it.startsWith("call reporter failed") }.distinct()
-            assertEquals(listOf("call reporter failed: app reporter broke"), reporterFailures)
+            // One failure log per report: the start and the end report each hit the throwing reporter.
+            val reporterFailures = logged.filter { it.startsWith("call reporter failed") }
+            assertEquals(List(2) { "call reporter failed: app reporter broke" }, reporterFailures)
         }
 
     @Test fun recordCarriesEveryFieldOfTheInterceptedCall() =
