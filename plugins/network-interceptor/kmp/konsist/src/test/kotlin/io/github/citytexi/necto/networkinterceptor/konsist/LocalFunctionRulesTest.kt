@@ -100,6 +100,40 @@ class LocalFunctionRulesTest {
     }
 
     @Test
+    fun `text scan stops block headers at statement ends`() {
+        val source =
+            """
+            fun top() {
+                data class P(val x: Int)
+                list.forEach { fun afterDataClass() = 1 }
+                val o = object : Painter(),
+                    Other {
+                    override fun member() = 1
+                }
+                class C<T>
+                    where T : Any {
+                    fun whereMember() = 2
+                }
+                class D(val x: Int)
+                {
+                    fun nextLineBraceMember() = 3
+                }
+                class E(
+                    val x: Int,
+                ) : Base(),
+                    Other {
+                    fun superListMember() = 4
+                }
+                val p =
+                    object : X() { override fun afterEquals() = 5 }
+                foo()
+                run { fun afterCall() = 6 }
+            }
+            """.trimIndent()
+        assertEquals(listOf("afterDataClass", "afterCall"), scanLocalFunctions("Fixture.kt", source).map { it.name })
+    }
+
+    @Test
     fun `name parser reads nested generics and receivers`() {
         val code =
             """
@@ -215,6 +249,8 @@ private fun KoFunctionDeclaration.declarationSite(): FunctionSite {
  * Named functions whose innermost enclosing `{ }` is a code block (function body, lambda, `init`,
  * accessor) rather than a class body. A block is a class body when its header, read back to the
  * previous `{`, `}`, `;` or unmatched `(`, contains `class`, `object` or `interface` (not `::class`).
+ * A newline that ends a statement ends the header too, unless the next line continues it
+ * (trailing `,` `=` `:` etc., or a line starting with `:`, `,`, `.`, `where`, or a lone `{`).
  */
 private fun scanLocalFunctions(
     path: String,
@@ -244,10 +280,26 @@ private fun blockHeader(
     var depth = 0
     var start = brace - 1
     while (start >= 0 && !(depth == 0 && code[start] in "([{};")) {
+        if (depth == 0 && code[start] == '\n') {
+            val before = code.substring(code.lastIndexOf('\n', start - 1) + 1, start)
+            if (!continuesStatement(before, code.substring(start + 1, brace))) break
+        }
         depth += nestingStep(code[start])
         start--
     }
     return code.substring(start + 1, brace)
+}
+
+private val CONTINUING_END = listOf(",", ":", "=", ".", "<", "->", "&&", "||")
+private val CONTINUING_START = Regex("""^(:|,|\.|\?\.|where\b)""")
+
+/** True when a newline between [before] (the line it ends) and [after] (the header read so far) does not end the statement. */
+private fun continuesStatement(
+    before: String,
+    after: String,
+): Boolean {
+    val next = after.trim()
+    return CONTINUING_END.any { before.trimEnd().endsWith(it) } || next.isEmpty() || CONTINUING_START.containsMatchIn(next)
 }
 
 /** Reading backwards, a closing bracket opens a nesting level and an opening one closes it. */
