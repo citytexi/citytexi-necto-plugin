@@ -10,7 +10,7 @@ internal object IdnHostSyntax {
     private const val ACE_PREFIX = "xn--"
 
     /** First code point that is not ASCII. */
-    private const val FIRST_NON_ASCII = 0x80
+    internal const val FIRST_NON_ASCII = 0x80
 
     /** Hex digits (`%HH` escapes, RFC 3454 tables); a `%HH` escape is 3 characters. */
     private const val HEX_RADIX = 16

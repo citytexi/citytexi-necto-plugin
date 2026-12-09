@@ -83,6 +83,7 @@ internal class BreakpointStage(
                     runCatching { pending.await() }.getOrElse { e ->
                         if (e !is CancellationException) throw e
                         // Our own caller cancelled: rethrow. Otherwise endCall(CANCELLED) ended the pause.
+                        // coroutineScope would rethrow it too; ensureActive keeps that meaning here instead of relying on the scope.
                         currentCoroutineContext().ensureActive()
                         null
                     }

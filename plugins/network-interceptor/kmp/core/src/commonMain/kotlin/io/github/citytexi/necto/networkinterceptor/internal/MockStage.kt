@@ -41,7 +41,7 @@ internal class MockStage(
         val response = responseObject(rule)
         val status = status(response)
         val headers = response["headers"]?.let { CallJson.parseHeaders(it) } ?: emptyList()
-        val bytes = response["body"]?.let { Validator.decodeBody(bodyObject(it)) }
+        val bytes = response["body"]?.let { BodyDecoder.decode(bodyObject(it)) }
         return RequestDecision.Respond(status, headers, bytes)
     }
 

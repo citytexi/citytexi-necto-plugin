@@ -140,11 +140,10 @@ class EngineOrderTest {
             val events = observe(f)
             val call = async { f.core.beginCall("c1", request()) }
             runCurrent()
+            val id = pausedId(events[0])
             f.core.handlers.interceptsResume(
                 json(
-                    """{"interceptId":"${pausedId(
-                        events[0],
-                    )}","action":"continue","request":{"method":"POST","url":"https://other.example.com/x"}}""",
+                    """{"interceptId":"$id","action":"continue","request":{"method":"POST","url":"https://other.example.com/x"}}""",
                 ),
             )
             val respond = assertIs<RequestDecision.Respond>(call.await())
@@ -160,11 +159,10 @@ class EngineOrderTest {
             val events = observe(f)
             val call = async { f.core.beginCall("c1", request()) }
             runCurrent()
+            val id = pausedId(events[0])
             f.core.handlers.interceptsResume(
                 json(
-                    """{"interceptId":"${pausedId(
-                        events[0],
-                    )}","action":"continue","request":{"method":"POST","url":"https://other.example.com/x"}}""",
+                    """{"interceptId":"$id","action":"continue","request":{"method":"POST","url":"https://other.example.com/x"}}""",
                 ),
             )
             val proceed = assertIs<RequestDecision.Proceed>(call.await())

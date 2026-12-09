@@ -95,7 +95,7 @@ private fun replaceBody(
 ): OperationResult.Failed? {
     val body = op["body"] as? JsonObject ?: return unsupported(index, "replaceBody")
     val bytes =
-        runCatchingNonFatal { Validator.decodeBody(body) }
+        runCatchingNonFatal { BodyDecoder.decode(body) }
             .getOrElse { e -> if (e is InvalidInputException) null else throw e }
     if (bytes != null) m.body = BodyState.Bytes(bytes, isTruncated = false)
     return if (bytes == null) unsupported(index, "replaceBody") else null

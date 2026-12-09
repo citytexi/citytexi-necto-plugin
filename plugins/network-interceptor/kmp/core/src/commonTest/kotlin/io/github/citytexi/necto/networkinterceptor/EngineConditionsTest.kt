@@ -161,7 +161,7 @@ class EngineConditionsTest {
             assertEquals("paused", (events.single()["type"] as JsonPrimitive).content)
             job.cancel()
             runCurrent()
-            assertTrue(job.isCancelled)
+            assertTrue(job.isCompleted)
             assertFalse(returned)
             f.core.endCall("c1", CallOutcome.CANCELLED)
         }

@@ -35,7 +35,7 @@ internal object OperationRules {
             }
             "replaceBody" -> {
                 onlyKeys(op, setOf("op", "body"), where)
-                Validator.decodeBody(obj(requireKey(op, "body", "replaceBody"), "$where.body"))
+                BodyDecoder.decode(obj(requireKey(op, "body", "replaceBody"), "$where.body"))
             }
             "patchJson" -> {
                 onlyKeys(op, setOf("op", "patch"), where)
