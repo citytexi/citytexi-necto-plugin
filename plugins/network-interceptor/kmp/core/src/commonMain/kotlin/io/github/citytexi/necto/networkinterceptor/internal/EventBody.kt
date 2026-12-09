@@ -57,41 +57,107 @@ private fun validUtf8Prefix(
     end: Int,
 ): Int {
     var i = 0
-    while (i < end) {
-        val lead = bytes[i].toInt() and 0xFF
-        val length: Int
-        var lo = 0x80
-        var hi = 0xBF
-        when {
-            lead < 0x80 -> length = 1
-            lead in 0xC2..0xDF -> length = 2
-            lead == 0xE0 -> {
-                length = 3
-                lo = 0xA0
-            }
-            lead in 0xE1..0xEC || lead in 0xEE..0xEF -> length = 3
-            lead == 0xED -> {
-                length = 3
-                hi = 0x9F
-            }
-            lead == 0xF0 -> {
-                length = 4
-                lo = 0x90
-            }
-            lead in 0xF1..0xF3 -> length = 4
-            lead == 0xF4 -> {
-                length = 4
-                hi = 0x8F
-            }
-            else -> return -1
-        }
-        for (j in 1 until length) {
-            if (i + j >= end) return i
-            val b = bytes[i + j].toInt() and 0xFF
-            val (bLo, bHi) = if (j == 1) lo to hi else 0x80 to 0xBF
-            if (b < bLo || b > bHi) return -1
-        }
-        i += length
+    var result = end
+    while (result == end && i < end) {
+        val lead = leadByte(bytes[i].toInt() and BYTE_MASK)
+        val next = if (lead == null) INVALID else sequenceEnd(bytes, i, end, lead)
+        if (lead != null && next == i + lead.length) i = next else result = next
     }
-    return end
+    return result
 }
+
+/**
+ * Checks the sequence that starts at [start] with [lead]. Returns its end when it is complete and well-formed,
+ * [start] when it is cut off by [end] after valid bytes, and [INVALID] otherwise.
+ */
+private fun sequenceEnd(
+    bytes: ByteArray,
+    start: Int,
+    end: Int,
+    lead: LeadByte,
+): Int {
+    val complete = start + lead.length
+    var result = complete
+    var j = 1
+    while (result == complete && j < lead.length) {
+        val b = if (start + j < end) bytes[start + j].toInt() and BYTE_MASK else -1
+        result =
+            when {
+                b < 0 -> start
+                j == 1 && b in lead.secondMin..lead.secondMax -> complete
+                j > 1 && b in CONTINUATION_MIN..CONTINUATION_MAX -> complete
+                else -> INVALID
+            }
+        j++
+    }
+    return result
+}
+
+/** RFC 3629 Table 3-7 row of a lead byte, or null when the byte cannot start a sequence. */
+private fun leadByte(lead: Int): LeadByte? =
+    when {
+        lead < ASCII_END -> ONE_BYTE
+        lead in TWO_BYTE_LEAD_MIN..TWO_BYTE_LEAD_MAX -> TWO_BYTES
+        lead == LEAD_E0 -> THREE_BYTES_E0
+        lead in LEAD_E1..LEAD_EC || lead in LEAD_EE..LEAD_EF -> THREE_BYTES
+        lead == LEAD_ED -> THREE_BYTES_ED
+        lead == LEAD_F0 -> FOUR_BYTES_F0
+        lead in LEAD_F1..LEAD_F3 -> FOUR_BYTES
+        lead == LEAD_F4 -> FOUR_BYTES_F4
+        else -> null
+    }
+
+/** Sequence length of a lead byte and the range its second byte must be in. */
+private class LeadByte(
+    val length: Int,
+    val secondMin: Int = CONTINUATION_MIN,
+    val secondMax: Int = CONTINUATION_MAX,
+)
+
+private const val INVALID = -1
+private const val BYTE_MASK = 0xFF
+
+/** Bytes below this are ASCII: a one-byte sequence. */
+private const val ASCII_END = 0x80
+
+/** A continuation byte is `10xxxxxx`. */
+private const val CONTINUATION_MIN = 0x80
+private const val CONTINUATION_MAX = 0xBF
+
+/** 0xC0 and 0xC1 would only start overlong two-byte forms. */
+private const val TWO_BYTE_LEAD_MIN = 0xC2
+private const val TWO_BYTE_LEAD_MAX = 0xDF
+private const val LEAD_E0 = 0xE0
+private const val LEAD_E1 = 0xE1
+private const val LEAD_EC = 0xEC
+private const val LEAD_ED = 0xED
+private const val LEAD_EE = 0xEE
+private const val LEAD_EF = 0xEF
+private const val LEAD_F0 = 0xF0
+private const val LEAD_F1 = 0xF1
+private const val LEAD_F3 = 0xF3
+private const val LEAD_F4 = 0xF4
+
+/** After 0xE0, a second byte below 0xA0 would be an overlong form. */
+private const val E0_SECOND_MIN = 0xA0
+
+/** After 0xED, a second byte above 0x9F would encode a surrogate U+D800..U+DFFF. */
+private const val ED_SECOND_MAX = 0x9F
+
+/** After 0xF0, a second byte below 0x90 would be an overlong form. */
+private const val F0_SECOND_MIN = 0x90
+
+/** After 0xF4, a second byte above 0x8F would encode a code point above U+10FFFF. */
+private const val F4_SECOND_MAX = 0x8F
+
+private const val THREE_BYTE_LENGTH = 3
+private const val FOUR_BYTE_LENGTH = 4
+
+private val ONE_BYTE = LeadByte(1)
+private val TWO_BYTES = LeadByte(2)
+private val THREE_BYTES = LeadByte(THREE_BYTE_LENGTH)
+private val THREE_BYTES_E0 = LeadByte(THREE_BYTE_LENGTH, secondMin = E0_SECOND_MIN)
+private val THREE_BYTES_ED = LeadByte(THREE_BYTE_LENGTH, secondMax = ED_SECOND_MAX)
+private val FOUR_BYTES = LeadByte(FOUR_BYTE_LENGTH)
+private val FOUR_BYTES_F0 = LeadByte(FOUR_BYTE_LENGTH, secondMin = F0_SECOND_MIN)
+private val FOUR_BYTES_F4 = LeadByte(FOUR_BYTE_LENGTH, secondMax = F4_SECOND_MAX)

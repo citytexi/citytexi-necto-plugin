@@ -144,6 +144,28 @@ class EngineConditionsTest {
             assertEquals(1, f.hitCount("bp"))
         }
 
+    /** The caller's own cancellation during a pause propagates: the stage does not turn it into a `Fail` decision. */
+    @Test fun callerCancelWhilePausedRethrows() =
+        runTest {
+            val f = engineFixture()
+            f.addRule(breakpointRule("bp", "response"))
+            val events = observe(f)
+            assertIs<RequestDecision.Proceed>(f.core.beginCall("c1", request()))
+            var returned = false
+            val job =
+                launch {
+                    f.core.receiveResponse("c1", response())
+                    returned = true
+                }
+            runCurrent()
+            assertEquals("paused", (events.single()["type"] as JsonPrimitive).content)
+            job.cancel()
+            runCurrent()
+            assertTrue(job.isCancelled)
+            assertFalse(returned)
+            f.core.endCall("c1", CallOutcome.CANCELLED)
+        }
+
     @Test fun reporterGetsStartedThenCompletedForHitCall() =
         runTest {
             val f = engineFixture()
@@ -163,6 +185,26 @@ class EngineConditionsTest {
             assertEquals(InterceptedCall.State.COMPLETED, completed.state)
             assertEquals(204, completed.status)
             assertEquals(BASE_TIME, completed.startedAtMilliseconds)
+        }
+
+    @Test fun startedReportHasNoResponseFields() =
+        runTest {
+            val f = engineFixture()
+            f.addRule(modifyRule("m", "request", setHeaderOp("X-A", "1")))
+            assertIs<RequestDecision.Proceed>(f.core.beginCall("c1", request()))
+            val started = f.reporter.calls.single()
+            assertEquals(InterceptedCall.State.STARTED, started.state)
+            assertNull(started.status)
+            assertTrue(started.responseHeaders.isEmpty())
+            assertNull(started.responseBody)
+            assertNull(started.durationMilliseconds)
+            assertIs<ResponseDecision.Deliver>(f.core.receiveResponse("c1", response(201, listOf(header("X-R", "r")))))
+            f.core.endCall("c1", CallOutcome.COMPLETED)
+            val completed = f.reporter.calls.last()
+            assertEquals(InterceptedCall.State.COMPLETED, completed.state)
+            assertEquals(201, completed.status)
+            assertEquals("r", completed.responseHeaders.value("X-R"))
+            assertEquals(0L, completed.durationMilliseconds)
         }
 
     /** Contract section 8: the duration is elapsed time, so a device clock change during the call does not move it. */

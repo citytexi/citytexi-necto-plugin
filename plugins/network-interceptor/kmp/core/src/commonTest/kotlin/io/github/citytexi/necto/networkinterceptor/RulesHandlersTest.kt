@@ -91,7 +91,8 @@ class RulesHandlersTest {
             assertFailsWith<InvalidInputException> {
                 h.rulesSet(
                     parse(
-                        """{"rule":{"id":"z","enabled":true,"match":{"url":{"type":"glob","value":"abc\\"}},"action":{"type":"breakpoint","target":"request"}}}""",
+                        """{"rule":{"id":"z","enabled":true,"match":{"url":{"type":"glob","value":"abc\\"}},""" +
+                            """"action":{"type":"breakpoint","target":"request"}}}""",
                     ),
                 )
             }

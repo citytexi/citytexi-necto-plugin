@@ -19,7 +19,10 @@ internal class PassThroughTokens {
 
     /** 128-bit secure random token as 32 lowercase hex characters. */
     fun issue(callId: String): String {
-        val token = secureRandomBytes(TOKEN_BYTES).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+        val token =
+            secureRandomBytes(TOKEN_BYTES).joinToString("") { byte ->
+                (byte.toInt() and BYTE_MASK).toString(HEX_RADIX).padStart(HEX_DIGITS_PER_BYTE, '0')
+            }
         synchronized(lock) {
             callByToken[token] = callId
             tokensByCall.getOrPut(callId) { mutableListOf() } += token
@@ -35,5 +38,8 @@ internal class PassThroughTokens {
 
     private companion object {
         const val TOKEN_BYTES = 16
+        const val BYTE_MASK = 0xFF
+        const val HEX_RADIX = 16
+        const val HEX_DIGITS_PER_BYTE = 2
     }
 }

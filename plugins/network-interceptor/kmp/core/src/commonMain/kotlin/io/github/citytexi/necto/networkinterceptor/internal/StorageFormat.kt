@@ -74,31 +74,24 @@ internal object StorageFormat {
 
     /** The file's `formatVersion`, or null when the bytes are not a JSON object with an integer `formatVersion`. */
     fun peekVersion(bytes: ByteArray): Long? =
-        try {
+        runCatchingNonFatal {
             ((Json.parseToJsonElement(bytes.decodeToString()) as? JsonObject)?.get("formatVersion") as? JsonPrimitive)
                 ?.takeIf { !it.isString }
                 ?.longOrNull
-        } catch (e: IllegalArgumentException) {
-            null
-        }
+        }.getOrElse { e -> if (e is IllegalArgumentException) null else throw e }
 
     /** Throws [IllegalArgumentException] (or a serialization exception) when the bytes are not a readable file. */
     fun decode(bytes: ByteArray): DecodedStorage {
         val root =
-            Json.parseToJsonElement(bytes.decodeToString()) as? JsonObject
-                ?: throw IllegalArgumentException("storage root is not an object")
-        val version =
-            (root["formatVersion"] as? JsonPrimitive)?.longOrNull
-                ?: throw IllegalArgumentException("missing formatVersion")
-        val entries =
-            root["rules"] as? kotlinx.serialization.json.JsonArray
-                ?: throw IllegalArgumentException("missing rules")
+            requireNotNull(Json.parseToJsonElement(bytes.decodeToString()) as? JsonObject) { "storage root is not an object" }
+        val version = requireNotNull((root["formatVersion"] as? JsonPrimitive)?.longOrNull) { "missing formatVersion" }
+        val entries = requireNotNull(root["rules"] as? kotlinx.serialization.json.JsonArray) { "missing rules" }
         val rules =
             entries.map { e ->
-                val o = e as? JsonObject ?: throw IllegalArgumentException("rule entry is not an object")
-                val rule = o["rule"] as? JsonObject ?: throw IllegalArgumentException("entry has no rule")
-                val id = (rule["id"] as? JsonPrimitive)?.contentOrNull ?: throw IllegalArgumentException("rule has no id")
-                if (id.isEmpty()) throw IllegalArgumentException("rule has empty id")
+                val o = requireNotNull(e as? JsonObject) { "rule entry is not an object" }
+                val rule = requireNotNull(o["rule"] as? JsonObject) { "entry has no rule" }
+                val id = requireNotNull((rule["id"] as? JsonPrimitive)?.contentOrNull) { "rule has no id" }
+                require(id.isNotEmpty()) { "rule has empty id" }
                 StoredRule(
                     rule = rule,
                     hitCount = (o["hitCount"] as? JsonPrimitive)?.longOrNull ?: 0L,

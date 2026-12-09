@@ -6,7 +6,6 @@ import io.github.citytexi.necto.networkinterceptor.BodyPresence
 import io.github.citytexi.necto.networkinterceptor.CallOutcome
 import io.github.citytexi.necto.networkinterceptor.CallReporter
 import io.github.citytexi.necto.networkinterceptor.CapturedBody
-import io.github.citytexi.necto.networkinterceptor.Header
 import io.github.citytexi.necto.networkinterceptor.InterceptedCall
 import io.github.citytexi.necto.networkinterceptor.InterceptorLogger
 import io.github.citytexi.necto.networkinterceptor.NetworkInterceptorConfig
@@ -31,24 +30,21 @@ class NectoReportingTest {
 
     private fun call(
         state: InterceptedCall.State,
-        status: Int? = null,
-        responseHeaders: List<Header> = emptyList(),
-        responseBody: CapturedBody? = null,
+        response: NectoResponseFields? = null,
         duration: Long? = null,
         error: String? = null,
     ) = nectoRecord(
         id = "call-1",
-        state = state,
-        method = "POST",
-        url = "https://api.example.com/orders",
-        startedAtMilliseconds = BASE_TIME,
-        requestHeaders = listOf(header("Content-Type", "application/json"), header("X-A", "1"), header("x-a", "2")),
-        requestBody = """{"n":1}""".encodeToByteArray().let { CapturedBody { bytes = it } },
-        status = status,
-        responseHeaders = responseHeaders,
-        responseBody = responseBody,
-        durationMilliseconds = duration,
-        errorSummary = error,
+        request =
+            NectoRequestFields(
+                method = "POST",
+                url = "https://api.example.com/orders",
+                startedAtMilliseconds = BASE_TIME,
+                headers = listOf(header("Content-Type", "application/json"), header("X-A", "1"), header("x-a", "2")),
+                body = """{"n":1}""".encodeToByteArray().let { CapturedBody { bytes = it } },
+            ),
+        response = response,
+        outcome = NectoOutcomeFields(state, duration, error),
     )
 
     @Test fun startAndEndReportsBecomeTwoRecordsWithTheSameId() {
@@ -58,14 +54,17 @@ class NectoReportingTest {
         reporting.report(
             call(
                 InterceptedCall.State.COMPLETED,
-                status = 201,
-                responseHeaders = listOf(header("content-type", "text/plain")),
-                responseBody =
-                    CapturedBody {
-                        this.bytes = bytes
-                        byteCount = 600_000
-                        isTruncated = true
-                    },
+                response =
+                    NectoResponseFields(
+                        status = 201,
+                        headers = listOf(header("content-type", "text/plain")),
+                        body =
+                            CapturedBody {
+                                this.bytes = bytes
+                                byteCount = 600_000
+                                isTruncated = true
+                            },
+                    ),
                 duration = 42,
             ),
         )

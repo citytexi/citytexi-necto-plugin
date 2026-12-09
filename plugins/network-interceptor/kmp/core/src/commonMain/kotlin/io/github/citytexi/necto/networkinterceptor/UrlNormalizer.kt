@@ -3,10 +3,10 @@ package io.github.citytexi.necto.networkinterceptor
 /** Normalizes [url] to the contract's URL normal form (contract section 4). */
 public fun normalizeUrl(url: String): String {
     val noFragment = url.substringBefore('#')
-    val schemeEnd = noFragment.indexOf("://")
+    val schemeEnd = noFragment.indexOf(SCHEME_SEPARATOR)
     if (schemeEnd <= 0) return noFragment
     val scheme = noFragment.substring(0, schemeEnd).lowercase()
-    val rest = noFragment.substring(schemeEnd + 3)
+    val rest = noFragment.substring(schemeEnd + SCHEME_SEPARATOR.length)
     val authorityEnd = rest.indexOfFirst { it == '/' || it == '?' }.let { if (it < 0) rest.length else it }
     val authority = normalizeAuthority(scheme, rest.substring(0, authorityEnd))
     var tail = rest.substring(authorityEnd)
@@ -41,9 +41,9 @@ private fun normalizePercent(s: String): String {
         val hi = if (c == '%') hexValue(s.getOrNull(i + 1)) else -1
         val lo = if (hi >= 0) hexValue(s.getOrNull(i + 2)) else -1
         if (c == '%' && hi >= 0 && lo >= 0) {
-            val ch = (hi * 16 + lo).toChar()
+            val ch = (hi * HEX_RADIX + lo).toChar()
             if (isUnreserved(ch)) out.append(ch) else out.append('%').append(HEX[hi]).append(HEX[lo])
-            i += 3
+            i += PERCENT_ESCAPE_LENGTH
         } else {
             out.append(c)
             i++
@@ -54,12 +54,22 @@ private fun normalizePercent(s: String): String {
 
 private const val HEX = "0123456789ABCDEF"
 
+private const val SCHEME_SEPARATOR = "://"
+
+private const val HEX_RADIX = 16
+
+/** The value of hex digit `a` (or `A`). */
+private const val HEX_LETTER_BASE = 10
+
+/** `%` and two hex digits. */
+private const val PERCENT_ESCAPE_LENGTH = 3
+
 private fun hexValue(c: Char?): Int =
     when (c) {
         null -> -1
         in '0'..'9' -> c - '0'
-        in 'a'..'f' -> c - 'a' + 10
-        in 'A'..'F' -> c - 'A' + 10
+        in 'a'..'f' -> c - 'a' + HEX_LETTER_BASE
+        in 'A'..'F' -> c - 'A' + HEX_LETTER_BASE
         else -> -1
     }
 

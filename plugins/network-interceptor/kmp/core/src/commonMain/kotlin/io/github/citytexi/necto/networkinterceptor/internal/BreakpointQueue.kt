@@ -20,7 +20,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.random.Random
-import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /** How a paused call continues (contract section 7). */
@@ -59,15 +58,9 @@ internal class BreakpointQueue(
 ) {
     private class Pending(
         val id: String,
-        val ruleId: String,
-        val target: String,
-        val request: JsonObject,
-        val response: JsonObject?,
+        val intercept: PausedIntercept,
         val snapshot: PausedSnapshot,
-        val pausedAtMilliseconds: Long,
-        /** Monotonic pause time: remaining time is measured from it, never from the wall clock. */
-        val pausedMark: TimeMark,
-        val disconnectEpoch: Long,
+        val timing: PauseTiming,
     ) {
         val outcome = CompletableDeferred<PauseResult>()
 
@@ -93,7 +86,7 @@ internal class BreakpointQueue(
      * Random prefix of every intercept id this queue makes. An id with this prefix that is not pending was made
      * here and has ended (`alreadyEnded`); any other id is `notFound`. No per-pause memory is kept after it ends.
      */
-    private val idPrefix = randomHex(4)
+    private val idPrefix = randomHex(ID_PREFIX_BYTES)
     private val subscribers = mutableListOf<Channel<Event>>()
 
     suspend fun pause(
@@ -106,15 +99,15 @@ internal class BreakpointQueue(
         val entry =
             Pending(
                 id = newInterceptId(idPrefix),
-                ruleId = ruleId,
-                target = target,
-                request = request,
-                response = response,
+                intercept = PausedIntercept(ruleId, target, request, response),
                 snapshot = snapshot,
-                pausedAtMilliseconds = clock.nowEpochMilliseconds(),
-                pausedMark = timeSource.markNow(),
-                // Read before registering: any disconnect from here on grows the epoch past this value.
-                disconnectEpoch = gate.disconnectEpoch.value,
+                timing =
+                    PauseTiming(
+                        atMilliseconds = clock.nowEpochMilliseconds(),
+                        mark = timeSource.markNow(),
+                        // Read before registering: any disconnect from here on grows the epoch past this value.
+                        disconnectEpoch = gate.disconnectEpoch.value,
+                    ),
             )
         synchronized(lock) {
             pending[entry.id] = entry
@@ -130,7 +123,7 @@ internal class BreakpointQueue(
                     }
                 val disconnect =
                     launch {
-                        gate.disconnectEpoch.first { it != entry.disconnectEpoch }
+                        gate.disconnectEpoch.first { it != entry.timing.disconnectEpoch }
                         end(entry, PauseResult.Original(DISCONNECTED), DISCONNECTED)
                     }
                 try {
@@ -226,7 +219,7 @@ internal class BreakpointQueue(
         // from the monotonic mark (as the real timeout does), and deadlineAt is the wall clock now plus it, so a device
         // clock change moves only deadlineAt, the way the contract defines it.
         val elapsed =
-            entry.pausedMark
+            entry.timing.mark
                 .elapsedNow()
                 .inWholeMilliseconds
                 .coerceAtLeast(0)
@@ -235,13 +228,13 @@ internal class BreakpointQueue(
         val intercept =
             buildMap<String, JsonElement> {
                 put("id", JsonPrimitive(entry.id))
-                put("ruleId", JsonPrimitive(entry.ruleId))
-                put("target", JsonPrimitive(entry.target))
-                put("pausedAtMilliseconds", JsonPrimitive(entry.pausedAtMilliseconds))
+                put("ruleId", JsonPrimitive(entry.intercept.ruleId))
+                put("target", JsonPrimitive(entry.intercept.target))
+                put("pausedAtMilliseconds", JsonPrimitive(entry.timing.atMilliseconds))
                 put("deadlineAtMilliseconds", JsonPrimitive(deadlineAt))
                 put("remainingMilliseconds", JsonPrimitive(remaining))
-                put("request", entry.request)
-                entry.response?.let { put("response", it) }
+                put("request", entry.intercept.request)
+                entry.intercept.response?.let { put("response", it) }
             }
         return JsonObject(mapOf("type" to JsonPrimitive("paused"), "intercept" to JsonObject(intercept)))
     }
@@ -259,16 +252,44 @@ internal class BreakpointQueue(
         const val ALREADY_ENDED = "alreadyEnded"
         const val ID_LENGTH = 36
 
+        /** Bytes of the random id prefix: 8 hex digits, the first group of the UUID form. */
+        private const val ID_PREFIX_BYTES = 4
+
+        /** Bytes of the other four UUID groups: 24 hex digits. */
+        private const val ID_RANDOM_BYTES = 12
+
+        /** In [newInterceptId] bytes, the byte that starts the third group (UUID version) and the fourth (variant). */
+        private const val VERSION_BYTE = 2
+        private const val VARIANT_BYTE = 4
+        private const val LOW_NIBBLE_MASK = 0x0F
+        private const val VERSION_4_BITS = 0x40
+        private const val VARIANT_VALUE_MASK = 0x3F
+        private const val RFC_4122_VARIANT_BITS = 0x80
+
+        /** Hex positions in [newInterceptId] where the second, third and fourth groups end. */
+        private const val GROUP_2_END = 4
+        private const val GROUP_3_END = 8
+        private const val GROUP_4_END = 12
+        private const val BYTE_MASK = 0xFF
+        private const val HEX_RADIX = 16
+        private const val HEX_DIGITS_PER_BYTE = 2
+
         /**
          * UUID version 4 form whose first 8 hex digits are [prefix]. Ids name a pause for resume; they are not
          * secrets.
          */
         fun newInterceptId(prefix: String): String {
-            val bytes = Random.Default.nextBytes(12)
-            bytes[2] = ((bytes[2].toInt() and 0x0F) or 0x40).toByte()
-            bytes[4] = ((bytes[4].toInt() and 0x3F) or 0x80).toByte()
+            val bytes = Random.Default.nextBytes(ID_RANDOM_BYTES)
+            bytes[VERSION_BYTE] = ((bytes[VERSION_BYTE].toInt() and LOW_NIBBLE_MASK) or VERSION_4_BITS).toByte()
+            bytes[VARIANT_BYTE] = ((bytes[VARIANT_BYTE].toInt() and VARIANT_VALUE_MASK) or RFC_4122_VARIANT_BITS).toByte()
             val hex = hex(bytes)
-            return "$prefix-${hex.substring(0, 4)}-${hex.substring(4, 8)}-${hex.substring(8, 12)}-${hex.substring(12)}"
+            return listOf(
+                prefix,
+                hex.substring(0, GROUP_2_END),
+                hex.substring(GROUP_2_END, GROUP_3_END),
+                hex.substring(GROUP_3_END, GROUP_4_END),
+                hex.substring(GROUP_4_END),
+            ).joinToString("-")
         }
 
         /** [a] + [b] for b >= 0, held at [Long.MAX_VALUE] instead of wrapping to a negative number. */
@@ -279,6 +300,7 @@ internal class BreakpointQueue(
 
         fun randomHex(byteCount: Int): String = hex(Random.Default.nextBytes(byteCount))
 
-        private fun hex(bytes: ByteArray): String = bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+        private fun hex(bytes: ByteArray): String =
+            bytes.joinToString("") { (it.toInt() and BYTE_MASK).toString(HEX_RADIX).padStart(HEX_DIGITS_PER_BYTE, '0') }
     }
 }

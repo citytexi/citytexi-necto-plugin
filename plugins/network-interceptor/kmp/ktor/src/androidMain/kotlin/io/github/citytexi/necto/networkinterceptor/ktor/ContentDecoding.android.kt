@@ -44,19 +44,22 @@ internal fun inflateWith(
         inflater.end()
     }
 
+/** The read buffer size of [readUpToLimit]. */
+private const val DECODE_BUFFER_SIZE = 8192
+
 private inline fun inflate(open: () -> InputStream): ByteArray? =
-    try {
-        open().use { input ->
-            val out = ByteArrayOutputStream()
-            val buffer = ByteArray(8192)
-            while (out.size() < DECODE_LIMIT) {
-                val read = input.read(buffer, 0, minOf(buffer.size, DECODE_LIMIT - out.size()))
-                if (read < 0) break
-                out.write(buffer, 0, read)
-            }
-            out.toByteArray()
-        }
-    } catch (e: IOException) {
+    runCatchingNonFatal { open().use(::readUpToLimit) }
         // Includes ZipException and EOFException: the bytes are not valid for this encoding.
-        null
+        .getOrElse { e -> if (e is IOException) null else throw e }
+
+/** Reads [input] until it ends or [DECODE_LIMIT] bytes are read. */
+private fun readUpToLimit(input: InputStream): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(DECODE_BUFFER_SIZE)
+    while (out.size() < DECODE_LIMIT) {
+        val read = input.read(buffer, 0, minOf(buffer.size, DECODE_LIMIT - out.size()))
+        if (read < 0) break
+        out.write(buffer, 0, read)
     }
+    return out.toByteArray()
+}

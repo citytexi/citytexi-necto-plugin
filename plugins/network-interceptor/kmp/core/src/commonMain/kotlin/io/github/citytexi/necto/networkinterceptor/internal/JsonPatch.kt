@@ -29,18 +29,18 @@ internal object JsonPatch {
         i: Int,
     ): JsonElement {
         val name = (op["op"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: fail("patch[$i].op missing")
-        val path = tokens(string(op, "path", i))
+        val path = JsonPointer.tokens(string(op, "path", i))
         return when (name) {
             "add" -> add(doc, path, value(op, i))
             "remove" -> remove(doc, path)
             "replace" -> {
                 // The target must exist; then it is overwritten in place, so array length and key order stay.
-                get(doc, path)
+                JsonPointer.get(doc, path)
                 add(doc, path, value(op, i), replacing = true)
             }
             "move" -> {
-                val from = tokens(string(op, "from", i))
-                val moved = get(doc, from)
+                val from = JsonPointer.tokens(string(op, "from", i))
+                val moved = JsonPointer.get(doc, from)
                 if (from == path) {
                     doc
                 } else {
@@ -48,9 +48,9 @@ internal object JsonPatch {
                     add(remove(doc, from), path, moved)
                 }
             }
-            "copy" -> add(doc, path, get(doc, tokens(string(op, "from", i))))
+            "copy" -> add(doc, path, JsonPointer.get(doc, JsonPointer.tokens(string(op, "from", i))))
             "test" -> {
-                if (!jsonEquals(get(doc, path), value(op, i))) fail("patch[$i] test failed")
+                if (!jsonEquals(JsonPointer.get(doc, path), value(op, i))) fail("patch[$i] test failed")
                 doc
             }
             else -> fail("patch[$i] unknown op '$name'")
@@ -69,40 +69,6 @@ internal object JsonPatch {
         op: JsonObject,
         i: Int,
     ): JsonElement = op["value"] ?: fail("patch[$i].value missing")
-
-    private fun tokens(pointer: String): List<String> {
-        if (pointer.isEmpty()) return emptyList()
-        if (!pointer[0].equals('/')) fail("invalid JSON pointer '$pointer'")
-        return pointer.substring(1).split('/').map { it.replace("~1", "/").replace("~0", "~") }
-    }
-
-    private fun index(
-        token: String,
-        size: Int,
-        allowEnd: Boolean,
-    ): Int {
-        if (allowEnd && token == "-") return size
-        if (token.isEmpty() || !token.all { it in '0'..'9' } || (token.length > 1 && token[0] == '0')) fail("invalid array index '$token'")
-        val n = token.toIntOrNull() ?: fail("invalid array index '$token'")
-        if (n > size || (!allowEnd && n == size)) fail("array index $n out of range")
-        return n
-    }
-
-    private fun get(
-        doc: JsonElement,
-        path: List<String>,
-    ): JsonElement {
-        var cur = doc
-        for (t in path) {
-            cur =
-                when (cur) {
-                    is JsonObject -> cur[t] ?: fail("path not found at '$t'")
-                    is JsonArray -> cur[index(t, cur.size, allowEnd = false)]
-                    else -> fail("path not found at '$t'")
-                }
-        }
-        return cur
-    }
 
     private fun add(
         doc: JsonElement,
@@ -123,12 +89,12 @@ internal object JsonPatch {
                 val list = doc.toMutableList()
                 if (last) {
                     if (replacing) {
-                        list[index(t, list.size, allowEnd = false)] = v
+                        list[JsonPointer.index(t, list.size, allowEnd = false)] = v
                     } else {
-                        list.add(index(t, list.size, allowEnd = true), v)
+                        list.add(JsonPointer.index(t, list.size, allowEnd = true), v)
                     }
                 } else {
-                    val n = index(t, list.size, allowEnd = false)
+                    val n = JsonPointer.index(t, list.size, allowEnd = false)
                     list[n] = add(list[n], path, v, replacing, depth + 1)
                 }
                 JsonArray(list)
@@ -154,7 +120,7 @@ internal object JsonPatch {
             }
             is JsonArray -> {
                 val list = doc.toMutableList()
-                val n = index(t, list.size, allowEnd = false)
+                val n = JsonPointer.index(t, list.size, allowEnd = false)
                 if (last) list.removeAt(n) else list[n] = remove(list[n], path, depth + 1)
                 JsonArray(list)
             }
@@ -171,11 +137,17 @@ internal object JsonPatch {
                 a.keys == b.keys && a.all { (k, v) -> jsonEquals(v, b.getValue(k)) }
             a is JsonArray && b is JsonArray ->
                 a.size == b.size && a.indices.all { jsonEquals(a[it], b[it]) }
-            a is JsonPrimitive && b is JsonPrimitive -> {
-                val x = if (a.isString) null else a.content.toDoubleOrNull()
-                val y = if (b.isString) null else b.content.toDoubleOrNull()
-                if (x != null && y != null) x == y else a.isString == b.isString && a.content == b.content
-            }
+            a is JsonPrimitive && b is JsonPrimitive -> primitiveEquals(a, b)
             else -> false
         }
+
+    /** Numbers compare by value (`1` equals `1.0`); anything else by kind and text. */
+    private fun primitiveEquals(
+        a: JsonPrimitive,
+        b: JsonPrimitive,
+    ): Boolean {
+        val x = if (a.isString) null else a.content.toDoubleOrNull()
+        val y = if (b.isString) null else b.content.toDoubleOrNull()
+        return if (x != null && y != null) x == y else a.isString == b.isString && a.content == b.content
+    }
 }

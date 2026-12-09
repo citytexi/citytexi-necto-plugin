@@ -16,7 +16,9 @@ class CoreLoggerTest {
         object : RuleStorage {
             override suspend fun read(): ByteArray? = null
 
-            override suspend fun write(bytes: ByteArray) {}
+            override suspend fun write(bytes: ByteArray) {
+                // These tests never read back what was saved.
+            }
         }
 
     @Test fun coreHandsOnTheConfiguredLogger() =
@@ -26,7 +28,9 @@ class CoreLoggerTest {
                     override fun log(
                         level: InterceptorLogger.Level,
                         message: String,
-                    ) {}
+                    ) {
+                        // Only its identity is checked: core.logger must be this object.
+                    }
                 }
             val core =
                 NetworkInterceptorCore(

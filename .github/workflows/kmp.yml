@@ -5,11 +5,13 @@ on:
     paths:
       - "plugins/network-interceptor/**"
       - ".editorconfig"
+      - "config/detekt/**"
   push:
     branches: [develop, main]
     paths:
       - "plugins/network-interceptor/**"
       - ".editorconfig"
+      - "config/detekt/**"
 
 jobs:
   check:

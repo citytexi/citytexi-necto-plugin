@@ -2,35 +2,24 @@ package io.github.citytexi.necto.networkinterceptor.ktor
 
 import io.github.citytexi.necto.networkinterceptor.BODY_CAPTURE_LIMIT
 import io.github.citytexi.necto.networkinterceptor.CapturedBody
-import io.ktor.client.HttpClient
-import io.ktor.client.call.HttpClientCall
-import io.ktor.client.request.HttpRequest
-import io.ktor.client.request.HttpRequestBuilder
-import io.ktor.client.request.HttpResponseData
-import io.ktor.client.request.setBody
-import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
-import io.ktor.http.HttpProtocolVersion
-import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
-import io.ktor.util.date.GMTDate
 import io.ktor.utils.io.ByteReadChannel
-import io.ktor.utils.io.InternalAPI
 import io.ktor.utils.io.copyTo
 import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.writeFully
 import io.ktor.utils.io.writer
-import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlin.coroutines.CoroutineContext
 
 /**
- * Body buffering and call building for the Ktor plugin. Every use of Ktor's internal API (`@InternalAPI`)
- * in this module lives in this file, so a Ktor update that changes it touches one place.
+ * Body buffering for the Ktor plugin: reads request and response bodies up to a limit for the core. Building calls
+ * and replacing content, the part that uses Ktor's internal API, is in [KtorCalls].
  */
 internal object KtorBodies {
+    /** The first buffer size of [capture]; it doubles up to the limit. */
+    private const val INITIAL_BUFFER_SIZE = 8192
+
     /**
      * The first bytes of a body, read up to a limit, and the part not read yet.
      * [rest] is `null` when [prefix] holds the whole body.
@@ -66,9 +55,10 @@ internal object KtorBodies {
         limit: Int,
         scope: CoroutineScope,
     ): Capture {
-        bytesOf(content)?.let { return Capture(it, null) }
-        val channel = open(content, scope) ?: return Capture(ByteArray(0), null)
-        return capture(channel, limit)
+        val bytes = bytesOf(content)
+        if (bytes != null) return Capture(bytes, null)
+        val channel = open(content, scope)
+        return if (channel == null) Capture(ByteArray(0), null) else capture(channel, limit)
     }
 
     /** Reads [channel] up to [limit] bytes. */
@@ -76,7 +66,7 @@ internal object KtorBodies {
         channel: ByteReadChannel,
         limit: Int,
     ): Capture {
-        var buffer = ByteArray(minOf(limit, 8192))
+        var buffer = ByteArray(minOf(limit, INITIAL_BUFFER_SIZE))
         var size = 0
         while (size < limit) {
             if (size == buffer.size) buffer = buffer.copyOf(minOf(limit, buffer.size * 2))
@@ -122,80 +112,16 @@ internal object KtorBodies {
             }.channel
     }
 
-    /**
-     * The request body to send for `unchanged` after a capture: the first read gives the captured prefix and the
-     * rest of the original stream; a later read (a retry inside the send chain) opens the original content again.
-     */
-    fun forwardRequest(
-        original: OutgoingContent,
-        capture: Capture,
-        meta: BodyMeta,
-        scope: CoroutineScope,
-    ): OutgoingContent {
-        if (capture.rest == null) return BytesContent(capture.prefix, meta)
-        return ForwardingContent(original, capture, meta, scope)
-    }
-
-    fun replacedRequest(
-        bytes: ByteArray,
-        meta: BodyMeta,
-    ): OutgoingContent = BytesContent(bytes, meta)
-
-    /**
-     * [original] with the content type and content headers of a changed request head. A bytes body becomes a new
-     * bytes body, not a wrapper: engines unwrap a [OutgoingContent.ContentWrapper] and the OkHttp engine then takes
-     * the media type of the wrapped body, which would undo an edited `Content-Type`.
-     */
-    fun withMeta(
-        original: OutgoingContent,
-        meta: BodyMeta,
-    ): OutgoingContent = bytesOf(original)?.let { BytesContent(it, meta) } ?: MetaContent(original, meta)
-
-    /** The response body as the engine gave it, before the receive pipeline decodes anything. */
-    @OptIn(InternalAPI::class)
-    fun rawContent(response: HttpResponse): ByteReadChannel = response.rawContent
-
-    /** A call whose response replaces [origin]'s status, headers and body; the request stays [origin]'s. */
-    fun replaceResponse(
-        origin: HttpClientCall,
-        status: Int,
-        headers: Headers,
-        body: ByteReadChannel,
-    ): HttpClientCall = ReplacedCall(origin.client, origin, HttpStatusCode.fromValue(status), headers, body)
-
-    /** A call answered without the server (`mock`). */
-    @OptIn(InternalAPI::class)
-    fun mockCall(
-        client: HttpClient,
-        request: HttpRequestBuilder,
-        content: OutgoingContent,
-        status: Int,
-        headers: Headers,
-        body: ByteArray,
-    ): HttpClientCall {
-        request.setBody(content)
-        val requestData = request.build()
-        val callContext: CoroutineContext = client.coroutineContext + Job(requestData.executionContext) + CoroutineName("call-context")
-        val responseData =
-            HttpResponseData(
-                statusCode = HttpStatusCode.fromValue(status),
-                requestTime = GMTDate(),
-                headers = headers,
-                version = HttpProtocolVersion.HTTP_1_1,
-                body = ByteReadChannel(body),
-                callContext = callContext,
-            )
-        return HttpClientCall(client, requestData, responseData)
-    }
-
-    private fun bytesOf(content: OutgoingContent): ByteArray? =
+    /** The bytes of a bytes body (through wrappers), or `null` for any other kind. */
+    fun bytesOf(content: OutgoingContent): ByteArray? =
         when (content) {
             is OutgoingContent.ContentWrapper -> bytesOf(content.delegate())
             is OutgoingContent.ByteArrayContent -> content.bytes()
             else -> null
         }
 
-    private fun open(
+    /** A channel with [content]'s bytes; a [OutgoingContent.WriteChannelContent] is written in [scope]. */
+    fun open(
         content: OutgoingContent,
         scope: CoroutineScope,
     ): ByteReadChannel? =
@@ -206,78 +132,6 @@ internal object KtorBodies {
             is OutgoingContent.WriteChannelContent -> scope.writer { content.writeTo(channel) }.channel
             is OutgoingContent.NoContent, is OutgoingContent.ProtocolUpgrade -> null
         }
-
-    private class BytesContent(
-        private val bytes: ByteArray,
-        private val meta: BodyMeta,
-    ) : OutgoingContent.ByteArrayContent() {
-        override val contentType: ContentType? get() = meta.contentType
-        override val contentLength: Long get() = bytes.size.toLong()
-        override val headers: Headers get() = meta.headers
-
-        override fun bytes(): ByteArray = bytes
-    }
-
-    private class ForwardingContent(
-        private val original: OutgoingContent,
-        capture: Capture,
-        private val meta: BodyMeta,
-        private val scope: CoroutineScope,
-    ) : OutgoingContent.ReadChannelContent() {
-        private var first: Capture? = capture
-
-        override val contentType: ContentType? get() = meta.contentType
-        override val contentLength: Long? get() = original.contentLength
-        override val headers: Headers get() = meta.headers
-
-        override fun readFrom(): ByteReadChannel {
-            val capture = first
-            first = null
-            return if (capture != null) concat(capture, scope) else open(original, scope) ?: ByteReadChannel.Empty
-        }
-    }
-
-    private class MetaContent(
-        private val original: OutgoingContent,
-        private val meta: BodyMeta,
-    ) : OutgoingContent.ContentWrapper(original) {
-        override val contentType: ContentType? get() = meta.contentType
-        override val headers: Headers get() = meta.headers
-
-        override fun copy(delegate: OutgoingContent): OutgoingContent.ContentWrapper = MetaContent(delegate, meta)
-    }
-
-    private class ReplacedCall(
-        client: HttpClient,
-        origin: HttpClientCall,
-        status: HttpStatusCode,
-        headers: Headers,
-        body: ByteReadChannel,
-    ) : HttpClientCall(client) {
-        init {
-            request = DelegatingRequest(this, origin.request)
-            response = ReplacedResponse(this, origin.response, status, headers, body)
-        }
-    }
-
-    private class DelegatingRequest(
-        override val call: HttpClientCall,
-        origin: HttpRequest,
-    ) : HttpRequest by origin
-
-    @OptIn(InternalAPI::class)
-    private class ReplacedResponse(
-        override val call: HttpClientCall,
-        origin: HttpResponse,
-        override val status: HttpStatusCode,
-        override val headers: Headers,
-        override val rawContent: ByteReadChannel,
-    ) : HttpResponse() {
-        override val coroutineContext: CoroutineContext = origin.coroutineContext
-        override val version: HttpProtocolVersion = origin.version
-        override val requestTime: GMTDate = origin.requestTime
-        override val responseTime: GMTDate = origin.responseTime
-    }
 }
 
 /** The content type and content-level headers a request body carries. */

@@ -102,7 +102,16 @@ class RuleOperationsTest {
     }
 
     @Test fun patchJsonOnNotCapturedIsProgrammingError() {
-        assertFailsWith<IllegalStateException> { applyOperations(msg(BodyState.NotCaptured), ops(PATCH)) }
+        val e = assertFailsWith<IllegalStateException> { applyOperations(msg(BodyState.NotCaptured), ops(PATCH)) }
+        assertEquals("patchJson needs buffered body but body was not captured", e.message)
+    }
+
+    @Test fun replaceBodyWithUndecodableBodyIsUnsupported() {
+        val badBase64 = failed(msg(), """[{"op":"replaceBody","body":{"encoding":"base64","data":"!!!"}}]""")
+        assertEquals("unsupportedOperation", badBase64.reason)
+        assertEquals("Unsupported or malformed operation at index 0: replaceBody", badBase64.message)
+        val badEncoding = failed(msg(), """[{"op":"replaceBody","body":{"encoding":"hex","data":"00"}}]""")
+        assertEquals("unsupportedOperation", badEncoding.reason)
     }
 
     @Test fun patchFailedReason() {
@@ -117,7 +126,8 @@ class RuleOperationsTest {
             applyOperations(
                 original,
                 ops(
-                    """[{"op":"setHeader","name":"A","value":"2"},{"op":"setStatus","value":500},{"op":"patchJson","patch":[{"op":"remove","path":"/x"}]}]""",
+                    """[{"op":"setHeader","name":"A","value":"2"},{"op":"setStatus","value":500},""" +
+                        """{"op":"patchJson","patch":[{"op":"remove","path":"/x"}]}]""",
                 ),
             )
         assertIs<OperationResult.Failed>(r)
@@ -137,7 +147,8 @@ class RuleOperationsTest {
         val r =
             applied(
                 msg(BodyState.Streaming),
-                """[{"op":"replaceBody","body":{"encoding":"utf8","data":"{}"}},{"op":"patchJson","patch":[{"op":"add","path":"/a","value":1}]}]""",
+                """[{"op":"replaceBody","body":{"encoding":"utf8","data":"{}"}},""" +
+                    """{"op":"patchJson","patch":[{"op":"add","path":"/a","value":1}]}]""",
             )
         assertEquals("""{"a":1}""", assertIs<BodyState.Bytes>(r.body).bytes.decodeToString())
     }

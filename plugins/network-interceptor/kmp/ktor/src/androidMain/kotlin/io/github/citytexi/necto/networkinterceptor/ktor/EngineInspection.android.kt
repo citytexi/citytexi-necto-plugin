@@ -16,28 +16,31 @@ import okhttp3.OkHttpClient
  * Ktor's internal `OkHttpConfig.config`, is kept by the library's consumer R8 rules (`consumer-rules.pro`).
  */
 internal actual fun engineHasInnerAdapter(engine: HttpClientEngine): Boolean =
-    try {
-        OkHttpInspection.hasInnerAdapter(engine)
-    } catch (e: LinkageError) {
+    // A LinkageError is an Error, so this is runCatching, not runCatchingNonFatal; anything else is thrown again.
+    runCatching { OkHttpInspection.hasInnerAdapter(engine) }
         // No OkHttp engine in the app, or a Ktor or OkHttp version whose classes differ from the ones compiled against.
-        false
-    }
+        .getOrElse { e -> if (e is LinkageError) false else throw e }
 
 /** Kept in its own object so the OkHttp types it names are resolved only when it is used. */
 private object OkHttpInspection {
     fun hasInnerAdapter(engine: HttpClientEngine): Boolean {
         if (engine !is OkHttpEngine) return false
         val config = engine.config
-        if (config.preconfigured?.interceptors?.any { it is NetworkInterceptorInnerAdapter } == true) return true
+        return preconfiguredHasInnerAdapter(config) || configBlockHasInnerAdapter(config)
+    }
+
+    private fun preconfiguredHasInnerAdapter(config: OkHttpConfig): Boolean =
+        config.preconfigured?.interceptors?.any { it is NetworkInterceptorInnerAdapter } == true
+
+    private fun configBlockHasInnerAdapter(config: OkHttpConfig): Boolean {
         val block = configBlock(config) ?: return false
         val builder = OkHttpClient.Builder()
-        return try {
+        return runCatchingNonFatal {
             block(builder)
             builder.interceptors().any { it is NetworkInterceptorInnerAdapter }
-        } catch (e: Exception) {
-            // The app's own builder block failed on a bare builder; the engine applies it on top of other settings.
-            false
         }
+            // The app's own builder block failed on a bare builder; the engine applies it on top of other settings.
+            .getOrDefault(false)
     }
 
     /**
@@ -47,7 +50,7 @@ private object OkHttpInspection {
      */
     @Suppress("UNCHECKED_CAST")
     private fun configBlock(config: OkHttpConfig): ((OkHttpClient.Builder) -> Unit)? =
-        try {
+        runCatchingNonFatal {
             val type = OkHttpConfig::class.java
             val getter =
                 type.methods.firstOrNull {
@@ -60,9 +63,5 @@ private object OkHttpInspection {
                     type.getDeclaredField("config").apply { isAccessible = true }.get(config)
                 }
             value as? (OkHttpClient.Builder) -> Unit
-        } catch (e: ReflectiveOperationException) {
-            null
-        } catch (e: SecurityException) {
-            null
-        }
+        }.getOrElse { e -> if (e is ReflectiveOperationException || e is SecurityException) null else throw e }
 }

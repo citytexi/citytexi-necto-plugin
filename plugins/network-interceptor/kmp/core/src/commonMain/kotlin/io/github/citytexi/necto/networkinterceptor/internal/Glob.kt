@@ -20,8 +20,13 @@ internal object Glob {
     fun matches(
         pattern: String,
         text: String,
+    ): Boolean = isValid(pattern) && validPatternMatches(pattern, text)
+
+    /** [matches] for a [pattern] that [isValid]. */
+    private fun validPatternMatches(
+        pattern: String,
+        text: String,
     ): Boolean {
-        if (!isValid(pattern)) return false
         var p = 0
         var t = 0
         var starP = -1
@@ -39,7 +44,8 @@ internal object Glob {
                 when (pattern[p]) {
                     '\\' -> {
                         val length = codePointLength(pattern, p + 1)
-                        matched = sameCodePoint(pattern, p + 1, length, text, t, textLength)
+                        matched =
+                            sameCodePoint(CodePointCursor(pattern, p + 1, length), CodePointCursor(text, t, textLength))
                         next = p + 1 + length
                     }
                     '?' -> {
@@ -48,7 +54,7 @@ internal object Glob {
                     }
                     else -> {
                         val length = codePointLength(pattern, p)
-                        matched = sameCodePoint(pattern, p, length, text, t, textLength)
+                        matched = sameCodePoint(CodePointCursor(pattern, p, length), CodePointCursor(text, t, textLength))
                         next = p + length
                     }
                 }
@@ -75,15 +81,7 @@ internal object Glob {
     ): Int = if (s[i].isHighSurrogate() && i + 1 < s.length && s[i + 1].isLowSurrogate()) 2 else 1
 
     private fun sameCodePoint(
-        a: String,
-        ai: Int,
-        aLength: Int,
-        b: String,
-        bi: Int,
-        bLength: Int,
-    ): Boolean {
-        if (aLength != bLength) return false
-        for (k in 0 until aLength) if (a[ai + k] != b[bi + k]) return false
-        return true
-    }
+        a: CodePointCursor,
+        b: CodePointCursor,
+    ): Boolean = a.length == b.length && (0 until a.length).all { k -> a.text[a.index + k] == b.text[b.index + k] }
 }

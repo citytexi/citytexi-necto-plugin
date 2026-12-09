@@ -125,6 +125,12 @@ class ValidatorTest {
     fun bodyBadBase64() = badRule(modify("""{"op":"replaceBody","body":{"encoding":"base64","data":"!!!"}}"""))
 
     @Test
+    fun bodyBadBase64Message() {
+        val e = assertFailsWith<InvalidInputException> { Validator.decodeBody(obj("""{"encoding":"base64","data":"!!!"}""")) }
+        assertEquals("body.data is not valid base64", e.message)
+    }
+
+    @Test
     fun bodyTooLarge() {
         val over = "A".repeat(524_289)
         val ok = "A".repeat(524_288)

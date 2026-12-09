@@ -32,22 +32,28 @@ internal class MemoryRuleStorage(
     }
 }
 
-internal class RecordingReporter : CallReporter {
+/** Records every report; when [failure] is set, throws it after recording. */
+internal class RecordingReporter(
+    private val failure: Exception? = null,
+) : CallReporter {
     val calls = mutableListOf<InterceptedCall>()
 
     override fun report(call: InterceptedCall) {
         calls += call
+        failure?.let { throw it }
     }
 }
 
 internal class RecordingLogger : InterceptorLogger {
     val lines = mutableListOf<String>()
+    val entries = mutableListOf<Pair<InterceptorLogger.Level, String>>()
 
     override fun log(
         level: InterceptorLogger.Level,
         message: String,
     ) {
         lines += message
+        entries += level to message
     }
 }
 
@@ -75,9 +81,9 @@ internal fun TestScope.engineFixture(
     connected: Boolean = true,
     startupWaitMilliseconds: Long = 0,
     storage: MemoryRuleStorage = MemoryRuleStorage(),
+    reporter: RecordingReporter = RecordingReporter(),
 ): EngineFixture {
     val connection = FakeConnection(connected)
-    val reporter = RecordingReporter()
     val logger = RecordingLogger()
     val clock = TestWallClock(this)
     val core =
@@ -214,18 +220,23 @@ internal fun breakpointRule(
      "action":{"type":"breakpoint","target":"$target"}${remainingField(remaining)}}
     """.trimIndent()
 
+/** A rule's `match.url`: [value] read as [type] (`glob` or `exact`). */
+internal class UrlMatch(
+    val value: String,
+    val type: String = "glob",
+)
+
 internal fun mockRule(
     id: String,
     status: Int,
     body: String? = null,
-    url: String = "https://api.example.com/*",
-    urlType: String = "glob",
+    url: UrlMatch = UrlMatch("https://api.example.com/*"),
     remaining: Long? = null,
 ): String {
     val bodyField = if (body != null) ""","body":{"encoding":"utf8","data":${JsonPrimitive(body)}}""" else ""
     val headers = """[{"name":"Content-Type","value":"application/json"}]"""
     return """
-        {"id":"$id","enabled":true,"match":{"url":{"type":"$urlType","value":"$url"}},
+        {"id":"$id","enabled":true,"match":{"url":{"type":"${url.type}","value":"${url.value}"}},
          "action":{"type":"mock","response":{"status":$status,"headers":$headers$bodyField}}${remainingField(remaining)}}
         """.trimIndent()
 }
