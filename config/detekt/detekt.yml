@@ -1,0 +1,5 @@
+# detekt 1.23.8 기본 설정 위에 덮어쓴다(buildUponDefaultConfig = true). 저장소 규칙과 맞추는 값만 둔다.
+style:
+  MaxLineLength:
+    # 저장소 루트 .editorconfig의 max_line_length와 같아야 한다.
+    maxLineLength: 140

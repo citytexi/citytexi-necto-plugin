@@ -10,6 +10,7 @@ plugins {
     // Applied to the root too, so ktlint also checks build.gradle.kts and settings.gradle.kts here.
     alias(libs.plugins.ktlint)
     alias(libs.plugins.kotlinx.binary.compatibility.validator)
+    alias(libs.plugins.detekt) apply false
 }
 
 // 버전의 단일 출처: 패널 manifest.json
@@ -25,10 +26,32 @@ val ktlintPluginId: String =
     libs.plugins.ktlint
         .get()
         .pluginId
+val detektPluginId: String =
+    libs.plugins.detekt
+        .get()
+        .pluginId
 
 subprojects {
     // Every module, present and future, is checked by ktlint; rules live in the repository root .editorconfig.
     apply(plugin = ktlintPluginId)
+
+    // Every module, present and future, is analyzed by detekt; overrides live in the repository root config/detekt/detekt.yml.
+    apply(plugin = detektPluginId)
+    // Lazy: KMP targets declared after `plugins {}` (androidMain, iosMain, ...) add their source sets later.
+    // Kotlin source sets only, so non-source folders such as konsist/src/fixture are never analyzed.
+    val kotlinSourceDirectories =
+        provider {
+            extensions
+                .findByType<org.jetbrains.kotlin.gradle.dsl.KotlinProjectExtension>()
+                ?.sourceSets
+                ?.map { it.kotlin.sourceDirectories }
+                .orEmpty()
+        }
+    extensions.configure<io.gitlab.arturbosch.detekt.extensions.DetektExtension> {
+        buildUponDefaultConfig = true
+        config.setFrom(rootProject.file("../../../config/detekt/detekt.yml"))
+        source.setFrom(kotlinSourceDirectories)
+    }
 
     plugins.withId("com.vanniktech.maven.publish") {
         extensions.configure<com.vanniktech.maven.publish.MavenPublishBaseExtension> {
