@@ -6,7 +6,10 @@ import io.github.citytexi.necto.networkinterceptor.CapturedBody
 import io.github.citytexi.necto.networkinterceptor.Header
 import io.github.citytexi.necto.networkinterceptor.InterceptedCall
 
-/** Reports to both when both are given. */
+/**
+ * Reports to both when both are given. Each reporter gets every call even when the other throws: after both ran,
+ * the first failure is rethrown (a second failure is attached to it as suppressed), so the core logs it as usual.
+ */
 internal fun combinedReporter(
     first: CallReporter?,
     second: CallReporter?,
@@ -17,8 +20,13 @@ internal fun combinedReporter(
         else ->
             object : CallReporter {
                 override fun report(call: InterceptedCall) {
-                    first.report(call)
-                    second.report(call)
+                    val firstResult = runCatching { first.report(call) }
+                    val secondResult = runCatching { second.report(call) }
+                    firstResult.exceptionOrNull()?.let { failure ->
+                        secondResult.exceptionOrNull()?.let(failure::addSuppressed)
+                        throw failure
+                    }
+                    secondResult.getOrThrow()
                 }
             }
     }
