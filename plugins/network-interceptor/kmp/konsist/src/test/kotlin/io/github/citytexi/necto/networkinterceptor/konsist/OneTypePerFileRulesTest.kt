@@ -30,6 +30,7 @@ class OneTypePerFileRulesTest {
         assertNotNull(fileNameViolation(fixture("NamePrivateOnly.kt")))
         assertNull(fileNameViolation(fixture("NameInternalFun.kt")))
         assertNull(fileNameViolation(fixture("NameExpectFun.kt")))
+        assertNull(fileNameViolation(fixture("NameInternalProperty.kt")))
         assertNull(fileNameViolation(fixture("Matching.kt")))
         assertNull(fileNameViolation(fixture("Platformed.android.kt")))
         assertEquals("Platformed", baseFileName(fixture("Platformed.android.kt")))
@@ -56,7 +57,7 @@ private fun fixture(name: String): KoFileDeclaration =
 
 /** Names of the non-private top-level classes, interfaces and objects of [file]. */
 internal fun topLevelTypes(file: KoFileDeclaration): List<String> =
-    file.classes(includeNested = false).filterNot { it.hasPrivateModifier }.map { it.name } +
+    file.classes(includeNested = false, includeLocal = false).filterNot { it.hasPrivateModifier }.map { it.name } +
         file.interfaces(includeNested = false).filterNot { it.hasPrivateModifier }.map { it.name } +
         file.objects(includeNested = false).filterNot { it.hasPrivateModifier }.map { it.name }
 

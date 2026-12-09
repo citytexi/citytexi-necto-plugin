@@ -10,3 +10,8 @@ class Alpha {
 internal interface Beta
 
 private object Gamma
+
+internal fun make(): Any {
+    class Local
+    return Local()
+}

@@ -87,7 +87,7 @@
 
 - 판정 함수(internal, 테스트 파일 아래 top-level):
   - `topLevelTypes(file)`: 다음 선언의 이름 목록이다.
-    - `file.classes(includeNested = false)`(enum·sealed·data 포함)
+    - `file.classes(includeNested = false, includeLocal = false)`(enum·sealed·data 포함. top-level 함수 안의 로컬 클래스는 세지 않는다)
     - `interfaces(includeNested = false)`
     - `objects(includeNested = false)`
     - 이 중 `private` 수식어가 없는 것만 넣는다.
