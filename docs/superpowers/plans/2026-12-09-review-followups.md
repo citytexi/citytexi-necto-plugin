@@ -4,6 +4,8 @@
 
 **Goal:** #27의 29개 항목을 PR 3개(A 문서·설정, B Konsist, C KMP 코드)로 고치거나 판단을 남긴다.
 
+**Scope (사용자 결정 2026-12-09):** 이 플랜을 실행하는 워커는 PR A(Task A1)만 한다. PR B·C 절은 처음 분류한 결과로 남긴 참고용이며, B·C는 다른 워커가 자기 스펙·플랜으로 진행한다.
+
 **Architecture:** 브랜치 3개를 각각 `origin/develop`에서 만든다. 파일이 겹치지 않아 순서 의존이 없다. 스펙·플랜은 A 브랜치에만 커밋한다.
 
 **Tech Stack:** Kotlin 2.0.21 KMP, Gradle 8.14.3, Konsist, ktlint(`ktlint_official`, 140자), detekt 1.23.8, BCV.
