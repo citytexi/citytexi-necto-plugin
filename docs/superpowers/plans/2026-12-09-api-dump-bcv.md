@@ -25,7 +25,7 @@
 
 ## Review Focus
 
-- 덤프에서 어떤 배포 모듈·타깃(Android JVM, iosArm64, iosSimulatorArm64)이 빠진 채 `check`가 통과하는 경우 → Task 2 Step 4가 `check` 실행 로그에서 7개 검사 태스크가 실제 실행(SKIPPED 아님)됨을 단정한다.
+- 덤프에서 어떤 배포 모듈·타깃(Android JVM, iosArm64, iosSimulatorArm64)이 빠진 채 `check`가 통과하는 경우 → Task 2 Step 4가 `--dry-run`과 실제 실행 로그에서 Step 4에 적은 검사 태스크 7개(검사 5개, 집계 2개)를 단정한다.
 - 덤프가 develop 공개 API와 다른 선언을 담는 경우(빠짐·더해짐) → Task 3 대조.
 - `ktor` 등 한 모듈의 검사가 존재하지만 위반을 잡지 못하는 경우 → Task 4가 세 모듈 모두에서 실패를 확인.
 - 플러그인 순서 변경이 `necto` POM·`.module`·AAR을 바꾸는 경우 → Task 1.
@@ -96,8 +96,11 @@ Expected: BUILD SUCCESSFUL. 덤프 파일은 ktlint 대상이 아니다.
 
 - [ ] **Step 4: 통과와 실행 확인**
 
-Run: `./gradlew check --console=plain 2>&1 | tee $S/check.log`
-Expected: BUILD SUCCESSFUL. 로그에 `:core:androidApiCheck`, `:core:klibApiCheck`, `:ktor:androidApiCheck`, `:ktor:klibApiCheck`, `:necto:apiCheck`가 나오고 그 줄이 `SKIPPED`·`NO-SOURCE`가 아니다. `:konsist:apiCheck`는 없다.
+단정할 태스크 7개: 검사 5개 `:core:androidApiCheck`, `:core:klibApiCheck`, `:ktor:androidApiCheck`, `:ktor:klibApiCheck`, `:necto:apiCheck`와 집계 2개 `:core:apiCheck`, `:ktor:apiCheck`.
+Run: `./gradlew check --dry-run --console=plain | grep -E ':(core|ktor|necto|konsist):.*[aA]piCheck'`
+Expected: 7개가 모두 나오고 `:konsist:`로 시작하는 줄은 없다.
+Run: `./gradlew check --rerun-tasks --console=plain 2>&1 | tee $S/check.log`
+Expected: BUILD SUCCESSFUL. 7개 태스크 줄이 모두 나오고, 검사 5개 줄 끝이 `SKIPPED`·`NO-SOURCE`·`UP-TO-DATE`·`FROM-CACHE`가 아니다(실제 실행). `:konsist:apiCheck` 줄은 없다.
 
 - [ ] **Step 5: Commit**
 
@@ -123,8 +126,12 @@ Expected: 3개 JVM 덤프, 4개 klib 덤프(core·ktor × iosArm64·iosSimulator
 
 - [ ] **Step 2: JVM 대조**
 
-스크립트(파이썬, 스크래치)로 `javap` 출력과 `.api`를 (클래스, 멤버 이름, JVM 디스크립터) 집합으로 바꿔 비교한다. 차이는 이유별로 분류한다: Kotlin `internal`(이름에 `$<모듈>` 맹글링이 붙은 멤버, 또는 Kotlin 메타데이터상 internal인 클래스), 합성 멤버(`access$`, `$default` 등 BCV가 빼는 것), protected 멤버(`.api`에만 있음), 클래스 수준 수식어 표기 차이.
-Expected: 분류되지 않는 차이 0건. 분류된 차이는 건수와 예시를 남긴다.
+스크립트(파이썬, 스크래치)로 `javap` 출력과 `.api`를 (클래스, 멤버 이름, JVM 디스크립터) 키 집합으로 바꿔 비교한다. 차이는 아래 칸에 넣되, 칸마다 확인이 성립할 때만 넣고 나머지는 모두 "분류 안 됨"으로 센다.
+- internal(javap에만 있음): 멤버 이름에 `$<모듈 이름>` 맹글링이 붙었거나, 클래스의 Kotlin 메타데이터 가시성이 internal임을 `kotlinx-metadata`/`kotlinp` 출력이나 소스의 `internal` 선언으로 확인한 경우.
+- 합성(javap에만 있음): `javap -p -v`에서 그 멤버에 `ACC_SYNTHETIC` 플래그가 있는 경우.
+- protected(`.api`에만 있음): `javap -protected` 출력에 같은 키로 있고 `protected` 수식어인 경우.
+- 수식어 표기: 키(클래스, 멤버, 디스크립터)가 양쪽에 같고 수식어 문자열만 다른 경우(이 칸은 집합 차이가 아니라 키 일치 뒤 비교에서 나온다).
+Expected: 분류 안 됨 0건. 칸별 건수와 예시를 남긴다.
 
 - [ ] **Step 3: klib 대조**
 
@@ -145,19 +152,21 @@ Expected: 워크트리 제거, 저장소 변경 없음(`git status` 깨끗).
 
 - [ ] **Step 1: `core` 위반**
 
-`core/src/commonMain`의 공개 함수 하나에 기본값 있는 매개변수를 더하거나 공개 함수를 하나 더한다(예: `public fun bcvProbe(): Int = 0`을 공개 파일에 추가).
-Run: `./gradlew check --continue --console=plain 2>&1 | tee $S/violation-core.log`
-Expected: FAIL. `:core:androidApiCheck`와 `:core:klibApiCheck`가 모두 실패하고 메시지에 `bcvProbe`(또는 바꾼 선언)가 나온다. 되돌린다.
+두 가지를 차례로 확인한다. (a) 바꾸기: `core/src/commonMain`의 기존 공개 함수 하나의 매개변수 타입이나 반환 타입을 바꾼다(호출부가 깨지면 같이 맞춘다). (b) 더하기: 공개 파일에 `public fun bcvProbe(): Int = 0`을 더한다. 각각:
+Run: `./gradlew check --continue --console=plain 2>&1 | tee $S/violation-core-<a|b>.log`
+Expected: FAIL. `:core:androidApiCheck`와 `:core:klibApiCheck`가 모두 실패하고 두 메시지에 바꾼 선언 이름(b는 `bcvProbe`)이 나온다. 매번 되돌린다.
 
 - [ ] **Step 2: `ktor` 위반**
 
-`ktor/src/commonMain`에 같은 방식의 변경.
-Run/Expected: `:ktor:androidApiCheck`, `:ktor:klibApiCheck` 실패. 되돌린다.
+`ktor/src/commonMain`의 기존 공개 선언 하나의 시그니처를 바꾼다.
+Run: `./gradlew check --continue --console=plain 2>&1 | tee $S/violation-ktor.log`
+Expected: FAIL. `:ktor:androidApiCheck`와 `:ktor:klibApiCheck`가 모두 실패하고 메시지에 바꾼 선언 이름이 나온다. 되돌린다.
 
 - [ ] **Step 3: `necto` 위반**
 
-`necto/src/main`에 같은 방식의 변경.
-Run/Expected: `:necto:apiCheck` 실패. 되돌린다.
+`necto/src/main`의 기존 공개 선언 하나의 시그니처를 바꾼다.
+Run: `./gradlew check --continue --console=plain 2>&1 | tee $S/violation-necto.log`
+Expected: FAIL. `:necto:apiCheck`가 실패하고 메시지에 바꾼 선언 이름이 나온다. 되돌린다.
 
 - [ ] **Step 4: 복구 확인**
 
