@@ -1,6 +1,6 @@
 # Konsist 테스트 리뷰 후속 정리 설계
 
-이슈: #27의 (B) Konsist 영역 (상위 #17). 대상: `plugins/network-interceptor/kmp/konsist/`만. 문서·설정(A)과 core·ktor·necto 코드(C)는 다른 PR이 맡는다.
+이슈: #27의 (B) Konsist 영역 (상위 #17). 대상: `plugins/network-interceptor/kmp/konsist/`만. 문서·설정(`citytexi/issue-27-docs`)과 core·ktor·necto 코드(`citytexi/issue-27-code`)는 다른 PR이 맡는다.
 
 ## 의도
 
@@ -40,7 +40,7 @@
 
 ## 하지 않는 것
 
-- 규칙 1의 범위(import 없이 정규화된 이름 참조) 판단. A 몫이다.
+- 규칙 1의 범위(import 없이 정규화된 이름 참조) 판단. 문서·설정 PR(`citytexi/issue-27-docs`) 몫이다.
 - `.claude/rules/`, `CLAUDE.md`, 빌드 설정, core·ktor·necto 코드.
 - `@file:JvmName` 예외 판단(#33에서 "판단만"으로 넘긴 것, 지금 해당 파일 없음). 이번 범위 밖으로 둔다.
 
@@ -53,13 +53,13 @@
 
 ### 1. 블록 헤더의 줄바꿈
 
-- **A (채택): 깊이 0 줄바꿈에서 멈추되, 이어지는 줄이면 넘어간다.** 거꾸로 읽다 깊이 0에서 `\n`을 만나면 다음 중 하나일 때만 계속 읽는다.
+- **안 1 (채택): 깊이 0 줄바꿈에서 멈추되, 이어지는 줄이면 넘어간다.** 거꾸로 읽다 깊이 0에서 `\n`을 만나면 다음 중 하나일 때만 계속 읽는다.
   - 앞줄(공백을 뺀 끝)이 식을 끝낼 수 없는 기호로 끝난다: `,` `:` `=` `.` `<` `->` `&&` `||`
   - 줄바꿈 뒤부터 `{` 앞까지의 텍스트가 비었거나(`{`가 다음 줄에 있음) `:` `,` `.` `?.` `where`로 시작한다.
 
-  Kotlin 문법에서 괄호 밖 줄바꿈은 문장을 끝내고, 위 경우만 문장이 이어진다. 잘못 판정할 때의 방향도 안전하다. 클래스 본문을 코드 블록으로 잘못 보면 그 안의 함수는 Konsist가 멤버로 알고 있어 `withoutMembers`가 지우거나, 지우지 못하면 빌드가 **실패**한다(드러난다). 반대로 코드 블록을 클래스 본문으로 보면 조용히 놓친다. A는 놓치는 쪽을 줄인다.
-- B: 클래스 본문을 Konsist 선언의 텍스트 범위로 정한다. 정확하지만 Konsist는 object 식(`object : Painter() { }`)을 선언으로 주지 않아, object 식 멤버를 위반으로 보게 된다. 텍스트 판정이 어차피 필요하므로 버린다.
-- C: 줄바꿈에서 무조건 멈춘다. 여러 줄 클래스 헤더(`) : Base(),\n    Other {`)를 코드 블록으로 봐서, object 식이면 거짓 위반으로 빌드가 깨진다. 버린다.
+  Kotlin 문법에서 괄호 밖 줄바꿈은 문장을 끝내고, 위 경우만 문장이 이어진다. 잘못 판정할 때의 방향도 안전하다. 클래스 본문을 코드 블록으로 잘못 보면 그 안의 함수는 Konsist가 멤버로 알고 있어 `withoutMembers`가 지우거나, 지우지 못하면 빌드가 **실패**한다(드러난다). 반대로 코드 블록을 클래스 본문으로 보면 조용히 놓친다. 안 1은 놓치는 쪽을 줄인다.
+- 안 2: 클래스 본문을 Konsist 선언의 텍스트 범위로 정한다. 정확하지만 Konsist는 object 식(`object : Painter() { }`)을 선언으로 주지 않아, object 식 멤버를 위반으로 보게 된다. 텍스트 판정이 어차피 필요하므로 버린다.
+- 안 3: 줄바꿈에서 무조건 멈춘다. 여러 줄 클래스 헤더(`) : Base(),\n    Other {`)를 코드 블록으로 봐서, object 식이면 거짓 위반으로 빌드가 깨진다. 버린다.
 
 ### 2. 중첩 제네릭 이름
 
@@ -69,7 +69,7 @@
 
 ### 3. 경로 형식
 
-- **채택: 앞 `/` 없는 프로젝트 상대 경로(`core/src/...`).** `ProjectScope.kt`에 `KoFileDeclaration.relativePath`(= `projectPath.trimStart('/')`)를 두고 모든 위반 메시지가 쓴다. `projectSourceFiles()`와 규칙 3이 이미 이 형식이고, kmp 프로젝트 루트에서 그대로 열 수 있다. 새 규칙도 이 속성만 쓰면 된다.
+- **채택: 앞 `/` 없는 프로젝트 상대 경로(`core/src/...`).** `ProjectScope.kt`에 `KoFileDeclaration.relativePath`(= `projectPath.trimStart('/')`)를 두고 모든 위반 메시지가 쓴다. `projectSourceFiles()`와 규칙 3이 이미 이 형식이고, kmp 프로젝트 루트에서 그대로 열 수 있다. 새 규칙도 이 속성만 쓰면 된다. 위반 한 줄은 `violation(file, detail)` = `"${file.relativePath}: $detail"` 한 함수로 만들고, 모든 규칙(`InternalVisibilityRulesTest`, `ModuleImportRulesTest`, `OneTypePerFileRulesTest`)이 이 함수를 쓴다. 규칙 3은 Konsist 파일이 아닌 텍스트 경로를 쓰므로 이미 같은 형식이다.
 
 ### 4. 빈 스코프
 
@@ -81,9 +81,14 @@
 
 ## 검증
 
-- 새 테스트는 고치기 전에 실패하고 고친 뒤 통과한다.
-- 규칙 3: 기존 인라인 소스 테스트에 1·2 사례와 여러 줄 클래스 헤더 사례(멤버는 안 잡힘)를 더한다. 프로젝트 소스에 위 두 형태의 로컬 함수를 임시로 넣어 `:konsist:test`가 실패하는지 본 뒤 되돌린다.
-- 다른 규칙: 임시 위반으로 메시지 경로가 `core/...` 형식인지 본다.
+- 1·2·4의 새 테스트는 고치기 전에 실패하고 고친 뒤 통과한다. 5(타입 0개)는 지금 코드도 통과하는 경계 회귀 테스트다(`>= 2`, `singleOrNull()`).
+- 규칙 3 인라인 소스 테스트(`text scan flags local functions only`)에 형태별 사례를 더한다.
+  - 계속 잡혀야 하는 것: 앞줄이 본문 없는 `data class P(val x: Int)`인 `list.forEach { fun f() = 1 }`의 `f`, 중첩 제네릭 로컬 함수 `fun <T : Comparable<T>> nested(` (이름 `nested`).
+  - 잡히면 안 되는 것(클래스 본문으로 판정): object 식 `object : Painter(),\n    Other {`, `class C<T>\n    where T : Any {`, `{`가 다음 줄에 있는 `class D(val x: Int)\n{`, 위 각 본문의 `fun`.
+- 2의 이름 파서는 스캔과 `declarationSite`가 같이 쓰므로 파서 함수 단위 테스트로 고정한다(중첩 제네릭, 제네릭 리시버 `Map<K, List<V>>.foo`, `fun interface`·`fun(` 제외). 멤버 거짓 위반 경로(스캔이 코드 블록에서 잡은 `fun`을 Konsist 멤버 이름과 맞추는 것)는 Konsist가 멤버로 아는 함수가 스캔에서 코드 블록에 놓일 때만 생기고, 두 쪽 이름이 이 파서 하나에서 나오지 않으므로(Konsist는 자기 `name`) 파서가 `foo`를 돌려주는 것으로 막힌다.
+- 경로 형식: `violation()` 단위 테스트, 그리고 픽스처 결과 `typeCountViolation(fixture("CountFixture.kt"))`, `fileNameViolation(fixture("NameNoCallables.kt"))`가 `konsist/src/fixture/`로 시작함을 단정한다.
+- 빈 스코프: `projectRoot(emptyList())`가 원인 메시지를 담은 `IllegalStateException`을 던짐을 단정한다.
+- 프로젝트 소스에 1·2 형태의 로컬 함수를 임시로 넣어 `:konsist:test`가 실패하는지 보고, 다른 규칙에도 임시 위반을 넣어 메시지 경로가 `core/...` 형식인지 본 뒤 되돌린다(커밋하지 않는다).
 - `plugins/network-interceptor/kmp`에서 `./gradlew ktlintFormat`, `./gradlew check` 통과.
 
 ## 빌더 몫
