@@ -17,7 +17,10 @@ internal object Glob {
         return true
     }
 
-    fun matches(pattern: String, text: String): Boolean {
+    fun matches(
+        pattern: String,
+        text: String,
+    ): Boolean {
         if (!isValid(pattern)) return false
         var p = 0
         var t = 0
@@ -66,10 +69,19 @@ internal object Glob {
     }
 
     /** 2 for a surrogate pair starting at [i], else 1. A lone surrogate counts as one character. */
-    private fun codePointLength(s: String, i: Int): Int =
-        if (s[i].isHighSurrogate() && i + 1 < s.length && s[i + 1].isLowSurrogate()) 2 else 1
+    private fun codePointLength(
+        s: String,
+        i: Int,
+    ): Int = if (s[i].isHighSurrogate() && i + 1 < s.length && s[i + 1].isLowSurrogate()) 2 else 1
 
-    private fun sameCodePoint(a: String, ai: Int, aLength: Int, b: String, bi: Int, bLength: Int): Boolean {
+    private fun sameCodePoint(
+        a: String,
+        ai: Int,
+        aLength: Int,
+        b: String,
+        bi: Int,
+        bLength: Int,
+    ): Boolean {
         if (aLength != bLength) return false
         for (k in 0 until aLength) if (a[ai + k] != b[bi + k]) return false
         return true

@@ -14,7 +14,10 @@ public fun normalizeUrl(url: String): String {
     return "$scheme://$authority${normalizePercent(tail)}"
 }
 
-private fun normalizeAuthority(scheme: String, authority: String): String {
+private fun normalizeAuthority(
+    scheme: String,
+    authority: String,
+): String {
     val at = authority.lastIndexOf('@')
     val userInfo = if (at >= 0) authority.substring(0, at + 1) else ""
     val hostPort = authority.substring(at + 1)
@@ -22,9 +25,10 @@ private fun normalizeAuthority(scheme: String, authority: String): String {
     val hasPort = portColon >= 0 && !hostPort.substring(portColon).contains(']')
     val host = (if (hasPort) hostPort.substring(0, portColon) else hostPort).lowercase()
     val port = if (hasPort) hostPort.substring(portColon + 1) else ""
-    val isDefault = port.isEmpty() ||
-        (scheme == "http" && port == "80") ||
-        (scheme == "https" && port == "443")
+    val isDefault =
+        port.isEmpty() ||
+            (scheme == "http" && port == "80") ||
+            (scheme == "https" && port == "443")
     return userInfo + host + if (isDefault) "" else ":$port"
 }
 
@@ -50,13 +54,13 @@ private fun normalizePercent(s: String): String {
 
 private const val HEX = "0123456789ABCDEF"
 
-private fun hexValue(c: Char?): Int = when (c) {
-    null -> -1
-    in '0'..'9' -> c - '0'
-    in 'a'..'f' -> c - 'a' + 10
-    in 'A'..'F' -> c - 'A' + 10
-    else -> -1
-}
+private fun hexValue(c: Char?): Int =
+    when (c) {
+        null -> -1
+        in '0'..'9' -> c - '0'
+        in 'a'..'f' -> c - 'a' + 10
+        in 'A'..'F' -> c - 'A' + 10
+        else -> -1
+    }
 
-private fun isUnreserved(c: Char): Boolean =
-    c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c == '-' || c == '.' || c == '_' || c == '~'
+private fun isUnreserved(c: Char): Boolean = c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c == '-' || c == '.' || c == '_' || c == '~'

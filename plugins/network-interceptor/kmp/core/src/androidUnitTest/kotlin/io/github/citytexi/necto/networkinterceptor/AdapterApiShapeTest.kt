@@ -22,7 +22,11 @@ class AdapterApiShapeTest {
     fun valuesAreNotDataClasses() {
         // A data class gains componentN/copy signatures with every field, which breaks callers on a field add.
         for (type in listOf(Header::class.java, RequestHead::class.java, ResponseHead::class.java, CapturedBody::class.java)) {
-            assertEquals(emptyList(), type.declaredMethods.filter { it.name == "copy" || it.name.startsWith("component") }.map { it.name }, type.name)
+            assertEquals(
+                emptyList(),
+                type.declaredMethods.filter { it.name == "copy" || it.name.startsWith("component") }.map { it.name },
+                type.name,
+            )
         }
     }
 }

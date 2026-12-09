@@ -61,8 +61,8 @@ public class NetworkInterceptorPlugin internal constructor(
     config: NetworkInterceptorConfig,
     reporting: NectoNetworkReporting?,
     defaultLogger: InterceptorLogger,
-) : NectoPlugin, AutoCloseable {
-
+) : NectoPlugin,
+    AutoCloseable {
     public constructor(context: Context) : this(context, NetworkInterceptorConfig.Default, null)
 
     public constructor(context: Context, config: NetworkInterceptorConfig) : this(context, config, null)
@@ -78,23 +78,32 @@ public class NetworkInterceptorPlugin internal constructor(
     )
 
     private val logger: InterceptorLogger = config.logger ?: defaultLogger
+
     /** The scope this plugin made because none was injected; null when `config.scope` was given. */
     private val ownScope: CoroutineScope? = if (config.scope == null) CoroutineScope(SupervisorJob() + Dispatchers.Default) else null
     private val scope: CoroutineScope = config.scope ?: ownScope!!
 
-    public val core: NetworkInterceptorCore = NetworkInterceptorCore(
-        storage = storage,
-        connection = connection(scope),
-        config = config.toBuilder().apply {
-            logger = this@NetworkInterceptorPlugin.logger
-            scope = this@NetworkInterceptorPlugin.scope
-            reporter = combinedReporter(config.reporter, reporting?.let(::NectoCallReporter))
-        }.build(),
-    )
+    public val core: NetworkInterceptorCore =
+        NetworkInterceptorCore(
+            storage = storage,
+            connection = connection(scope),
+            config =
+                config
+                    .toBuilder()
+                    .apply {
+                        logger = this@NetworkInterceptorPlugin.logger
+                        scope = this@NetworkInterceptorPlugin.scope
+                        reporter = combinedReporter(config.reporter, reporting?.let(::NectoCallReporter))
+                    }.build(),
+        )
 
     override val id: String = PLUGIN_ID
 
-    override val panel: NectoPluginPanel = NectoPluginPanel.resources(PANEL_RESOURCE_ROOT, NetworkInterceptorPlugin::class.java.classLoader!!)
+    override val panel: NectoPluginPanel =
+        NectoPluginPanel.resources(
+            PANEL_RESOURCE_ROOT,
+            NetworkInterceptorPlugin::class.java.classLoader!!,
+        )
 
     /**
      * Cancels the scope this plugin made for itself (when `config.scope` is null): Necto connection tracking and
@@ -114,8 +123,10 @@ public class NetworkInterceptorPlugin internal constructor(
     /** The schemas come from the packaged manifest, the same file the panel ships, so they cannot drift apart. */
     private fun packagedManifest(): JsonObject {
         val path = "$PANEL_RESOURCE_ROOT/manifest.json"
-        val text = NetworkInterceptorPlugin::class.java.classLoader!!.getResourceAsStream(path)
-            ?.use { it.readBytes().decodeToString() }
+        val text =
+            NetworkInterceptorPlugin::class.java.classLoader!!
+                .getResourceAsStream(path)
+                ?.use { it.readBytes().decodeToString() }
         if (text == null) {
             logger.log(InterceptorLogger.Level.ERROR, "packaged panel manifest $path is missing")
             throw IllegalStateException("packaged panel manifest $path is missing")
@@ -139,13 +150,17 @@ internal fun nectoConnection(
 internal object AndroidLogger : InterceptorLogger {
     private const val TAG = "NetworkInterceptor"
 
-    override fun log(level: InterceptorLogger.Level, message: String) {
-        val priority = when (level) {
-            InterceptorLogger.Level.DEBUG -> Log.DEBUG
-            InterceptorLogger.Level.INFO -> Log.INFO
-            InterceptorLogger.Level.WARN -> Log.WARN
-            InterceptorLogger.Level.ERROR -> Log.ERROR
-        }
+    override fun log(
+        level: InterceptorLogger.Level,
+        message: String,
+    ) {
+        val priority =
+            when (level) {
+                InterceptorLogger.Level.DEBUG -> Log.DEBUG
+                InterceptorLogger.Level.INFO -> Log.INFO
+                InterceptorLogger.Level.WARN -> Log.WARN
+                InterceptorLogger.Level.ERROR -> Log.ERROR
+            }
         Log.println(priority, TAG, message)
     }
 }

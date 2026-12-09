@@ -10,6 +10,7 @@ public interface ConnectionState {
 
 public interface RuleStorage {
     public suspend fun read(): ByteArray?
+
     public suspend fun write(bytes: ByteArray)
 
     /** Called with the bytes of a stored file that could not be parsed, so the original is not lost. */
@@ -39,14 +40,21 @@ public class InterceptedCall internal constructor(
 }
 
 public interface InterceptorLogger {
-    public fun log(level: Level, message: String)
+    public fun log(
+        level: Level,
+        message: String,
+    )
 
     public enum class Level { DEBUG, INFO, WARN, ERROR }
 
     public companion object {
-        public val None: InterceptorLogger = object : InterceptorLogger {
-            override fun log(level: Level, message: String) {}
-        }
+        public val None: InterceptorLogger =
+            object : InterceptorLogger {
+                override fun log(
+                    level: Level,
+                    message: String,
+                ) {}
+            }
     }
 }
 
@@ -54,9 +62,10 @@ public interface Clock {
     public fun nowEpochMilliseconds(): Long
 
     public companion object {
-        public val System: Clock = object : Clock {
-            override fun nowEpochMilliseconds(): Long = currentEpochMilliseconds()
-        }
+        public val System: Clock =
+            object : Clock {
+                override fun nowEpochMilliseconds(): Long = currentEpochMilliseconds()
+            }
     }
 }
 
@@ -70,23 +79,27 @@ internal expect fun currentEpochMilliseconds(): Long
  * or with [Builder] from Java and Swift. Every option has a default, and a new option is added as a new builder
  * property, so adding options never changes an existing constructor or function signature.
  */
-public class NetworkInterceptorConfig private constructor(builder: Builder) {
+public class NetworkInterceptorConfig private constructor(
+    builder: Builder,
+) {
     /**
      * Contract section 2 startup wait: how long a matching call waits for Necto after the core is created. 0 or more;
      * [Builder.build] throws [IllegalArgumentException] for a negative value.
      */
-    public val startupWaitMilliseconds: Long = builder.startupWaitMilliseconds.also {
-        require(it >= 0) { "startupWaitMilliseconds must be 0 or more: $it" }
-    }
+    public val startupWaitMilliseconds: Long =
+        builder.startupWaitMilliseconds.also {
+            require(it >= 0) { "startupWaitMilliseconds must be 0 or more: $it" }
+        }
 
     /**
      * Contract section 7: how long a breakpoint stays paused before it ends as `timeout`. 1 or more; [Builder.build]
      * throws [IllegalArgumentException] otherwise. A huge value (up to [Long.MAX_VALUE]) is allowed: the reported
      * `deadlineAtMilliseconds` then saturates at [Long.MAX_VALUE] instead of overflowing.
      */
-    public val breakpointTimeoutMilliseconds: Long = builder.breakpointTimeoutMilliseconds.also {
-        require(it > 0) { "breakpointTimeoutMilliseconds must be 1 or more: $it" }
-    }
+    public val breakpointTimeoutMilliseconds: Long =
+        builder.breakpointTimeoutMilliseconds.also {
+            require(it > 0) { "breakpointTimeoutMilliseconds must be 1 or more: $it" }
+        }
 
     /** Where calls that a rule changed are reported. Null reports nothing. */
     public val reporter: CallReporter? = builder.reporter

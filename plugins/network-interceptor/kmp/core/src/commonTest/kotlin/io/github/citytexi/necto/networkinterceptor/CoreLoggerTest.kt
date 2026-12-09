@@ -8,24 +8,41 @@ import kotlin.test.assertSame
 
 /** Adapters log through [NetworkInterceptorCore.logger], the app's logger. */
 class CoreLoggerTest {
-    private val connection = object : ConnectionState {
-        override val isConnected: StateFlow<Boolean> = MutableStateFlow(false)
-    }
-    private val storage = object : RuleStorage {
-        override suspend fun read(): ByteArray? = null
-        override suspend fun write(bytes: ByteArray) {}
-    }
-
-    @Test fun coreHandsOnTheConfiguredLogger() = runTest {
-        val logger = object : InterceptorLogger {
-            override fun log(level: InterceptorLogger.Level, message: String) {}
+    private val connection =
+        object : ConnectionState {
+            override val isConnected: StateFlow<Boolean> = MutableStateFlow(false)
         }
-        val core = NetworkInterceptorCore(storage, connection, NetworkInterceptorConfig { this.logger = logger; scope = backgroundScope })
-        assertSame(logger, core.logger)
-    }
+    private val storage =
+        object : RuleStorage {
+            override suspend fun read(): ByteArray? = null
 
-    @Test fun withoutALoggerTheCoreHandsOnNone() = runTest {
-        val core = NetworkInterceptorCore(storage, connection, NetworkInterceptorConfig { scope = backgroundScope })
-        assertSame(InterceptorLogger.None, core.logger)
-    }
+            override suspend fun write(bytes: ByteArray) {}
+        }
+
+    @Test fun coreHandsOnTheConfiguredLogger() =
+        runTest {
+            val logger =
+                object : InterceptorLogger {
+                    override fun log(
+                        level: InterceptorLogger.Level,
+                        message: String,
+                    ) {}
+                }
+            val core =
+                NetworkInterceptorCore(
+                    storage,
+                    connection,
+                    NetworkInterceptorConfig {
+                        this.logger = logger
+                        scope = backgroundScope
+                    },
+                )
+            assertSame(logger, core.logger)
+        }
+
+    @Test fun withoutALoggerTheCoreHandsOnNone() =
+        runTest {
+            val core = NetworkInterceptorCore(storage, connection, NetworkInterceptorConfig { scope = backgroundScope })
+            assertSame(InterceptorLogger.None, core.logger)
+        }
 }

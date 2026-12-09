@@ -26,13 +26,18 @@ import kotlin.time.TimeSource
 /** How a paused call continues (contract section 7). */
 internal sealed class PauseResult {
     /** `continue`: the edits are applied over the paused values; null means keep the paused value. */
-    class Continue(val requestEdit: JsonObject?, val responseEdit: JsonObject?) : PauseResult()
+    class Continue(
+        val requestEdit: JsonObject?,
+        val responseEdit: JsonObject?,
+    ) : PauseResult()
 
     /** `abort`: the adapter fails the call. */
     object Abort : PauseResult()
 
     /** The call goes on with the paused values. [reason] is `timeout` or `disconnected`. */
-    class Original(val reason: String) : PauseResult()
+    class Original(
+        val reason: String,
+    ) : PauseResult()
 }
 
 /**
@@ -71,8 +76,14 @@ internal class BreakpointQueue(
     }
 
     private sealed class Event {
-        class Paused(val pending: Pending) : Event()
-        class Ended(val interceptId: String, val reason: String) : Event()
+        class Paused(
+            val pending: Pending,
+        ) : Event()
+
+        class Ended(
+            val interceptId: String,
+            val reason: String,
+        ) : Event()
     }
 
     private val lock = SynchronizedObject()
@@ -92,18 +103,19 @@ internal class BreakpointQueue(
         response: JsonObject?,
         snapshot: PausedSnapshot,
     ): PauseResult {
-        val entry = Pending(
-            id = newInterceptId(idPrefix),
-            ruleId = ruleId,
-            target = target,
-            request = request,
-            response = response,
-            snapshot = snapshot,
-            pausedAtMilliseconds = clock.nowEpochMilliseconds(),
-            pausedMark = timeSource.markNow(),
-            // Read before registering: any disconnect from here on grows the epoch past this value.
-            disconnectEpoch = gate.disconnectEpoch.value,
-        )
+        val entry =
+            Pending(
+                id = newInterceptId(idPrefix),
+                ruleId = ruleId,
+                target = target,
+                request = request,
+                response = response,
+                snapshot = snapshot,
+                pausedAtMilliseconds = clock.nowEpochMilliseconds(),
+                pausedMark = timeSource.markNow(),
+                // Read before registering: any disconnect from here on grows the epoch past this value.
+                disconnectEpoch = gate.disconnectEpoch.value,
+            )
         synchronized(lock) {
             pending[entry.id] = entry
             subscribers.forEach { it.trySend(Event.Paused(entry)) }
@@ -111,14 +123,16 @@ internal class BreakpointQueue(
         if (!gate.isConnected) end(entry, PauseResult.Original(DISCONNECTED), DISCONNECTED)
         return try {
             coroutineScope {
-                val timeout = launch {
-                    delay(timeoutMilliseconds)
-                    end(entry, PauseResult.Original(TIMEOUT), TIMEOUT)
-                }
-                val disconnect = launch {
-                    gate.disconnectEpoch.first { it != entry.disconnectEpoch }
-                    end(entry, PauseResult.Original(DISCONNECTED), DISCONNECTED)
-                }
+                val timeout =
+                    launch {
+                        delay(timeoutMilliseconds)
+                        end(entry, PauseResult.Original(TIMEOUT), TIMEOUT)
+                    }
+                val disconnect =
+                    launch {
+                        gate.disconnectEpoch.first { it != entry.disconnectEpoch }
+                        end(entry, PauseResult.Original(DISCONNECTED), DISCONNECTED)
+                    }
                 try {
                     entry.outcome.await()
                 } finally {
@@ -134,38 +148,41 @@ internal class BreakpointQueue(
     }
 
     /** `intercepts.observe`: pending pauses as `paused` first, then live events. */
-    fun observe(): Flow<JsonElement> = channelFlow<Event> {
-        val inbox = Channel<Event>(Channel.UNLIMITED)
-        // Register and snapshot under the lock that pause and end also hold, so no event is missed or doubled.
-        val release = synchronized(lock) {
-            subscribers += inbox
-            pending.values.forEach { inbox.trySend(Event.Paused(it)) }
-            gate.addSubscriber()
-        }
-        launch {
-            for (event in inbox) send(event)
-        }
-        awaitClose {
-            synchronized(lock) { subscribers -= inbox }
-            inbox.close()
-            release()
-        }
-    }
-        .buffer(Channel.RENDEZVOUS)
-        // map runs in the collector, so remainingMilliseconds is measured when the collector takes the event.
-        .map { it.toJson() }
+    fun observe(): Flow<JsonElement> =
+        channelFlow<Event> {
+            val inbox = Channel<Event>(Channel.UNLIMITED)
+            // Register and snapshot under the lock that pause and end also hold, so no event is missed or doubled.
+            val release =
+                synchronized(lock) {
+                    subscribers += inbox
+                    pending.values.forEach { inbox.trySend(Event.Paused(it)) }
+                    gate.addSubscriber()
+                }
+            launch {
+                for (event in inbox) send(event)
+            }
+            awaitClose {
+                synchronized(lock) { subscribers -= inbox }
+                inbox.close()
+                release()
+            }
+        }.buffer(Channel.RENDEZVOUS)
+            // map runs in the collector, so remainingMilliseconds is measured when the collector takes the event.
+            .map { it.toJson() }
 
     /** `intercepts.resume`. A rejected input throws [InvalidInputException] and leaves the pause waiting. */
     fun resume(input: JsonObject): JsonObject {
         Validator.checkResumeEnvelope(input)
         val id = (input["interceptId"] as JsonPrimitive).content
-        val entry = synchronized(lock) { pending[id] }
-            ?: return notResumed(if (isOwnId(id)) ALREADY_ENDED else NOT_FOUND)
+        val entry =
+            synchronized(lock) { pending[id] }
+                ?: return notResumed(if (isOwnId(id)) ALREADY_ENDED else NOT_FOUND)
         Validator.checkResume(input, entry.snapshot)
-        val (result, reason) = when ((input["action"] as JsonPrimitive).content) {
-            "abort" -> PauseResult.Abort to ABORTED
-            else -> PauseResult.Continue(input["request"] as JsonObject?, input["response"] as JsonObject?) to RESUMED
-        }
+        val (result, reason) =
+            when ((input["action"] as JsonPrimitive).content) {
+                "abort" -> PauseResult.Abort to ABORTED
+                else -> PauseResult.Continue(input["request"] as JsonObject?, input["response"] as JsonObject?) to RESUMED
+            }
         return if (end(entry, result, reason)) {
             JsonObject(mapOf("resumed" to JsonPrimitive(true)))
         } else {
@@ -174,7 +191,11 @@ internal class BreakpointQueue(
     }
 
     /** Ends [entry] if nothing ended it yet; returns whether this call won. */
-    private fun end(entry: Pending, result: PauseResult, reason: String): Boolean {
+    private fun end(
+        entry: Pending,
+        result: PauseResult,
+        reason: String,
+    ): Boolean {
         synchronized(lock) {
             if (entry.ended) return false
             entry.ended = true
@@ -185,37 +206,43 @@ internal class BreakpointQueue(
         return true
     }
 
-    private fun isOwnId(id: String): Boolean =
-        id.length == ID_LENGTH && id.startsWith(idPrefix) && id[idPrefix.length] == '-'
+    private fun isOwnId(id: String): Boolean = id.length == ID_LENGTH && id.startsWith(idPrefix) && id[idPrefix.length] == '-'
 
-    private fun Event.toJson(): JsonObject = when (this) {
-        is Event.Paused -> pausedJson(pending)
-        is Event.Ended -> JsonObject(
-            mapOf(
-                "type" to JsonPrimitive("ended"),
-                "interceptId" to JsonPrimitive(interceptId),
-                "reason" to JsonPrimitive(reason),
-            ),
-        )
-    }
+    private fun Event.toJson(): JsonObject =
+        when (this) {
+            is Event.Paused -> pausedJson(pending)
+            is Event.Ended ->
+                JsonObject(
+                    mapOf(
+                        "type" to JsonPrimitive("ended"),
+                        "interceptId" to JsonPrimitive(interceptId),
+                        "reason" to JsonPrimitive(reason),
+                    ),
+                )
+        }
 
     private fun pausedJson(entry: Pending): JsonObject {
         // Contract section 7: remaining = deadlineAt - send time, both in wall clock terms. The remaining time comes
         // from the monotonic mark (as the real timeout does), and deadlineAt is the wall clock now plus it, so a device
         // clock change moves only deadlineAt, the way the contract defines it.
-        val elapsed = entry.pausedMark.elapsedNow().inWholeMilliseconds.coerceAtLeast(0)
+        val elapsed =
+            entry.pausedMark
+                .elapsedNow()
+                .inWholeMilliseconds
+                .coerceAtLeast(0)
         val remaining = (timeoutMilliseconds - elapsed).coerceAtLeast(0)
         val deadlineAt = saturatingAdd(clock.nowEpochMilliseconds(), remaining)
-        val intercept = buildMap<String, JsonElement> {
-            put("id", JsonPrimitive(entry.id))
-            put("ruleId", JsonPrimitive(entry.ruleId))
-            put("target", JsonPrimitive(entry.target))
-            put("pausedAtMilliseconds", JsonPrimitive(entry.pausedAtMilliseconds))
-            put("deadlineAtMilliseconds", JsonPrimitive(deadlineAt))
-            put("remainingMilliseconds", JsonPrimitive(remaining))
-            put("request", entry.request)
-            entry.response?.let { put("response", it) }
-        }
+        val intercept =
+            buildMap<String, JsonElement> {
+                put("id", JsonPrimitive(entry.id))
+                put("ruleId", JsonPrimitive(entry.ruleId))
+                put("target", JsonPrimitive(entry.target))
+                put("pausedAtMilliseconds", JsonPrimitive(entry.pausedAtMilliseconds))
+                put("deadlineAtMilliseconds", JsonPrimitive(deadlineAt))
+                put("remainingMilliseconds", JsonPrimitive(remaining))
+                put("request", entry.request)
+                entry.response?.let { put("response", it) }
+            }
         return JsonObject(mapOf("type" to JsonPrimitive("paused"), "intercept" to JsonObject(intercept)))
     }
 
@@ -245,11 +272,13 @@ internal class BreakpointQueue(
         }
 
         /** [a] + [b] for b >= 0, held at [Long.MAX_VALUE] instead of wrapping to a negative number. */
-        fun saturatingAdd(a: Long, b: Long): Long = if (a > Long.MAX_VALUE - b) Long.MAX_VALUE else a + b
+        fun saturatingAdd(
+            a: Long,
+            b: Long,
+        ): Long = if (a > Long.MAX_VALUE - b) Long.MAX_VALUE else a + b
 
         fun randomHex(byteCount: Int): String = hex(Random.Default.nextBytes(byteCount))
 
-        private fun hex(bytes: ByteArray): String =
-            bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+        private fun hex(bytes: ByteArray): String = bytes.joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
     }
 }

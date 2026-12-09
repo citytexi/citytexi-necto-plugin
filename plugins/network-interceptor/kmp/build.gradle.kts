@@ -1,10 +1,14 @@
 import groovy.json.JsonSlurper
 
 plugins {
+    // Gives the root a `check` task, so `./gradlew check` also runs the root ktlintKotlinScriptCheck below.
+    base
     alias(libs.plugins.kotlin.multiplatform) apply false
     alias(libs.plugins.kotlin.android) apply false
     alias(libs.plugins.android.library) apply false
     alias(libs.plugins.vanniktech.publish) apply false
+    // Applied to the root too, so ktlint also checks build.gradle.kts and settings.gradle.kts here.
+    alias(libs.plugins.ktlint)
 }
 
 // 버전의 단일 출처: 패널 manifest.json
@@ -15,7 +19,16 @@ allprojects {
     version = panelVersion
 }
 
+// Read here: inside subprojects {} the `libs` accessor resolves against the subproject, which has none.
+val ktlintPluginId: String =
+    libs.plugins.ktlint
+        .get()
+        .pluginId
+
 subprojects {
+    // Every module, present and future, is checked by ktlint; rules live in the repository root .editorconfig.
+    apply(plugin = ktlintPluginId)
+
     plugins.withId("com.vanniktech.maven.publish") {
         extensions.configure<com.vanniktech.maven.publish.MavenPublishBaseExtension> {
             publishToMavenCentral(com.vanniktech.maven.publish.SonatypeHost.CENTRAL_PORTAL)

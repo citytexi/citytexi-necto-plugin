@@ -93,10 +93,11 @@ val verifyConsumerRulesInAar by tasks.registering {
     inputs.file(aar)
     inputs.file(rules)
     doLast {
-        val packaged = ZipFile(aar.get().asFile).use { zip ->
-            val entry = zip.getEntry("proguard.txt") ?: throw GradleException("ktor-release.aar has no proguard.txt")
-            zip.getInputStream(entry).bufferedReader().readText()
-        }
+        val packaged =
+            ZipFile(aar.get().asFile).use { zip ->
+                val entry = zip.getEntry("proguard.txt") ?: throw GradleException("ktor-release.aar has no proguard.txt")
+                zip.getInputStream(entry).bufferedReader().readText()
+            }
         val expected = rules.asFile.readText().trim()
         if (!packaged.contains(expected)) {
             throw GradleException("ktor-release.aar proguard.txt does not contain consumer-rules.pro:\n$packaged")

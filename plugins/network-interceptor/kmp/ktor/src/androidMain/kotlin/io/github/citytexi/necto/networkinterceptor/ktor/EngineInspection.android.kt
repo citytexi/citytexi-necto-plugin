@@ -15,12 +15,13 @@ import okhttp3.OkHttpClient
  * class name, so R8 renaming the class in a minified app does not change the answer. The one thing read by name,
  * Ktor's internal `OkHttpConfig.config`, is kept by the library's consumer R8 rules (`consumer-rules.pro`).
  */
-internal actual fun engineHasInnerAdapter(engine: HttpClientEngine): Boolean = try {
-    OkHttpInspection.hasInnerAdapter(engine)
-} catch (e: LinkageError) {
-    // No OkHttp engine in the app, or a Ktor or OkHttp version whose classes differ from the ones compiled against.
-    false
-}
+internal actual fun engineHasInnerAdapter(engine: HttpClientEngine): Boolean =
+    try {
+        OkHttpInspection.hasInnerAdapter(engine)
+    } catch (e: LinkageError) {
+        // No OkHttp engine in the app, or a Ktor or OkHttp version whose classes differ from the ones compiled against.
+        false
+    }
 
 /** Kept in its own object so the OkHttp types it names are resolved only when it is used. */
 private object OkHttpInspection {
@@ -45,20 +46,23 @@ private object OkHttpInspection {
      * else its backing field. `null` if neither is found.
      */
     @Suppress("UNCHECKED_CAST")
-    private fun configBlock(config: OkHttpConfig): ((OkHttpClient.Builder) -> Unit)? = try {
-        val type = OkHttpConfig::class.java
-        val getter = type.methods.firstOrNull {
-            it.name.startsWith("getConfig$") && it.parameterCount == 0 && Function1::class.java.isAssignableFrom(it.returnType)
+    private fun configBlock(config: OkHttpConfig): ((OkHttpClient.Builder) -> Unit)? =
+        try {
+            val type = OkHttpConfig::class.java
+            val getter =
+                type.methods.firstOrNull {
+                    it.name.startsWith("getConfig$") && it.parameterCount == 0 && Function1::class.java.isAssignableFrom(it.returnType)
+                }
+            val value =
+                if (getter != null) {
+                    getter.invoke(config)
+                } else {
+                    type.getDeclaredField("config").apply { isAccessible = true }.get(config)
+                }
+            value as? (OkHttpClient.Builder) -> Unit
+        } catch (e: ReflectiveOperationException) {
+            null
+        } catch (e: SecurityException) {
+            null
         }
-        val value = if (getter != null) {
-            getter.invoke(config)
-        } else {
-            type.getDeclaredField("config").apply { isAccessible = true }.get(config)
-        }
-        value as? (OkHttpClient.Builder) -> Unit
-    } catch (e: ReflectiveOperationException) {
-        null
-    } catch (e: SecurityException) {
-        null
-    }
 }

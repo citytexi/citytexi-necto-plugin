@@ -14,16 +14,16 @@ import io.github.citytexi.necto.networkinterceptor.RequestDecision
 import io.github.citytexi.necto.networkinterceptor.RequestHead
 import io.github.citytexi.necto.networkinterceptor.ResponseDecision
 import io.github.citytexi.necto.networkinterceptor.ResponseHead
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
-import kotlinx.coroutines.test.runTest
 
 class NectoReportingTest {
-
     private class RecordingReporting : NectoNetworkReporting {
         val records = mutableListOf<NectoNetworkRecord>()
+
         override fun report(record: NectoNetworkRecord) {
             records += record
         }
@@ -60,11 +60,12 @@ class NectoReportingTest {
                 InterceptedCall.State.COMPLETED,
                 status = 201,
                 responseHeaders = listOf(header("content-type", "text/plain")),
-                responseBody = CapturedBody {
-                    this.bytes = bytes
-                    byteCount = 600_000
-                    isTruncated = true
-                },
+                responseBody =
+                    CapturedBody {
+                        this.bytes = bytes
+                        byteCount = 600_000
+                        isTruncated = true
+                    },
                 duration = 42,
             ),
         )
@@ -104,66 +105,91 @@ class NectoReportingTest {
         assertNull(record.responseByteCount)
     }
 
-    @Test fun pluginReportsHitCallsToTheNetworkPanel() = runTest {
-        val reporting = RecordingReporting()
-        val plugin = NetworkInterceptorPlugin(
-            storage = MemoryRuleStorage(),
-            connection = { FakeConnection(true) },
-            config = NetworkInterceptorConfig {
-                startupWaitMilliseconds = 0
-                scope = backgroundScope
-            },
-            reporting = reporting,
-            defaultLogger = InterceptorLogger.None,
-        )
-        plugin.core.handlers.rulesSet(
-            json(
-                """{"rule":{"id":"m","enabled":true,"match":{"url":{"type":"glob","value":"*"}},
+    @Test fun pluginReportsHitCallsToTheNetworkPanel() =
+        runTest {
+            val reporting = RecordingReporting()
+            val plugin =
+                NetworkInterceptorPlugin(
+                    storage = MemoryRuleStorage(),
+                    connection = { FakeConnection(true) },
+                    config =
+                        NetworkInterceptorConfig {
+                            startupWaitMilliseconds = 0
+                            scope = backgroundScope
+                        },
+                    reporting = reporting,
+                    defaultLogger = InterceptorLogger.None,
+                )
+            plugin.core.handlers.rulesSet(
+                json(
+                    """{"rule":{"id":"m","enabled":true,"match":{"url":{"type":"glob","value":"*"}},
                 "action":{"type":"modify","target":"request","operations":[{"op":"setHeader","name":"X-A","value":"1"}]}}}""",
-            ),
-        )
-        val head = RequestHead { method = "GET"; url = "https://api.example.com/users/1"; body = BodyPresence.NONE }
-        assertIs<RequestDecision.Proceed>(plugin.core.beginCall("c1", head))
-        assertIs<ResponseDecision.Deliver>(plugin.core.receiveResponse("c1", ResponseHead { status = 204; body = BodyPresence.NONE }))
-        plugin.core.endCall("c1", CallOutcome.COMPLETED)
-
-        assertEquals(listOf("c1", "c1"), reporting.records.map { it.id })
-        assertEquals(
-            listOf(NectoNetworkRecord.State.PENDING, NectoNetworkRecord.State.COMPLETED),
-            reporting.records.map { it.state },
-        )
-        assertEquals("1", reporting.records[0].requestHeaders["X-A"])
-        assertEquals(204, reporting.records[1].statusCode)
-    }
-
-    @Test fun configReporterAndNectoReportingBothGetReports() = runTest {
-        val reporting = RecordingReporting()
-        val own = mutableListOf<InterceptedCall>()
-        val plugin = NetworkInterceptorPlugin(
-            storage = MemoryRuleStorage(),
-            connection = { FakeConnection(true) },
-            config = NetworkInterceptorConfig {
-                startupWaitMilliseconds = 0
-                scope = backgroundScope
-                reporter = object : CallReporter {
-                    override fun report(call: InterceptedCall) {
-                        own += call
-                    }
+                ),
+            )
+            val head =
+                RequestHead {
+                    method = "GET"
+                    url = "https://api.example.com/users/1"
+                    body = BodyPresence.NONE
                 }
-            },
-            reporting = reporting,
-            defaultLogger = InterceptorLogger.None,
-        )
-        plugin.core.handlers.rulesSet(
-            json(
-                """{"rule":{"id":"m","enabled":true,"match":{"url":{"type":"glob","value":"*"}},
+            assertIs<RequestDecision.Proceed>(plugin.core.beginCall("c1", head))
+            assertIs<ResponseDecision.Deliver>(
+                plugin.core.receiveResponse(
+                    "c1",
+                    ResponseHead {
+                        status = 204
+                        body = BodyPresence.NONE
+                    },
+                ),
+            )
+            plugin.core.endCall("c1", CallOutcome.COMPLETED)
+
+            assertEquals(listOf("c1", "c1"), reporting.records.map { it.id })
+            assertEquals(
+                listOf(NectoNetworkRecord.State.PENDING, NectoNetworkRecord.State.COMPLETED),
+                reporting.records.map { it.state },
+            )
+            assertEquals("1", reporting.records[0].requestHeaders["X-A"])
+            assertEquals(204, reporting.records[1].statusCode)
+        }
+
+    @Test fun configReporterAndNectoReportingBothGetReports() =
+        runTest {
+            val reporting = RecordingReporting()
+            val own = mutableListOf<InterceptedCall>()
+            val plugin =
+                NetworkInterceptorPlugin(
+                    storage = MemoryRuleStorage(),
+                    connection = { FakeConnection(true) },
+                    config =
+                        NetworkInterceptorConfig {
+                            startupWaitMilliseconds = 0
+                            scope = backgroundScope
+                            reporter =
+                                object : CallReporter {
+                                    override fun report(call: InterceptedCall) {
+                                        own += call
+                                    }
+                                }
+                        },
+                    reporting = reporting,
+                    defaultLogger = InterceptorLogger.None,
+                )
+            plugin.core.handlers.rulesSet(
+                json(
+                    """{"rule":{"id":"m","enabled":true,"match":{"url":{"type":"glob","value":"*"}},
                 "action":{"type":"modify","target":"request","operations":[{"op":"setHeader","name":"X-A","value":"1"}]}}}""",
-            ),
-        )
-        val head = RequestHead { method = "GET"; url = "https://api.example.com/users/1"; body = BodyPresence.NONE }
-        assertIs<RequestDecision.Proceed>(plugin.core.beginCall("c1", head))
-        plugin.core.endCall("c1", CallOutcome.COMPLETED)
-        assertEquals(2, own.size)
-        assertEquals(own.map { it.id }, reporting.records.map { it.id })
-    }
+                ),
+            )
+            val head =
+                RequestHead {
+                    method = "GET"
+                    url = "https://api.example.com/users/1"
+                    body = BodyPresence.NONE
+                }
+            assertIs<RequestDecision.Proceed>(plugin.core.beginCall("c1", head))
+            plugin.core.endCall("c1", CallOutcome.COMPLETED)
+            assertEquals(2, own.size)
+            assertEquals(own.map { it.id }, reporting.records.map { it.id })
+        }
 }

@@ -37,17 +37,23 @@ private const val DEVICE_PREFIX = "necto.device."
  * schemas, answered by [core]'s handlers. Input the core rejects answers `INVALID_INPUT`.
  * A manifest operation without a handler, or a handler missing from the manifest, is a packaging error and throws.
  */
-internal fun registerOperations(core: NetworkInterceptorCore, manifest: JsonObject, sink: OperationSink) {
+internal fun registerOperations(
+    core: NetworkInterceptorCore,
+    manifest: JsonObject,
+    sink: OperationSink,
+) {
     val handlers = core.handlers
-    val once: Map<String, suspend (JsonElement) -> JsonElement> = mapOf(
-        "rules.list" to { input -> handlers.rulesList(input) },
-        "rules.set" to { input -> handlers.rulesSet(input) },
-        "rules.remove" to { input -> handlers.rulesRemove(input) },
-        "intercepts.resume" to { input -> handlers.interceptsResume(input) },
-    )
-    val streams: Map<String, suspend (JsonElement, suspend (JsonElement) -> Unit) -> Unit> = mapOf(
-        "intercepts.observe" to { input, emit -> handlers.interceptsObserve(input).collect { emit(it) } },
-    )
+    val once: Map<String, suspend (JsonElement) -> JsonElement> =
+        mapOf(
+            "rules.list" to { input -> handlers.rulesList(input) },
+            "rules.set" to { input -> handlers.rulesSet(input) },
+            "rules.remove" to { input -> handlers.rulesRemove(input) },
+            "intercepts.resume" to { input -> handlers.interceptsResume(input) },
+        )
+    val streams: Map<String, suspend (JsonElement, suspend (JsonElement) -> Unit) -> Unit> =
+        mapOf(
+            "intercepts.observe" to { input, emit -> handlers.interceptsObserve(input).collect { emit(it) } },
+        )
 
     val operations = manifest["operations"] as? List<*> ?: error("manifest has no operations")
     val registered = mutableSetOf<String>()
@@ -58,8 +64,9 @@ internal fun registerOperations(core: NetworkInterceptorCore, manifest: JsonObje
         val bindingName = binding.string("name")
         check(bindingName.startsWith(DEVICE_PREFIX)) { "operation $id binding $bindingName is not a device bridge" }
         val name = bindingName.removePrefix(DEVICE_PREFIX)
-        val version = (binding["version"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
-            ?: error("operation $id has no binding version")
+        val version =
+            (binding["version"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
+                ?: error("operation $id has no binding version")
         val inputSchema = operation.objectAt("inputSchema")
         val outputSchema = operation.objectAt("outputSchema")
         when (val kind = operation.string("kind")) {
@@ -81,11 +88,12 @@ internal fun registerOperations(core: NetworkInterceptorCore, manifest: JsonObje
     check(missing.isEmpty()) { "manifest lacks operations $missing" }
 }
 
-private inline fun <T> answeringInvalidInput(block: () -> T): T = try {
-    block()
-} catch (e: InvalidInputException) {
-    throw NectoBridgeError(NectoBridgeErrorCode.INVALID_INPUT, e.message ?: "invalid input")
-}
+private inline fun <T> answeringInvalidInput(block: () -> T): T =
+    try {
+        block()
+    } catch (e: InvalidInputException) {
+        throw NectoBridgeError(NectoBridgeErrorCode.INVALID_INPUT, e.message ?: "invalid input")
+    }
 
 private fun JsonObject.string(key: String): String =
     (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: error("manifest field $key is not a string")
@@ -93,7 +101,10 @@ private fun JsonObject.string(key: String): String =
 private fun JsonObject.objectAt(key: String): JsonObject = this[key] as? JsonObject ?: error("manifest field $key is not an object")
 
 /** Hands operations to Necto, converting JSON at the boundary. Logs a name registered twice (Necto then refuses the plugin). */
-internal class RegistrarSink(private val necto: NectoRegistrar, private val logger: InterceptorLogger) : OperationSink {
+internal class RegistrarSink(
+    private val necto: NectoRegistrar,
+    private val logger: InterceptorLogger,
+) : OperationSink {
     private val names = HashSet<String>()
 
     override fun handle(

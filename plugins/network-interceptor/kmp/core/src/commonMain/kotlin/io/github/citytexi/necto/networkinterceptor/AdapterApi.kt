@@ -13,7 +13,9 @@ package io.github.citytexi.necto.networkinterceptor
  */
 
 /** One header line. Names keep the case the app or server used. */
-public class Header private constructor(builder: Builder) {
+public class Header private constructor(
+    builder: Builder,
+) {
     public val name: String = checkNotNull(builder.name) { "Header.name is required" }
     public val value: String = checkNotNull(builder.value) { "Header.value is required" }
 
@@ -42,7 +44,9 @@ public class Header private constructor(builder: Builder) {
 public fun Header(block: Header.Builder.() -> Unit): Header = Header.Builder().apply(block).build()
 
 /** The request an adapter is about to send, as the app built it. */
-public class RequestHead private constructor(builder: Builder) {
+public class RequestHead private constructor(
+    builder: Builder,
+) {
     public val method: String = checkNotNull(builder.method) { "RequestHead.method is required" }
     public val url: String = checkNotNull(builder.url) { "RequestHead.url is required" }
     public val headers: List<Header> = builder.headers
@@ -81,7 +85,9 @@ public class RequestHead private constructor(builder: Builder) {
 public fun RequestHead(block: RequestHead.Builder.() -> Unit): RequestHead = RequestHead.Builder().apply(block).build()
 
 /** The final response the adapter received, or the mock response after [RequestDecision.Respond]. */
-public class ResponseHead private constructor(builder: Builder) {
+public class ResponseHead private constructor(
+    builder: Builder,
+) {
     public val status: Int = checkNotNull(builder.status) { "ResponseHead.status is required" }
     public val headers: List<Header> = builder.headers
     public val body: BodyPresence = checkNotNull(builder.body) { "ResponseHead.body is required" }
@@ -117,7 +123,9 @@ public fun ResponseHead(block: ResponseHead.Builder.() -> Unit): ResponseHead = 
 public enum class BodyPresence { NONE, READABLE, STREAMING, NOT_READABLE }
 
 /** A body the adapter read: all of it, or a prefix when [isTruncated]. */
-public class CapturedBody private constructor(builder: Builder) {
+public class CapturedBody private constructor(
+    builder: Builder,
+) {
     public val bytes: ByteArray = checkNotNull(builder.bytes) { "CapturedBody.bytes is required" }
 
     /** The size of the whole body in bytes, which is more than `bytes.size` when [isTruncated]. */
@@ -161,27 +169,46 @@ public sealed interface ResponseStep {
 }
 
 public sealed interface RequestDecision : RequestStep {
-    public class Proceed internal constructor(public val head: RequestHead, public val body: BodyChoice) : RequestDecision
+    public class Proceed internal constructor(
+        public val head: RequestHead,
+        public val body: BodyChoice,
+    ) : RequestDecision
+
     public class Respond internal constructor(
         public val status: Int,
         public val headers: List<Header>,
         public val bytes: ByteArray?,
     ) : RequestDecision
-    public class Fail internal constructor(public val reason: AbortReason) : RequestDecision
+
+    public class Fail internal constructor(
+        public val reason: AbortReason,
+    ) : RequestDecision
 }
 
 public sealed interface ResponseDecision : ResponseStep {
-    public class Deliver internal constructor(public val head: ResponseHead, public val body: BodyChoice) : ResponseDecision
-    public class Fail internal constructor(public val reason: AbortReason) : ResponseDecision
+    public class Deliver internal constructor(
+        public val head: ResponseHead,
+        public val body: BodyChoice,
+    ) : ResponseDecision
+
+    public class Fail internal constructor(
+        public val reason: AbortReason,
+    ) : ResponseDecision
 }
 
 public sealed interface BodyChoice {
     public data object Unchanged : BodyChoice
-    public class Replaced internal constructor(public val bytes: ByteArray) : BodyChoice
+
+    public class Replaced internal constructor(
+        public val bytes: ByteArray,
+    ) : BodyChoice
+
     public data object None : BodyChoice
 }
 
 public enum class CallOutcome { COMPLETED, FAILED, CANCELLED }
 
 /** Why the core ended a call; only the core creates these. */
-public class AbortReason internal constructor(public val message: String)
+public class AbortReason internal constructor(
+    public val message: String,
+)

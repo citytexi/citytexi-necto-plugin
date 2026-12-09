@@ -24,17 +24,17 @@ import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.plugins.RedirectResponseException
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.ServerResponseException
-import io.ktor.client.plugins.expectSuccess
 import io.ktor.client.plugins.api.ClientPlugin
 import io.ktor.client.plugins.api.createClientPlugin
+import io.ktor.client.plugins.expectSuccess
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.HttpRequestPipeline
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.utils.EmptyContent
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
-import io.ktor.client.utils.EmptyContent
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.takeFrom
 import io.ktor.util.pipeline.PipelinePhase
@@ -84,13 +84,14 @@ public val NetworkInterceptorKtor: ClientPlugin<NetworkInterceptorKtorConfig> =
             val content = subject as? OutgoingContent ?: return@intercept
             val expectsSuccess = context.expectSuccess
             context.expectSuccess = false
-            val call = try {
-                KtorCall(core, client, marksCalls, newCallId()) { body ->
-                    proceedWith(body) as? HttpClientCall ?: error("network-interceptor: the send chain did not produce a call")
-                }.run(context, content)
-            } finally {
-                context.expectSuccess = expectsSuccess
-            }
+            val call =
+                try {
+                    KtorCall(core, client, marksCalls, newCallId()) { body ->
+                        proceedWith(body) as? HttpClientCall ?: error("network-interceptor: the send chain did not produce a call")
+                    }.run(context, content)
+                } finally {
+                    context.expectSuccess = expectsSuccess
+                }
             if (expectsSuccess) throwIfUnsuccessful(call)
             this.subject = call
             finish()
@@ -106,11 +107,12 @@ private suspend fun throwIfUnsuccessful(call: HttpClientCall) {
     if (status < 300) return
     val saved = call.save()
     val response = saved.response
-    val text = try {
-        response.bodyAsText()
-    } catch (e: MalformedInputException) {
-        "<body failed decoding>"
-    }
+    val text =
+        try {
+            response.bodyAsText()
+        } catch (e: MalformedInputException) {
+            "<body failed decoding>"
+        }
     throw when (status) {
         in 300..399 -> RedirectResponseException(response, text)
         in 400..499 -> ClientRequestException(response, text)
@@ -128,8 +130,10 @@ private fun newCallId(): String {
 private val EVENT_STREAM = ContentType("text", "event-stream")
 
 /** Request headers Ktor takes from the body content, not from the request headers. */
-private val CONTENT_HEADERS = setOf(HttpHeaders.ContentType, HttpHeaders.ContentLength, HttpHeaders.TransferEncoding, HttpHeaders.Upgrade)
-    .map { it.lowercase() }.toSet()
+private val CONTENT_HEADERS =
+    setOf(HttpHeaders.ContentType, HttpHeaders.ContentLength, HttpHeaders.TransferEncoding, HttpHeaders.Upgrade)
+        .map { it.lowercase() }
+        .toSet()
 
 /** One call through the plugin: drives the core's adapter functions in order (contract section 8). */
 private class KtorCall(
@@ -146,7 +150,10 @@ private class KtorCall(
      */
     private var outcome = CallOutcome.FAILED
 
-    suspend fun run(request: HttpRequestBuilder, content: OutgoingContent): HttpClientCall {
+    suspend fun run(
+        request: HttpRequestBuilder,
+        content: OutgoingContent,
+    ): HttpClientCall {
         val context = currentCoroutineContext()
         // Writers for the request body live only while the request is sent.
         val requestJob = Job(context[Job])
@@ -164,13 +171,18 @@ private class KtorCall(
         }
     }
 
-    private suspend fun intercept(request: HttpRequestBuilder, content: OutgoingContent, requestScope: CoroutineScope): HttpClientCall {
-        val head = RequestHead {
-            method = request.method.value
-            url = normalizeUrl(request.url.buildString())
-            headers = requestHeaders(request, content)
-            body = presence(content)
-        }
+    private suspend fun intercept(
+        request: HttpRequestBuilder,
+        content: OutgoingContent,
+        requestScope: CoroutineScope,
+    ): HttpClientCall {
+        val head =
+            RequestHead {
+                method = request.method.value
+                url = normalizeUrl(request.url.buildString())
+                headers = requestHeaders(request, content)
+                body = presence(content)
+            }
         var capture: KtorBodies.Capture? = null
         var step: RequestStep = core.beginCall(callId, head)
         if (step is RequestStep.NeedBody) {
@@ -192,18 +204,19 @@ private class KtorCall(
                 // Redirect and retry requests copy the headers, so every engine request of this call carries it.
                 if (marksCalls) request.headers[PASS_THROUGH_HEADER] = core.issuePassThroughToken(callId)
                 val edited = decision.head !== head || decision.body !== BodyChoice.Unchanged
-                val call = try {
-                    send(body)
-                } catch (e: IllegalArgumentException) {
-                    // The core checks what it can (contract section 9) but not every rule of every client, such as
-                    // OkHttp's full IDNA host check. A request the app made itself keeps the client's own failure;
-                    // a request a rule or an edit changed fails like any network failure instead (an IOException).
-                    if (!edited) throw e
-                    throw NetworkInterceptorAbortedException(
-                        "network-interceptor: the HTTP client refused the edited request: ${e.message}",
-                        e,
-                    )
-                }
+                val call =
+                    try {
+                        send(body)
+                    } catch (e: IllegalArgumentException) {
+                        // The core checks what it can (contract section 9) but not every rule of every client, such as
+                        // OkHttp's full IDNA host check. A request the app made itself keeps the client's own failure;
+                        // a request a rule or an edit changed fails like any network failure instead (an IOException).
+                        if (!edited) throw e
+                        throw NetworkInterceptorAbortedException(
+                            "network-interceptor: the HTTP client refused the edited request: ${e.message}",
+                            e,
+                        )
+                    }
                 receive(call)
             }
         }
@@ -220,53 +233,63 @@ private class KtorCall(
     ): OutgoingContent {
         val headChanged = decision.head !== original
         val meta = if (headChanged) applyHead(request, decision.head) else BodyMeta(content.contentType, content.headers)
-        val body: OutgoingContent = when (val choice = decision.body) {
-            BodyChoice.Unchanged -> when {
-                capture != null -> KtorBodies.forwardRequest(content, capture, meta, requestScope)
-                headChanged && !KtorBodies.isEmpty(content) && !KtorBodies.isStreaming(content) -> KtorBodies.withMeta(content, meta)
-                else -> content
+        val body: OutgoingContent =
+            when (val choice = decision.body) {
+                BodyChoice.Unchanged ->
+                    when {
+                        capture != null -> KtorBodies.forwardRequest(content, capture, meta, requestScope)
+                        headChanged &&
+                            !KtorBodies.isEmpty(
+                                content,
+                            ) &&
+                            !KtorBodies.isStreaming(content) -> KtorBodies.withMeta(content, meta)
+                        else -> content
+                    }
+                is BodyChoice.Replaced -> {
+                    capture?.discard()
+                    KtorBodies.replacedRequest(choice.bytes, meta)
+                }
+                BodyChoice.None -> {
+                    capture?.discard()
+                    EmptyContent
+                }
             }
-            is BodyChoice.Replaced -> {
-                capture?.discard()
-                KtorBodies.replacedRequest(choice.bytes, meta)
-            }
-            BodyChoice.None -> {
-                capture?.discard()
-                EmptyContent
-            }
-        }
         return body
     }
 
     /** Sets method, URL and headers from [head]; returns the content-level part of the headers for the body. */
-    private fun applyHead(request: HttpRequestBuilder, head: RequestHead): BodyMeta {
+    private fun applyHead(
+        request: HttpRequestBuilder,
+        head: RequestHead,
+    ): BodyMeta {
         request.method = HttpMethod.parse(head.method)
         applyUrl(request, head.url)
         request.headers.clear()
         var contentType: ContentType? = null
-        val contentHeaders = Headers.build {
-            for (header in head.headers) {
-                when (header.name.lowercase()) {
-                    !in CONTENT_HEADERS -> request.headers.append(header.name, header.value)
-                    HttpHeaders.ContentType.lowercase() -> {
-                        val parsed = parseContentType(header.value)
-                        if (parsed != null) {
-                            contentType = parsed
-                        } else {
-                            // Passes the core's header check but is not a media type Ktor can parse ("json"). Sent
-                            // as given: engines take a content header when the body has no parsed content type.
-                            append(header.name, header.value)
-                            core.logger.log(
-                                InterceptorLogger.Level.WARN,
-                                "network-interceptor: Content-Type \"${header.value}\" is not a media type Ktor can parse; sending it as given",
-                            )
+        val contentHeaders =
+            Headers.build {
+                for (header in head.headers) {
+                    when (header.name.lowercase()) {
+                        !in CONTENT_HEADERS -> request.headers.append(header.name, header.value)
+                        HttpHeaders.ContentType.lowercase() -> {
+                            val parsed = parseContentType(header.value)
+                            if (parsed != null) {
+                                contentType = parsed
+                            } else {
+                                // Passes the core's header check but is not a media type Ktor can parse ("json"). Sent
+                                // as given: engines take a content header when the body has no parsed content type.
+                                append(header.name, header.value)
+                                core.logger.log(
+                                    InterceptorLogger.Level.WARN,
+                                    "network-interceptor: Content-Type \"${header.value}\" is not a media type Ktor can parse; sending it as given",
+                                )
+                            }
                         }
+                        HttpHeaders.ContentLength.lowercase() -> Unit // Ktor sets it from the body.
+                        else -> append(header.name, header.value)
                     }
-                    HttpHeaders.ContentLength.lowercase() -> Unit // Ktor sets it from the body.
-                    else -> append(header.name, header.value)
                 }
             }
-        }
         return BodyMeta(contentType, contentHeaders)
     }
 
@@ -276,11 +299,12 @@ private class KtorCall(
         decision: RequestDecision.Respond,
     ): HttpClientCall {
         val mockBytes = decision.bytes
-        val head = ResponseHead {
-            status = decision.status
-            headers = decision.headers
-            body = if (mockBytes == null) BodyPresence.NONE else BodyPresence.READABLE
-        }
+        val head =
+            ResponseHead {
+                status = decision.status
+                headers = decision.headers
+                body = if (mockBytes == null) BodyPresence.NONE else BodyPresence.READABLE
+            }
         var step: ResponseStep = core.receiveResponse(callId, head)
         if (step is ResponseStep.NeedBody) {
             val bytes = mockBytes ?: ByteArray(0)
@@ -289,11 +313,12 @@ private class KtorCall(
         return when (val result = step as ResponseDecision) {
             is ResponseDecision.Fail -> throw aborted(result.reason)
             is ResponseDecision.Deliver -> {
-                val (headers, bytes) = when (val choice = result.body) {
-                    BodyChoice.Unchanged -> result.head.headers to (mockBytes ?: ByteArray(0))
-                    is BodyChoice.Replaced -> replacedHeaders(result.head.headers, choice.bytes.size) to choice.bytes
-                    BodyChoice.None -> result.head.headers to ByteArray(0)
-                }
+                val (headers, bytes) =
+                    when (val choice = result.body) {
+                        BodyChoice.Unchanged -> result.head.headers to (mockBytes ?: ByteArray(0))
+                        is BodyChoice.Replaced -> replacedHeaders(result.head.headers, choice.bytes.size) to choice.bytes
+                        BodyChoice.None -> result.head.headers to ByteArray(0)
+                    }
                 KtorBodies.mockCall(client, request, content, result.head.status, toHeaders(headers), bytes)
             }
         }
@@ -302,26 +327,37 @@ private class KtorCall(
     /** Response stage for a response from the server (contract section 8 `receiveResponse`, `deliver`). */
     private suspend fun receive(call: HttpClientCall): HttpClientCall {
         val response = call.response
-        val encoding = response.headers[HttpHeaders.ContentEncoding]?.trim()
-            ?.takeIf { it.isNotEmpty() && !it.equals("identity", ignoreCase = true) }
-        val head = ResponseHead {
-            status = response.status.value
-            headers = flatten(response.headers)
-            body = responsePresence(call, encoding)
-        }
+        val encoding =
+            response.headers[HttpHeaders.ContentEncoding]
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() && !it.equals("identity", ignoreCase = true) }
+        val head =
+            ResponseHead {
+                status = response.status.value
+                headers = flatten(response.headers)
+                body = responsePresence(call, encoding)
+            }
         var capture: KtorBodies.Capture? = null
         var step: ResponseStep = core.receiveResponse(callId, head)
         if (step is ResponseStep.NeedBody) {
             val captured = KtorBodies.capture(KtorBodies.rawContent(response), BODY_CAPTURE_LIMIT + 1)
             capture = captured
             val knownLength = if (encoding == null) response.headers[HttpHeaders.ContentLength]?.toLongOrNull() else null
-            val body = if (encoding == null) {
-                KtorBodies.toCore(captured.prefix, captured.rest == null, knownLength)
-            } else {
-                decodedForCore(encoding, captured)
-            }
+            val body =
+                if (encoding == null) {
+                    KtorBodies.toCore(captured.prefix, captured.rest == null, knownLength)
+                } else {
+                    decodedForCore(encoding, captured)
+                }
             // A body that does not decode is not readable (contract section 7), not too large; its bytes go on as is.
-            step = if (body != null) core.provideResponseBody(callId, body) else core.provideResponseBodyUnavailable(callId, BodyPresence.NOT_READABLE)
+            step =
+                if (body !=
+                    null
+                ) {
+                    core.provideResponseBody(callId, body)
+                } else {
+                    core.provideResponseBodyUnavailable(callId, BodyPresence.NOT_READABLE)
+                }
         }
         return when (val result = step as ResponseDecision) {
             is ResponseDecision.Fail -> {
@@ -333,23 +369,29 @@ private class KtorCall(
         }
     }
 
-    private fun deliver(call: HttpClientCall, original: ResponseHead, result: ResponseDecision.Deliver, capture: KtorBodies.Capture?): HttpClientCall {
+    private fun deliver(
+        call: HttpClientCall,
+        original: ResponseHead,
+        result: ResponseDecision.Deliver,
+        capture: KtorBodies.Capture?,
+    ): HttpClientCall {
         val choice = result.body
         if (result.head === original && choice === BodyChoice.Unchanged && capture == null) return call
-        val (headers, body) = when (choice) {
-            BodyChoice.Unchanged -> {
-                val body = if (capture != null) KtorBodies.concat(capture, call) else KtorBodies.rawContent(call.response)
-                result.head.headers to body
+        val (headers, body) =
+            when (choice) {
+                BodyChoice.Unchanged -> {
+                    val body = if (capture != null) KtorBodies.concat(capture, call) else KtorBodies.rawContent(call.response)
+                    result.head.headers to body
+                }
+                is BodyChoice.Replaced -> {
+                    capture?.discard()
+                    replacedHeaders(result.head.headers, choice.bytes.size) to ByteReadChannel(choice.bytes)
+                }
+                BodyChoice.None -> {
+                    capture?.discard()
+                    result.head.headers to ByteReadChannel.Empty
+                }
             }
-            is BodyChoice.Replaced -> {
-                capture?.discard()
-                replacedHeaders(result.head.headers, choice.bytes.size) to ByteReadChannel(choice.bytes)
-            }
-            BodyChoice.None -> {
-                capture?.discard()
-                result.head.headers to ByteReadChannel.Empty
-            }
-        }
         return KtorBodies.replaceResponse(call, result.head.status, toHeaders(headers), body)
     }
 
@@ -359,7 +401,10 @@ private class KtorCall(
      * than the capture limit cannot be decoded from its first bytes, so the core gets an empty, truncated preview:
      * body edits then fail as `bodyTooLarge`.
      */
-    private fun decodedForCore(encoding: String, capture: KtorBodies.Capture): CapturedBody? {
+    private fun decodedForCore(
+        encoding: String,
+        capture: KtorBodies.Capture,
+    ): CapturedBody? {
         if (capture.prefix.isEmpty() && capture.rest == null) return CapturedBody { bytes = ByteArray(0) }
         if (capture.rest == null) return decodeContent(encoding, capture.prefix)?.let { KtorBodies.toCore(it, true, null) }
         return CapturedBody {
@@ -369,7 +414,10 @@ private class KtorCall(
         }
     }
 
-    private fun responsePresence(call: HttpClientCall, encoding: String?): BodyPresence {
+    private fun responsePresence(
+        call: HttpClientCall,
+        encoding: String?,
+    ): BodyPresence {
         val response = call.response
         val contentType = response.headers[HttpHeaders.ContentType]?.let(::parseContentType)
         return when {
@@ -380,14 +428,18 @@ private class KtorCall(
         }
     }
 
-    private fun presence(content: OutgoingContent): BodyPresence = when {
-        KtorBodies.isEmpty(content) -> BodyPresence.NONE
-        KtorBodies.isStreaming(content) -> BodyPresence.STREAMING
-        else -> BodyPresence.READABLE
-    }
+    private fun presence(content: OutgoingContent): BodyPresence =
+        when {
+            KtorBodies.isEmpty(content) -> BodyPresence.NONE
+            KtorBodies.isStreaming(content) -> BodyPresence.STREAMING
+            else -> BodyPresence.READABLE
+        }
 
     /** The headers the app set: request headers, then the body's own headers and content type (contract section 6). */
-    private fun requestHeaders(request: HttpRequestBuilder, content: OutgoingContent): List<Header> {
+    private fun requestHeaders(
+        request: HttpRequestBuilder,
+        content: OutgoingContent,
+    ): List<Header> {
         val headers = ArrayList<Header>()
         request.headers.entries().forEach { (name, values) -> values.forEach { headers += header(name, it) } }
         content.headers.entries().forEach { (name, values) -> values.forEach { headers += header(name, it) } }
@@ -415,7 +467,10 @@ private class KtorCall(
  * IOException like every other network failure, instead of letting the client's IllegalArgumentException reach the
  * app.
  */
-internal fun applyUrl(request: HttpRequestBuilder, url: String) {
+internal fun applyUrl(
+    request: HttpRequestBuilder,
+    url: String,
+) {
     try {
         request.url.takeFrom(url)
     } catch (e: CancellationException) {
@@ -427,8 +482,10 @@ internal fun applyUrl(request: HttpRequestBuilder, url: String) {
     }
 }
 
-private fun unusableUrl(url: String, cause: Exception) =
-    NetworkInterceptorAbortedException("network-interceptor: the request URL $url cannot be used: ${cause.message}", cause)
+private fun unusableUrl(
+    url: String,
+    cause: Exception,
+) = NetworkInterceptorAbortedException("network-interceptor: the request URL $url cannot be used: ${cause.message}", cause)
 
 private fun flatten(headers: Headers): List<Header> {
     val list = ArrayList<Header>()
@@ -436,21 +493,29 @@ private fun flatten(headers: Headers): List<Header> {
     return list
 }
 
-private fun header(name: String, value: String): Header = Header {
-    this.name = name
-    this.value = value
-}
+private fun header(
+    name: String,
+    value: String,
+): Header =
+    Header {
+        this.name = name
+        this.value = value
+    }
 
 private fun toHeaders(headers: List<Header>): Headers = Headers.build { headers.forEach { append(it.name, it.value) } }
 
 /** Contract section 4: a replaced body drops `Content-Encoding` and gets a matching `Content-Length`. */
-private fun replacedHeaders(headers: List<Header>, size: Int): List<Header> =
+private fun replacedHeaders(
+    headers: List<Header>,
+    size: Int,
+): List<Header> =
     headers.filterNot {
         it.name.equals(HttpHeaders.ContentEncoding, ignoreCase = true) || it.name.equals(HttpHeaders.ContentLength, ignoreCase = true)
     } + header(HttpHeaders.ContentLength, size.toString())
 
-private fun parseContentType(value: String): ContentType? = try {
-    ContentType.parse(value)
-} catch (e: Exception) {
-    null
-}
+private fun parseContentType(value: String): ContentType? =
+    try {
+        ContentType.parse(value)
+    } catch (e: Exception) {
+        null
+    }

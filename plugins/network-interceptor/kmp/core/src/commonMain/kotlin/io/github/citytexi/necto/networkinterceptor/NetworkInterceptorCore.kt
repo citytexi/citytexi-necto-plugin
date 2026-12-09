@@ -21,11 +21,14 @@ import kotlinx.serialization.json.JsonElement
  */
 public sealed interface InterceptorHandlers {
     public suspend fun rulesList(input: JsonElement): JsonElement
+
     public suspend fun rulesSet(input: JsonElement): JsonElement
+
     public suspend fun rulesRemove(input: JsonElement): JsonElement
 
     /** Throws [InvalidInputException] at once when [input] is not a JSON object. */
     public fun interceptsObserve(input: JsonElement): Flow<JsonElement>
+
     public suspend fun interceptsResume(input: JsonElement): JsonElement
 }
 
@@ -54,6 +57,7 @@ public class NetworkInterceptorCore(
      */
     public val logger: InterceptorLogger = config.logger ?: InterceptorLogger.None
     private val clock = config.clock
+
     /** The scope this core made because none was injected; null when [NetworkInterceptorConfig.scope] was given. */
     private val ownScope: CoroutineScope? = if (config.scope == null) CoroutineScope(SupervisorJob() + Dispatchers.Default) else null
     private val scope: CoroutineScope = config.scope ?: ownScope!!
@@ -63,7 +67,8 @@ public class NetworkInterceptorCore(
     // Created here so the startup wait window opens when the core is created (contract section 2).
     private val gate = Gate(connection, config.startupWaitMilliseconds, scope)
     private val breakpoints = BreakpointQueue(clock, config.timeSource, config.breakpointTimeoutMilliseconds, gate)
-    private val engine = Engine(store, gate, breakpoints, PassThroughTokens(), config.reporter, logger, clock, config.timeSource) { loaded.await() }
+    private val engine =
+        Engine(store, gate, breakpoints, PassThroughTokens(), config.reporter, logger, clock, config.timeSource) { loaded.await() }
 
     public val handlers: InterceptorHandlers = CoreHandlers(store, breakpoints) { loaded.await() }
 
@@ -86,18 +91,28 @@ public class NetworkInterceptorCore(
     }
 
     /** Request stage (contract section 6 steps 1-3). May suspend for the startup wait and a request breakpoint. */
-    public suspend fun beginCall(callId: String, head: RequestHead): RequestStep = engine.beginCall(callId, head)
+    public suspend fun beginCall(
+        callId: String,
+        head: RequestHead,
+    ): RequestStep = engine.beginCall(callId, head)
 
     /** Continues the request stage after [RequestStep.NeedBody]. May suspend for a request breakpoint. */
-    public suspend fun provideRequestBody(callId: String, body: CapturedBody): RequestDecision =
-        engine.provideRequestBody(callId, body)
+    public suspend fun provideRequestBody(
+        callId: String,
+        body: CapturedBody,
+    ): RequestDecision = engine.provideRequestBody(callId, body)
 
     /** Response stage (steps 4-5) for the final response, or the mock response after [RequestDecision.Respond]. */
-    public suspend fun receiveResponse(callId: String, head: ResponseHead): ResponseStep = engine.receiveResponse(callId, head)
+    public suspend fun receiveResponse(
+        callId: String,
+        head: ResponseHead,
+    ): ResponseStep = engine.receiveResponse(callId, head)
 
     /** Continues the response stage after [ResponseStep.NeedBody]. May suspend for a response breakpoint. */
-    public suspend fun provideResponseBody(callId: String, body: CapturedBody): ResponseDecision =
-        engine.provideResponseBody(callId, body)
+    public suspend fun provideResponseBody(
+        callId: String,
+        body: CapturedBody,
+    ): ResponseDecision = engine.provideResponseBody(callId, body)
 
     /**
      * Continues the response stage after [ResponseStep.NeedBody] when the adapter read the body but cannot show it,
@@ -108,11 +123,16 @@ public class NetworkInterceptorCore(
      * content fail, a breakpoint pauses without it, and the decision's body is [BodyChoice.Unchanged] unless a rule
      * or an edit replaced it, so the adapter passes the original bytes on. May suspend for a response breakpoint.
      */
-    public suspend fun provideResponseBodyUnavailable(callId: String, presence: BodyPresence): ResponseDecision =
-        engine.provideResponseBodyUnavailable(callId, presence)
+    public suspend fun provideResponseBodyUnavailable(
+        callId: String,
+        presence: BodyPresence,
+    ): ResponseDecision = engine.provideResponseBodyUnavailable(callId, presence)
 
     /** Call exactly once per call on every ending path. [CallOutcome.CANCELLED] ends the call's breakpoint as `cancelled`. */
-    public fun endCall(callId: String, outcome: CallOutcome): Unit = engine.endCall(callId, outcome)
+    public fun endCall(
+        callId: String,
+        outcome: CallOutcome,
+    ): Unit = engine.endCall(callId, outcome)
 
     /** Outer adapter: a one-use marker token for [PASS_THROUGH_HEADER], valid until [endCall] of [callId]. */
     public fun issuePassThroughToken(callId: String): String = engine.issuePassThroughToken(callId)
