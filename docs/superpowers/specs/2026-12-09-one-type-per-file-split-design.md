@@ -31,7 +31,7 @@
 
 ## 현황 (develop `2956400` 기준)
 
-이슈 본문의 목록은 #32(detekt) 이전 것이라 낡았다. 그래서 develop 기준으로 다시 셌다. 해당 파일은 13개이고, 그 안의 비공개가 아닌 타입은 45개이며, 그중 32개를 옮긴다.
+이슈 본문의 목록은 #32(detekt) 이전 것이라 낡았다. 그래서 develop 기준으로 다시 셌다. 해당 파일은 13개이고, 그 안의 비공개가 아닌 타입은 47개다. 그중 10개는 원래 파일에 남고 37개를 옮긴다.
 
 | 파일 (모듈/소스셋) | 남는 타입 | 옮길 타입 → 새 파일 이름 = 타입 이름 | 남는 top-level 함수·프로퍼티 |
 |---|---|---|---|
@@ -93,17 +93,22 @@
     - 이 중 `private` 수식어가 없는 것만 넣는다.
   - `hasTopLevelCallables(file)`: `private`이 아닌 top-level 함수나 프로퍼티가 있는지 본다. `functions(includeNested = false, includeLocal = false)`, `properties(includeNested = false)`가 대상이다. `internal`과 `expect`도 포함한다. 모두 facade를 이루기 때문이다.
   - `baseFileName(file)`: 파일 이름에서 첫 `.` 앞부분이다. `ContentDecoding.android` → `ContentDecoding`.
+  - `typeCountViolation(file): String?`: 타입이 2개 이상이면 위반 메시지, 아니면 null.
+  - `fileNameViolation(file): String?`: 타입이 정확히 하나이고 `!hasTopLevelCallables(file)`이며 `baseFileName(file) != 타입 이름`이면 위반 메시지, 아니면 null. 규칙 2의 조합 판정은 이 함수에만 둔다.
 - 규칙 테스트:
-  1. `productionFiles()`의 각 파일에서 `topLevelTypes(file).size > 1`이면 실패한다. 메시지에 경로와 타입 이름을 담는다.
-  2. `topLevelTypes(file).size == 1`이고 `!hasTopLevelCallables(file)`이면 `baseFileName(file) == 타입 이름`이어야 한다.
+  1. `productionFiles()`의 모든 파일에서 `typeCountViolation`이 null이어야 한다. 메시지에 경로와 타입 이름을 담는다.
+  2. `productionFiles()`의 모든 파일에서 `fileNameViolation`이 null이어야 한다.
   3. 범위 확인으로 대상 파일이 비어 있지 않음을 단언한다. 기존 `ScopeRulesTest`가 소스셋 범위를 이미 지킨다.
 - 픽스처: `konsist/src/fixture/kotlin/` 아래에 둔다. 기존 픽스처처럼 소스셋이 아니어서 컴파일·detekt·규칙 대상에서 빠진다. 커밋해 둔다. Konsist는 첫 스캔 때 있던 파일만 본다.
   - 개수 픽스처: 공개·internal 타입 2개, private 타입, 중첩 타입, companion을 둔다. `topLevelTypes`가 공개·internal 2개만 내는지 단언한다.
-  - 이름 픽스처:
-    - 타입 하나이고 이름이 다르며 함수가 없는 파일 → 위반.
-    - 타입 하나이고 이름이 다르며 internal 함수가 있는 파일 → 허용.
-    - `Name.android.kt` 형태로 이름이 맞는 파일 → 허용.
-  - 판정 함수 단위 테스트로 위 결과를 단언한다.
+  - 이름 픽스처(`fileNameViolation` 기대값을 단언):
+    - 타입 하나, 이름 다름, top-level 함수·프로퍼티 없음 → 위반.
+    - 타입 하나, 이름 다름, private top-level 선언만 있음 → 위반. 분할 뒤 `NetworkInterceptorConfig.kt`와 같은 경계다.
+    - 타입 하나, 이름 다름, internal 함수가 있음 → 허용.
+    - 타입 하나, 이름 다름, `internal expect fun`이 있음 → 허용.
+    - 타입 하나, 이름 같음 → 허용.
+    - `Name.android.kt` 형태로 이름이 맞음 → 허용.
+  - 판정 함수 단위 테스트로 위 결과와 개수 픽스처 결과(`typeCountViolation`)를 단언한다.
 - 검사 확인:
   - 일부러 `productionFiles()` 대상 파일에 두 번째 internal 타입을 넣는다. 규칙 1이 실패하는지 확인한다.
   - 이름이 다른 단일 타입 파일을 넣는다. 규칙 2가 실패하는지 확인한다.
@@ -113,15 +118,16 @@
 
 ## 검증
 
-- 분할 전에 다음 값을 기록한다. 분할 후 같은 값이 나와야 한다.
-  - `./gradlew check` 결과
-  - `git diff --stat -- '*/api/*'`
+- 순서: 분할 커밋을 먼저 하고 Konsist 규칙 커밋을 그 뒤에 둔다.
+- 분할 전 기준선: develop에서 `./gradlew check`가 BUILD SUCCESSFUL이다(확인함).
+- 분할 후 기대 결과: `./gradlew check`가 BUILD SUCCESSFUL이다. 기존 테스트가 모두 통과하고 새 Konsist 테스트도 통과한다.
+- `./gradlew check`는 macOS에서 돌린다. iOS klib 덤프(`*.klib.api`) 비교가 실제 빌드 기준이 되려면 macOS가 필요하다. 그래야 private facade(`NetworkInterceptorConfigKt`)가 덤프에 나오지 않는다는 판단도 믿을 수 있다.
 - 분할 후 `git diff develop -- '*/api/'`가 비어 있어야 한다.
 - 모든 파일에 `./gradlew ktlintFormat`을 돌린다. 그 뒤 `./gradlew check`가 통과해야 한다.
-- 이동만 했음을 확인한다.
-  - 원래 파일에서 지운 줄의 집합과 새 파일에 더한 줄의 집합을 비교한다. 같아야 한다.
-  - 비교에서 package·import·빈 줄은 뺀다.
-  - 스크립트로 확인한다.
+- 이동만 했음을 스크립트로 확인한다. 비교는 `ktlintFormat` 전 상태에서 한다.
+  - 줄 비교: 원래 파일에서 지운 줄과 새 파일에 더한 줄을 다중집합(줄별 개수)으로 비교한다. 같아야 한다. package·import·빈 줄은 뺀다.
+  - 선언 위치 비교: 원래 13개 파일 각각에 대해 top-level 함수·프로퍼티 이름 집합을 분할 전후로 비교한다. 같아야 한다. 가시성은 가리지 않는다. 그래서 `internal expect fun currentEpochMilliseconds()`나 `needsBodyContent`가 새 파일로 옮겨지면 걸린다.
+  - 타입 위치 비교: 옮긴 37개 타입이 각자 이름과 같은 새 파일에 있는지 확인한다. 남는 10개 타입은 원래 파일에 있어야 한다.
 - Ktor 하한 버전 테스트를 돌린다: `:ktor:testDebugUnitTest -PktorTestVersion=3.6.2`. CI가 돌리는 것과 같다.
 
 ## 빌더에게 남긴 것
