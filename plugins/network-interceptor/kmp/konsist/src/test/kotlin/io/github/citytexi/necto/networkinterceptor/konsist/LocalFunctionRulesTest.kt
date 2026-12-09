@@ -93,9 +93,32 @@ class LocalFunctionRulesTest {
             fun interface Callback { fun call() }
             class Member { fun member() = 1 }
             fun `doesn't hide`() { run { fun afterQuote() = 4 } }
+            fun generic() { run { fun <T : Comparable<T>> nested(x: T) = x } }
             """.trimIndent()
         val names = scanLocalFunctions("Fixture.kt", source).map { it.name }
-        assertEquals(listOf("inBody", "inLambda", "inObjectMember", "afterQuote"), names, "unexpected scan result")
+        assertEquals(listOf("inBody", "inLambda", "inObjectMember", "afterQuote", "nested"), names, "unexpected scan result")
+    }
+
+    @Test
+    fun `name parser reads nested generics and receivers`() {
+        val code =
+            """
+            fun <T : Comparable<T>> foo(x: T) = x
+            fun <K, V> Map<K, List<V>>.bar() = 1
+            fun Int.baz() = 2
+            fun interface Callback { fun call() }
+            val anon = fun(x: Int) = x
+            fun `with space`() = 3
+            """.trimIndent()
+        assertEquals(listOf("foo", "bar", "baz", "call", "`with space`"), namedFunctions(code).map { it.name })
+    }
+
+    @Test
+    fun `name parser offset is the fun keyword across lines`() {
+        val code = "val a = 1\nfun <T>\n    foo(x: T) = x"
+        val found = namedFunctions(code).single()
+        assertEquals("foo", found.name)
+        assertEquals(code.indexOf("fun"), found.offset)
     }
 }
 
@@ -123,8 +146,50 @@ private fun FunctionSite.key(): Triple<String, Int, String> = Triple(path, line,
 
 private val CLASS_HEADER = Regex("""(?<![\w:])(class|object|interface)\b""")
 
-/** `fun` followed by a name, optionally after type parameters and a receiver; not `fun(` or `fun interface`. */
-private val NAMED_FUN = Regex("""\bfun\s+(?:<[^>]*>\s*)?(?!interface\b)([\w.`<>?, ]+?)\s*\(""")
+/** A named `fun`: [offset] is the `fun` keyword, [name] has the receiver removed and keeps backticks. */
+private data class NamedFun(
+    val offset: Int,
+    val name: String,
+)
+
+private val FUN_KEYWORD = Regex("""\bfun\b""")
+
+/** Name and receiver, then `(`; not `fun interface`. Matched right after the type parameters. */
+private val FUN_NAME = Regex("""(?!interface\b)([\w.`<>?, ]+?)\s*\(""")
+
+/** Every named `fun` in [code], which has comments and strings blanked. Anonymous `fun(` is skipped. */
+private fun namedFunctions(code: String): List<NamedFun> =
+    FUN_KEYWORD
+        .findAll(code)
+        .mapNotNull { keyword ->
+            val start = skipTypeParameters(code, skipSpaces(code, keyword.range.last + 1))
+            FUN_NAME.matchAt(code, start)?.let {
+                NamedFun(keyword.range.first, it.groupValues[1].substringAfterLast('.').trim())
+            }
+        }.toList()
+
+private fun skipSpaces(
+    code: String,
+    from: Int,
+): Int = (from until code.length).firstOrNull { !code[it].isWhitespace() } ?: code.length
+
+/** Index after the `<...>` that starts at [from], nesting counted, plus following spaces; [from] if none. */
+private fun skipTypeParameters(
+    code: String,
+    from: Int,
+): Int {
+    var depth = 0
+    var i = from
+    while (code.getOrNull(from) == '<' && i < code.length) {
+        when {
+            code[i] == '<' -> depth++
+            code[i] == '>' && code.getOrNull(i - 1) != '-' -> depth--
+        }
+        i++
+        if (depth == 0) return skipSpaces(code, i)
+    }
+    return if (depth == 0) from else code.length
+}
 
 private fun KoFunctionDeclaration.isTopLevelOrMember(): Boolean =
     when (containingDeclaration) {
@@ -142,7 +207,7 @@ private fun KoFunctionDeclaration.isTopLevelOrMember(): Boolean =
 private fun KoFunctionDeclaration.declarationSite(): FunctionSite {
     val startLine = location.substringBeforeLast(':').substringAfterLast(':').toInt()
     val code = stripCommentsAndStrings(text)
-    val keyword = NAMED_FUN.find(code)?.range?.first ?: 0
+    val keyword = namedFunctions(code).firstOrNull()?.offset ?: 0
     return FunctionSite(containingFile.relativePath, startLine + code.lineAt(keyword) - 1, name)
 }
 
@@ -156,7 +221,7 @@ private fun scanLocalFunctions(
     source: String,
 ): List<FunctionSite> {
     val code = stripCommentsAndStrings(source)
-    val funStarts = NAMED_FUN.findAll(code).associateBy { it.range.first }
+    val funStarts = namedFunctions(code).associateBy { it.offset }
     val classBodies = ArrayDeque<Boolean>()
     val found = mutableListOf<FunctionSite>()
     code.forEachIndexed { index, char ->
@@ -166,8 +231,7 @@ private fun scanLocalFunctions(
         }
         val match = funStarts[index]
         if (match != null && classBodies.lastOrNull() == false) {
-            val name = match.groupValues[1].substringAfterLast('.').trim()
-            found += FunctionSite(path, code.lineAt(index), name)
+            found += FunctionSite(path, code.lineAt(index), match.name)
         }
     }
     return found
