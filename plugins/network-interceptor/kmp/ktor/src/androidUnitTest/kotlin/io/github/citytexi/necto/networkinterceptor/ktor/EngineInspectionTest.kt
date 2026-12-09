@@ -42,7 +42,7 @@ class EngineInspectionTest {
     }
 
     @Test fun configBlockThatThrowsIsTreatedAsNoInnerAdapter() {
-        HttpClient(OkHttp) { engine { config { throw RuntimeException("boom") } } }.use {
+        HttpClient(OkHttp) { engine { config { throw IllegalStateException("boom") } } }.use {
             assertFalse(engineHasInnerAdapter(it.engine))
         }
     }
