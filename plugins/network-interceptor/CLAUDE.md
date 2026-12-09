@@ -33,5 +33,7 @@
 | `:necto` | `io.github.citytexi:network-interceptor-necto` | Necto 등록과 패널. Android 전용 |
 
 - 검증: `./gradlew check`. CI(`.github/workflows/kmp.yml`)는 `plugins/network-interceptor/` 아래가 바뀐 PR과 `develop`·`main` 푸시에서 같은 `check`와 Ktor 하한 버전 테스트를 돌린다. 계약 문서나 이 파일만 고쳐도 돈다.
-- 공개 API 덤프(`<모듈>/api/*.api`, iOS는 `*.klib.api`)를 `./gradlew check`의 `apiCheck`가 비교한다. 공개 API를 바꾸면 `./gradlew apiDump`를 돌려 덤프 diff를 같은 PR에 커밋한다. 배포하지 않는 모듈을 더하면 `kmp/build.gradle.kts`의 `apiValidation.ignoredProjects`에 넣는다.
+- 공개 API 덤프(JVM은 `<모듈>/api/<모듈>.api`, iOS는 `<모듈>/api/<모듈>.klib.api`)를 `./gradlew check`의 `apiCheck`가 비교한다. 공개 API를 바꾸면 `./gradlew apiDump`를 돌려 덤프 diff를 같은 PR에 커밋한다. 배포하지 않는 모듈을 더하면 `kmp/build.gradle.kts`의 `apiValidation.ignoredProjects`에 넣는다.
+- `./gradlew apiDump`는 macOS에서 돌린다. iOS klib을 빌드할 수 없는 호스트에서는 klib 덤프를 추론해 만들기 때문에 바뀐 부분을 놓칠 수 있고, 그러면 CI(macOS)의 `apiCheck`가 실패한다.
+- Android 전용 모듈은 `android.library`를 `kotlin.android`보다 먼저 적용한다. 순서가 바뀌면 BCV가 설정 단계에서 `Future was not completed yet`로 실패한다. 예시는 `kmp/necto/build.gradle.kts`다.
 - 설계 배경: [`docs/superpowers/specs/2026-12-08-network-interceptor-kmp-core-design.md`](../../docs/superpowers/specs/2026-12-08-network-interceptor-kmp-core-design.md)
