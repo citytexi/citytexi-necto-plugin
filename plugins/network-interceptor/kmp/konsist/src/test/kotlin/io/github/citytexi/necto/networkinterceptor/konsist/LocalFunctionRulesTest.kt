@@ -148,8 +148,14 @@ class LocalFunctionRulesTest {
             fun interface Callback { fun call() }
             val anon = fun(x: Int) = x
             fun `with space`() = 3
+            fun <T : (Int) -> Unit> qux(x: T) = x
             """.trimIndent()
-        assertEquals(listOf("foo", "bar", "baz", "call", "`with space`"), namedFunctions(code).map { it.name })
+        assertEquals(listOf("foo", "bar", "baz", "call", "`with space`", "qux"), namedFunctions(code).map { it.name })
+    }
+
+    @Test
+    fun `name parser skips a fun whose type parameters never close`() {
+        assertEquals(emptyList(), namedFunctions("fun <T foo(x: T) = x"))
     }
 
     @Test
