@@ -26,7 +26,7 @@ class ScopeRulesTest {
 
     @Test
     fun projectScopeCoversTestSourceSetsAndScripts() {
-        val paths = projectFiles().map { it.projectPath.trimStart('/') }
+        val paths = projectFiles().map { it.relativePath }
         val testSourceSets =
             listOf(
                 "core" to "commonTest",

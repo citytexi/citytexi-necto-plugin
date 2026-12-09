@@ -128,9 +128,14 @@ class LocalFunctionRulesTest {
                     object : X() { override fun afterEquals() = 5 }
                 foo()
                 run { fun afterCall() = 6 }
+                data class Q(val y: Int)
+                where.forEach { fun afterWhereIdentifier() = 7 }
             }
             """.trimIndent()
-        assertEquals(listOf("afterDataClass", "afterCall"), scanLocalFunctions("Fixture.kt", source).map { it.name })
+        assertEquals(
+            listOf("afterDataClass", "afterCall", "afterWhereIdentifier"),
+            scanLocalFunctions("Fixture.kt", source).map { it.name },
+        )
     }
 
     @Test
@@ -291,7 +296,7 @@ private fun blockHeader(
 }
 
 private val CONTINUING_END = listOf(",", ":", "=", ".", "<", "->", "&&", "||")
-private val CONTINUING_START = Regex("""^(:|,|\.|\?\.|where\b)""")
+private val CONTINUING_START = Regex("""^(:|,|\.|\?\.|where\s+\w+\s*:)""")
 
 /** True when a newline between [before] (the line it ends) and [after] (the header read so far) does not end the statement. */
 private fun continuesStatement(
