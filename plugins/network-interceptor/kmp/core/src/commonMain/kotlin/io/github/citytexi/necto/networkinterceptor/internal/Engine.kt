@@ -4,13 +4,9 @@ import io.github.citytexi.necto.networkinterceptor.AbortReason
 import io.github.citytexi.necto.networkinterceptor.BodyChoice
 import io.github.citytexi.necto.networkinterceptor.BodyPresence
 import io.github.citytexi.necto.networkinterceptor.CallOutcome
-import io.github.citytexi.necto.networkinterceptor.CallReporter
 import io.github.citytexi.necto.networkinterceptor.CapturedBody
-import io.github.citytexi.necto.networkinterceptor.Clock
-import io.github.citytexi.necto.networkinterceptor.Header
 import io.github.citytexi.necto.networkinterceptor.InterceptedCall
 import io.github.citytexi.necto.networkinterceptor.InterceptorLogger
-import io.github.citytexi.necto.networkinterceptor.InvalidInputException
 import io.github.citytexi.necto.networkinterceptor.RequestDecision
 import io.github.citytexi.necto.networkinterceptor.RequestHead
 import io.github.citytexi.necto.networkinterceptor.RequestStep
@@ -20,21 +16,10 @@ import io.github.citytexi.necto.networkinterceptor.ResponseStep
 import io.github.citytexi.necto.networkinterceptor.normalizeUrl
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.intOrNull
 import kotlin.time.TimeMark
-import kotlin.time.TimeSource
 
 /** Which message a stage works on. [wire] is the contract's `target` value. */
 internal enum class Target(
@@ -195,44 +180,46 @@ internal interface Stage {
 internal class Engine(
     private val store: RuleStore,
     private val gate: Gate,
-    private val queue: BreakpointQueue,
-    private val tokens: PassThroughTokens,
-    private val reporter: CallReporter?,
-    private val logger: InterceptorLogger,
-    private val clock: Clock,
-    private val timeSource: TimeSource,
+    queue: BreakpointQueue,
+    private val output: EngineOutput,
+    private val clock: CallClock,
     private val awaitLoaded: suspend () -> Unit,
 ) {
     private val lock = SynchronizedObject()
     private val calls = HashMap<String, CallState>()
+    private val tokens = PassThroughTokens()
+    private val reports = CallReports(output, lock)
 
-    private val requestStages: List<Stage> = listOf(ModifyStage(Target.REQUEST), BreakpointStage(Target.REQUEST), MockStage())
-    private val responseStages: List<Stage> = listOf(ModifyStage(Target.RESPONSE), BreakpointStage(Target.RESPONSE))
+    private val runner =
+        StageRunner(
+            requestStages =
+                listOf(
+                    ModifyStage(Target.REQUEST, store, reports),
+                    BreakpointStage(Target.REQUEST, gate, store, queue, reports, lock),
+                    MockStage(store, reports),
+                ),
+            responseStages =
+                listOf(
+                    ModifyStage(Target.RESPONSE, store, reports),
+                    BreakpointStage(Target.RESPONSE, gate, store, queue, reports, lock),
+                ),
+            reports = reports,
+        )
 
     suspend fun beginCall(
         callId: String,
         head: RequestHead,
     ): RequestStep {
-        val call = CallState(callId, head, clock.nowEpochMilliseconds(), timeSource.markNow())
+        val call = CallState(callId, head, clock.clock.nowEpochMilliseconds(), clock.timeSource.markNow())
         synchronized(lock) { calls[callId] = call }
         awaitLoaded()
-        if (!gate.isConnected) {
-            val waiting = matchingRules(call).count { isSupported(it) }
-            if (waiting == 0 || !gate.isStartupWindowOpen) return proceedWithoutRules(call)
-            if (!gate.awaitConnectionForStartup()) {
-                logger.log(
-                    InterceptorLogger.Level.INFO,
-                    "Necto not connected: waited for $waiting matching rule(s), continuing to the real server without rules",
-                )
-                return proceedWithoutRules(call)
-            }
+        if (!gate.isConnected && !awaitConnection(call)) return runner.proceedWithoutRules(call)
+        val matching = RuleActions.matching(store.snapshot(), call)
+        matching.filterNot { RuleActions.isSupported(it) }.forEach {
+            store.recordError(it.id, "unsupportedAction", "action.type ${RuleActions.type(it) ?: "?"} is not supported by this app version")
         }
-        val matching = matchingRules(call)
-        matching.filterNot { isSupported(it) }.forEach {
-            store.recordError(it.id, "unsupportedAction", "action.type ${actionType(it) ?: "?"} is not supported by this app version")
-        }
-        call.rules = matching.filter { isSupported(it) }
-        return runRequestStages(call, 0)
+        call.rules = matching.filter { RuleActions.isSupported(it) }
+        return runner.runRequest(call, 0)
     }
 
     suspend fun provideRequestBody(
@@ -242,7 +229,7 @@ internal class Engine(
         val call = callFor(callId)
         check(call.phase == CallState.Phase.REQUEST_BODY) { "provideRequestBody without a request needBody for $callId" }
         call.request.provide(body)
-        return runRequestStages(call, call.resumeAt) as? RequestDecision
+        return runner.runRequest(call, call.resumeAt) as? RequestDecision
             ?: error("request stage asked for the body twice")
     }
 
@@ -255,12 +242,9 @@ internal class Engine(
         call.response = Side(head.body, Message(head.status, head.headers, Side.initialBody(head.body)))
         call.phase = CallState.Phase.RESPONSE
         // Contract section 2: the response stage checks the connection on its own and never waits.
-        if (!gate.isConnected) {
-            call.rules = emptyList()
-            return finishResponse(call)
-        }
-        call.rules = matchingRules(call).filter { isSupported(it) }
-        return runResponseStages(call, 0)
+        val connected = gate.isConnected
+        call.rules = if (connected) RuleActions.matching(store.snapshot(), call).filter { RuleActions.isSupported(it) } else emptyList()
+        return if (connected) runner.runResponse(call, 0) else runner.finishResponse(call)
     }
 
     suspend fun provideResponseBody(
@@ -270,7 +254,7 @@ internal class Engine(
         val call = callFor(callId)
         check(call.phase == CallState.Phase.RESPONSE_BODY) { "provideResponseBody without a response needBody for $callId" }
         call.side(Target.RESPONSE).provide(body)
-        return runResponseStages(call, call.resumeAt) as? ResponseDecision
+        return runner.runResponse(call, call.resumeAt) as? ResponseDecision
             ?: error("response stage asked for the body twice")
     }
 
@@ -283,7 +267,7 @@ internal class Engine(
         val call = callFor(callId)
         check(call.phase == CallState.Phase.RESPONSE_BODY) { "provideResponseBodyUnavailable without a response needBody for $callId" }
         call.side(Target.RESPONSE).markUnavailable(presence)
-        return runResponseStages(call, call.resumeAt) as? ResponseDecision
+        return runner.runResponse(call, call.resumeAt) as? ResponseDecision
             ?: error("response stage asked for the body twice")
     }
 
@@ -308,7 +292,7 @@ internal class Engine(
         // Contract section 8: a cancelled call ends its breakpoint as `cancelled`.
         if (outcome == CallOutcome.CANCELLED) pause?.cancel()
         if (!call.hit) return
-        if (sendStarted) report(call, InterceptedCall.State.STARTED, null)
+        if (sendStarted) reports.report(call, InterceptedCall.State.STARTED, null)
         val state = if (outcome == CallOutcome.COMPLETED) InterceptedCall.State.COMPLETED else InterceptedCall.State.FAILED
         val summary =
             when (outcome) {
@@ -316,7 +300,7 @@ internal class Engine(
                 CallOutcome.FAILED -> call.failure ?: "failed"
                 CallOutcome.CANCELLED -> "cancelled"
             }
-        report(call, state, summary)
+        reports.report(call, state, summary)
     }
 
     fun issuePassThroughToken(callId: String): String = tokens.issue(callId)
@@ -325,396 +309,22 @@ internal class Engine(
 
     private fun callFor(callId: String): CallState =
         synchronized(lock) { calls[callId] }
-            ?: throw IllegalStateException("unknown callId $callId: beginCall missing or endCall already called")
+            ?: error("unknown callId $callId: beginCall missing or endCall already called")
 
-    private suspend fun runRequestStages(
-        call: CallState,
-        from: Int,
-    ): RequestStep {
-        call.phase = CallState.Phase.REQUEST
-        stages@ for (i in from until requestStages.size) {
-            when (val result = requestStages[i].run(call)) {
-                StageResult.Next -> Unit
-                StageResult.SkipRest -> break@stages
-                StageResult.NeedBody -> {
-                    call.resumeAt = i
-                    call.phase = CallState.Phase.REQUEST_BODY
-                    return RequestStep.NeedBody
-                }
-                is StageResult.Respond -> {
-                    finishRequest(call)
-                    return result.decision
-                }
-                is StageResult.Fail -> {
-                    call.failure = result.reason.message
-                    finishRequest(call)
-                    return RequestDecision.Fail(result.reason)
-                }
-            }
-        }
-        finishRequest(call)
-        return RequestDecision.Proceed(requestHead(call), call.request.bodyChoice())
-    }
-
-    private suspend fun runResponseStages(
-        call: CallState,
-        from: Int,
-    ): ResponseStep {
-        call.phase = CallState.Phase.RESPONSE
-        stages@ for (i in from until responseStages.size) {
-            when (val result = responseStages[i].run(call)) {
-                StageResult.Next -> Unit
-                StageResult.SkipRest -> break@stages
-                StageResult.NeedBody -> {
-                    call.resumeAt = i
-                    call.phase = CallState.Phase.RESPONSE_BODY
-                    return ResponseStep.NeedBody
-                }
-                is StageResult.Fail -> {
-                    call.failure = result.reason.message
-                    call.phase = CallState.Phase.DONE
-                    reportStartedIfHit(call)
-                    return ResponseDecision.Fail(result.reason)
-                }
-                is StageResult.Respond -> error("mock is a request stage")
-            }
-        }
-        return finishResponse(call)
-    }
-
-    private fun proceedWithoutRules(call: CallState): RequestDecision {
-        call.phase = CallState.Phase.AFTER_REQUEST
-        return RequestDecision.Proceed(call.original, BodyChoice.Unchanged)
-    }
-
-    private fun finishRequest(call: CallState) {
-        call.phase = CallState.Phase.AFTER_REQUEST
-        reportStartedIfHit(call)
-    }
-
-    private fun finishResponse(call: CallState): ResponseDecision {
-        call.phase = CallState.Phase.DONE
-        reportStartedIfHit(call)
-        val side = call.side(Target.RESPONSE)
-        return ResponseDecision.Deliver(responseHead(call, side), side.bodyChoice())
-    }
-
-    /** The original head instance when nothing changed, so adapters can tell "untouched" cheaply. */
-    private fun requestHead(call: CallState): RequestHead {
-        val original = call.original
-        val body = call.request.bodyChoice()
-        val headers = call.request.message.headers
-        if (call.method == original.method && call.url == original.url && headers === original.headers && body === BodyChoice.Unchanged) {
-            return original
-        }
-        val presence = if (body is BodyChoice.Replaced) BodyPresence.READABLE else original.body
-        return original
-            .toBuilder()
-            .apply {
-                this.method = call.method
-                this.url = call.url
-                this.headers = headers
-                this.body = presence
-            }.build()
-    }
-
-    private fun responseHead(
-        call: CallState,
-        side: Side,
-    ): ResponseHead {
-        val original = call.originalResponse ?: error("no response head")
-        val body = side.bodyChoice()
-        val status = side.message.status ?: original.status
-        if (status == original.status && side.message.headers === original.headers && body === BodyChoice.Unchanged) return original
-        val presence = if (body is BodyChoice.Replaced) BodyPresence.READABLE else original.body
-        return original
-            .toBuilder()
-            .apply {
-                this.status = status
-                this.headers = side.message.headers
-                this.body = presence
-            }.build()
-    }
-
-    private fun markHit(call: CallState) {
-        synchronized(lock) { call.hit = true }
-    }
-
-    private fun reportStartedIfHit(call: CallState) {
-        val send =
-            synchronized(lock) {
-                if (call.hit && !call.startedReported && !call.ended) {
-                    call.startedReported = true
-                    true
-                } else {
-                    false
-                }
-            }
-        if (send) report(call, InterceptedCall.State.STARTED, null)
-    }
-
-    /** Contract section 8 / spec "Network 패널 보고": the final values the app saw. */
-    private fun report(
-        call: CallState,
-        state: InterceptedCall.State,
-        errorSummary: String?,
-    ) {
-        val r = reporter ?: return
-        val isEnd = state != InterceptedCall.State.STARTED
-        val response = if (isEnd) call.response else null
-        val record =
-            InterceptedCall(
-                id = call.callId,
-                state = state,
-                method = call.method,
-                url = call.url,
-                startedAtMilliseconds = call.startedAtMilliseconds,
-                requestHeaders = call.request.message.headers,
-                requestBody = call.request.currentBody(),
-                status = response?.message?.status,
-                responseHeaders = response?.message?.headers ?: emptyList(),
-                responseBody =
-                    response?.let { side ->
-                        side.currentBody() ?: call.mockBytes?.takeIf { side.needsCapture }?.let { CapturedBody { bytes = it } }
-                    },
-                durationMilliseconds = if (isEnd) call.startMark.elapsedNow().inWholeMilliseconds else null,
-                errorSummary = errorSummary,
+    /**
+     * Contract section 2: while disconnected, a call with a supported matching rule waits in the startup window.
+     * True when Necto connected in time; false when the call goes on to the real server without rules.
+     */
+    private suspend fun awaitConnection(call: CallState): Boolean {
+        val waiting = RuleActions.matching(store.snapshot(), call).count { RuleActions.isSupported(it) }
+        if (waiting == 0 || !gate.isStartupWindowOpen) return false
+        val connected = gate.awaitConnectionForStartup()
+        if (!connected) {
+            output.logger.log(
+                InterceptorLogger.Level.INFO,
+                "Necto not connected: waited for $waiting matching rule(s), continuing to the real server without rules",
             )
-        runCatchingNonFatal { r.report(record) }
-            .onFailure { e -> logger.log(InterceptorLogger.Level.ERROR, "call reporter failed: ${e.message}") }
-    }
-
-    private fun matchingRules(call: CallState): List<StoredRule> =
-        store.snapshot().filter { stored ->
-            val rule = stored.rule
-            if ((rule["enabled"] as? JsonPrimitive)?.booleanOrNull != true) return@filter false
-            val match = rule["match"] as? JsonObject ?: return@filter false
-            // A stored rule from another app version may be malformed: it simply does not match.
-            runCatchingNonFatal { ruleMatches(match, call.original.method, call.normalizedUrl) }
-                .getOrElse { e -> if (e is IllegalArgumentException) false else throw e }
         }
-
-    private fun action(rule: StoredRule): JsonObject? = rule.rule["action"] as? JsonObject
-
-    private fun actionType(rule: StoredRule): String? = (action(rule)?.get("type") as? JsonPrimitive)?.takeIf { it.isString }?.content
-
-    private fun actionTarget(rule: StoredRule): Target? =
-        when ((action(rule)?.get("target") as? JsonPrimitive)?.content) {
-            "request" -> Target.REQUEST
-            "response" -> Target.RESPONSE
-            else -> null
-        }
-
-    /** Action types this version applies. Anything else is skipped with `lastError` `unsupportedAction`. */
-    private fun isSupported(rule: StoredRule): Boolean =
-        when (actionType(rule)) {
-            "mock" -> true
-            "modify", "breakpoint" -> actionTarget(rule) != null
-            else -> false
-        }
-
-    private fun rulesOf(
-        call: CallState,
-        type: String,
-        target: Target?,
-    ): List<StoredRule> = call.rules.filter { actionType(it) == type && (target == null || actionTarget(it) == target) }
-
-    /** Steps 1 and 4: apply every matching modify rule in order, each atomically (contract sections 5, 6). */
-    private inner class ModifyStage(
-        private val target: Target,
-    ) : Stage {
-        override suspend fun run(call: CallState): StageResult {
-            val rules = rulesOf(call, "modify", target)
-            if (rules.isEmpty()) return StageResult.Next
-            val side = call.side(target)
-            // Ask for the body before applying anything, so a content operation never sees an unread body.
-            if (side.needsCapture && rules.any { operations(it)?.let(::needsBodyContent) ?: false }) return StageResult.NeedBody
-            for (rule in rules) {
-                val ops = operations(rule)
-                if (ops == null) {
-                    store.recordError(rule.id, "unsupportedOperation", "modify action has no operations array")
-                    continue
-                }
-                val reservation = store.reserve(rule.id) ?: continue
-                when (val result = applyOperations(side.message, ops)) {
-                    is OperationResult.Applied -> {
-                        side.message = result.message
-                        store.consume(reservation)
-                        markHit(call)
-                    }
-                    is OperationResult.Failed -> {
-                        store.release(reservation)
-                        store.recordError(rule.id, result.reason, result.message)
-                    }
-                }
-            }
-            return StageResult.Next
-        }
-
-        private fun operations(rule: StoredRule): JsonArray? = action(rule)?.get("operations") as? JsonArray
-    }
-
-    /** Steps 2 and 5: pause at the first matching breakpoint rule that gets a reservation (contract section 7). */
-    private inner class BreakpointStage(
-        private val target: Target,
-    ) : Stage {
-        override suspend fun run(call: CallState): StageResult {
-            val rules = rulesOf(call, "breakpoint", target)
-            if (rules.isEmpty()) return StageResult.Next
-            // No subscriber: the breakpoint passes without reserving (contract section 2, 6).
-            if (!gate.awaitSubscriberForStartup()) return StageResult.Next
-            val side = call.side(target)
-            if (side.needsCapture) return StageResult.NeedBody
-            for (rule in rules) {
-                val reservation = store.reserve(rule.id) ?: continue
-                // Every way a pause ends counts as a hit, so the hit is taken as the pause starts.
-                store.consume(reservation)
-                markHit(call)
-                return pause(call, rule)
-            }
-            return StageResult.Next
-        }
-
-        private suspend fun pause(
-            call: CallState,
-            rule: StoredRule,
-        ): StageResult {
-            val requestJson = requestJson(call)
-            val responseJson = if (target == Target.RESPONSE) responseJson(call.side(Target.RESPONSE)) else null
-            val snapshot =
-                PausedSnapshot(
-                    target = target.wire,
-                    requestBodyEditable = call.request.bodyEditable,
-                    responseBodyEditable = call.response?.bodyEditable ?: false,
-                )
-            val result =
-                coroutineScope {
-                    val pending =
-                        async(start = CoroutineStart.UNDISPATCHED) {
-                            queue.pause(rule.id, target.wire, requestJson, responseJson, snapshot)
-                        }
-                    val endedAlready =
-                        synchronized(lock) {
-                            call.activePause = pending
-                            call.ended
-                        }
-                    if (endedAlready) pending.cancel()
-                    try {
-                        pending.await()
-                    } catch (e: CancellationException) {
-                        // Our own caller cancelled: rethrow. Otherwise endCall(CANCELLED) ended the pause.
-                        currentCoroutineContext().ensureActive()
-                        null
-                    } finally {
-                        synchronized(lock) { call.activePause = null }
-                    }
-                } ?: return StageResult.Fail(AbortReason("network-interceptor: the call was cancelled while paused at a breakpoint"))
-            return when (result) {
-                is PauseResult.Continue -> {
-                    result.requestEdit?.let { applyRequestEdit(call, it) }
-                    result.responseEdit?.let { applyResponseEdit(call.side(Target.RESPONSE), it) }
-                    StageResult.Next
-                }
-                PauseResult.Abort -> StageResult.Fail(AbortReason("network-interceptor aborted the call at breakpoint rule ${rule.id}"))
-                // Contract section 2: no rule applies once Necto is gone, so the later stages (mock) are skipped.
-                // What applied while connected stays. A `timeout` ending happened while connected: go on.
-                is PauseResult.Original ->
-                    if (result.reason == BreakpointQueue.DISCONNECTED) StageResult.SkipRest else StageResult.Next
-            }
-        }
-    }
-
-    /** Step 3: the first matching mock rule that gets a reservation answers without the server. */
-    private inner class MockStage : Stage {
-        override suspend fun run(call: CallState): StageResult {
-            for (rule in rulesOf(call, "mock", null)) {
-                val decision =
-                    try {
-                        mockResponse(rule)
-                    } catch (e: InvalidInputException) {
-                        store.recordError(rule.id, "unsupportedAction", "mock response cannot be used: ${e.message}")
-                        continue
-                    }
-                val reservation = store.reserve(rule.id) ?: continue
-                store.consume(reservation)
-                markHit(call)
-                call.mockBytes = decision.bytes
-                return StageResult.Respond(decision)
-            }
-            return StageResult.Next
-        }
-
-        private fun mockResponse(rule: StoredRule): RequestDecision.Respond {
-            val response = action(rule)?.get("response") as? JsonObject ?: throw InvalidInputException("no response object")
-            val status =
-                (response["status"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
-                    ?: throw InvalidInputException("status is not an integer")
-            val headers = response["headers"]?.let { parseHeaders(it) } ?: emptyList()
-            val bytes =
-                response["body"]?.let {
-                    Validator.decodeBody(
-                        it as? JsonObject ?: throw InvalidInputException("body is not an object"),
-                    )
-                }
-            return RequestDecision.Respond(status, headers, bytes)
-        }
-    }
-
-    private fun requestJson(call: CallState): JsonObject {
-        val map = LinkedHashMap<String, JsonElement>()
-        map["method"] = JsonPrimitive(call.method)
-        map["url"] = JsonPrimitive(call.url)
-        map["headers"] = headersJson(call.request.message.headers)
-        call.request.putBody(map)
-        return JsonObject(map)
-    }
-
-    private fun responseJson(side: Side): JsonObject {
-        val map = LinkedHashMap<String, JsonElement>()
-        map["status"] = JsonPrimitive(side.message.status)
-        map["headers"] = headersJson(side.message.headers)
-        side.putBody(map)
-        return JsonObject(map)
-    }
-
-    /** Applies a validated `RequestEdit` (contract section 7): omitted fields keep the paused value. */
-    private fun applyRequestEdit(
-        call: CallState,
-        edit: JsonObject,
-    ) {
-        (edit["method"] as? JsonPrimitive)?.let { call.method = it.content }
-        (edit["url"] as? JsonPrimitive)?.let { call.url = it.content }
-        edit["headers"]?.let { call.request.message.headers = parseHeaders(it) }
-        (edit["body"] as? JsonObject)?.let { call.request.message.body = BodyState.Bytes(Validator.decodeBody(it), isTruncated = false) }
-    }
-
-    private fun applyResponseEdit(
-        side: Side,
-        edit: JsonObject,
-    ) {
-        (edit["status"] as? JsonPrimitive)?.intOrNull?.let { side.message.status = it }
-        edit["headers"]?.let { side.message.headers = parseHeaders(it) }
-        (edit["body"] as? JsonObject)?.let { side.message.body = BodyState.Bytes(Validator.decodeBody(it), isTruncated = false) }
-    }
-
-    private fun headersJson(headers: List<Header>): JsonArray =
-        JsonArray(
-            headers.map { JsonObject(mapOf("name" to JsonPrimitive(it.name), "value" to JsonPrimitive(it.value))) },
-        )
-
-    private fun parseHeaders(element: JsonElement): List<Header> {
-        val array = element as? JsonArray ?: throw InvalidInputException("headers is not an array")
-        return array.map { h ->
-            val o = h as? JsonObject ?: throw InvalidInputException("header is not an object")
-            val name =
-                (o["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw InvalidInputException("header name is not a string")
-            val value =
-                (o["value"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-                    ?: throw InvalidInputException("header value is not a string")
-            Header {
-                this.name = name
-                this.value = value
-            }
-        }
+        return connected
     }
 }

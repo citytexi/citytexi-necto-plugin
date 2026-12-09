@@ -1,9 +1,10 @@
 package io.github.citytexi.necto.networkinterceptor
 
 import io.github.citytexi.necto.networkinterceptor.internal.BreakpointQueue
+import io.github.citytexi.necto.networkinterceptor.internal.CallClock
 import io.github.citytexi.necto.networkinterceptor.internal.Engine
+import io.github.citytexi.necto.networkinterceptor.internal.EngineOutput
 import io.github.citytexi.necto.networkinterceptor.internal.Gate
-import io.github.citytexi.necto.networkinterceptor.internal.PassThroughTokens
 import io.github.citytexi.necto.networkinterceptor.internal.RuleStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -68,7 +69,7 @@ public class NetworkInterceptorCore(
     private val gate = Gate(connection, config.startupWaitMilliseconds, scope)
     private val breakpoints = BreakpointQueue(clock, config.timeSource, config.breakpointTimeoutMilliseconds, gate)
     private val engine =
-        Engine(store, gate, breakpoints, PassThroughTokens(), config.reporter, logger, clock, config.timeSource) { loaded.await() }
+        Engine(store, gate, breakpoints, EngineOutput(config.reporter, logger), CallClock(clock, config.timeSource)) { loaded.await() }
 
     public val handlers: InterceptorHandlers = CoreHandlers(store, breakpoints) { loaded.await() }
 
