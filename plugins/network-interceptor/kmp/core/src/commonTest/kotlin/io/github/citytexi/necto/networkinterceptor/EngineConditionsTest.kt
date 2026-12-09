@@ -144,6 +144,28 @@ class EngineConditionsTest {
             assertEquals(1, f.hitCount("bp"))
         }
 
+    /** The caller's own cancellation during a pause propagates: the stage does not turn it into a `Fail` decision. */
+    @Test fun callerCancelWhilePausedRethrows() =
+        runTest {
+            val f = engineFixture()
+            f.addRule(breakpointRule("bp", "response"))
+            val events = observe(f)
+            assertIs<RequestDecision.Proceed>(f.core.beginCall("c1", request()))
+            var returned = false
+            val job =
+                launch {
+                    f.core.receiveResponse("c1", response())
+                    returned = true
+                }
+            runCurrent()
+            assertEquals("paused", (events.single()["type"] as JsonPrimitive).content)
+            job.cancel()
+            runCurrent()
+            assertTrue(job.isCancelled)
+            assertFalse(returned)
+            f.core.endCall("c1", CallOutcome.CANCELLED)
+        }
+
     @Test fun reporterGetsStartedThenCompletedForHitCall() =
         runTest {
             val f = engineFixture()
