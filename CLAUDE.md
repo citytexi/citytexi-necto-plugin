@@ -15,7 +15,7 @@ Necto 플러그인은 `manifest.json`과 웹 에셋으로 이루어진다. 플�
 | 모든 작업에 걸리는 것 | 이 파일 | 세션 시작 |
 | 한 플러그인에만 해당하는 맥락 | 그 플러그인 폴더의 `CLAUDE.md` (예: `plugins/network-interceptor/CLAUDE.md`) | 그 폴더의 파일을 읽거나 고칠 때 |
 | 언어·도구별 코드 규칙 | `.claude/rules/*.md`, `paths` 프론트매터 필수 | `paths`에 맞는 파일을 읽거나 고칠 때. `paths`가 없으면 세션 시작 때 읽힌다 |
-| 절차형 작업 | `.claude/skills/<이름>/SKILL.md` | 스킬을 부를 때. 그 전에는 `description`만 읽힌다 |
+| 절차형 작업 | `.claude/skills/<이름>/SKILL.md` | 스킬을 부를 때. 그 전에는 `name`과 `description`만 읽힌다 |
 
 - 이 파일에서 `@경로` import를 쓰지 않는다. 가져온 파일은 세션 시작 때 함께 읽혀 lazy loading이 되지 않는다. 다른 문서는 아래 표처럼 일반 링크로 가리킨다.
 - 플러그인을 더하면 그 폴더에 `CLAUDE.md`를 두고 아래 표에 한 줄을 더한다. 이 파일의 다른 부분은 바꾸지 않는다.
@@ -45,7 +45,7 @@ Necto 플러그인은 `manifest.json`과 웹 에셋으로 이루어진다. 플�
 
 ## 금지 사항
 
-- `@Suppress`로 ktlint·detekt 규칙을 끄거나, detekt baseline, ktlint 규칙 비활성화로 정적 검사를 우회하지 않는다.
+- ktlint·detekt 정적 검사를 우회하지 않는다. `@Suppress`로 규칙을 끄는 것, detekt baseline, ktlint 규칙 비활성화가 모두 우회다.
 - 컴파일러 경고 억제(`@Suppress("UNCHECKED_CAST")` 등)는 꼭 필요한 선언에만 좁게 두고 이유를 주석으로 남긴다.
 - Konsist 규칙(테스트)을 약화하거나 지우지 않는다.
 - 규칙이 막으면 코드 구조를 고친다. 규칙이 틀렸다고 보면 우회하지 말고 이슈로 올린다.

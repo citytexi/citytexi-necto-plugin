@@ -20,7 +20,7 @@
 
 ## 버전
 
-버전의 단일 출처는 `panel/manifest.json`의 `version`이다. 값은 `contract/schemas.mjs`의 `buildManifest()`에서 정하고 manifest를 다시 만들어 반영한다. KMP 라이브러리(`kmp/build.gradle.kts`)는 이 값을 읽어 Maven 버전으로 쓰므로 Gradle 쪽에 버전을 따로 적지 않는다.
+버전을 읽는 쪽의 단일 출처는 `panel/manifest.json`의 `version`이다. 값의 원본은 `contract/schemas.mjs`다. 버전을 올릴 때는 `contract/schemas.mjs`의 `buildManifest()`에서 값을 고치고 manifest를 다시 만든다. `panel/manifest.json`은 생성 결과이고 손으로 고치지 않는다. 다른 곳은 값을 읽기만 한다. KMP 라이브러리(`kmp/build.gradle.kts`)는 생성된 `panel/manifest.json`의 `version`을 읽어 Maven 버전으로 쓰므로 Gradle 쪽에 버전을 따로 적지 않는다.
 
 ## KMP 라이브러리
 

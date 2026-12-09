@@ -14,7 +14,7 @@ max_line_length = 140
 # Backticked test names (`returns null when ...`) are allowed.
 ktlint_ignore_back_ticked_identifier = true
 
-[*.{yml,yaml,json,toml,mjs,js}]
+[*.{yml,yaml,json,toml,mjs,js,html}]
 indent_size = 2
 
 [*.bat]
