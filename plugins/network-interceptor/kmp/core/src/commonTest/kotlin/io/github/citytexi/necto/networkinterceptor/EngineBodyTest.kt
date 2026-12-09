@@ -171,11 +171,10 @@ class EngineBodyTest {
             assertIs<ResponseStep.NeedBody>(f.core.receiveResponse("c1", response(body = BodyPresence.READABLE)))
             val call = async { f.core.provideResponseBody("c1", captured("""{"a":1}""")) }
             runCurrent()
+            val id = pausedId(events[0])
             f.core.handlers.interceptsResume(
                 json(
-                    """{"interceptId":"${pausedId(
-                        events[0],
-                    )}","action":"continue","response":{"status":503,"body":{"encoding":"utf8","data":"x"}}}""",
+                    """{"interceptId":"$id","action":"continue","response":{"status":503,"body":{"encoding":"utf8","data":"x"}}}""",
                 ),
             )
             val deliver = assertIs<ResponseDecision.Deliver>(call.await())

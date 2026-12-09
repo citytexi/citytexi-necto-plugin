@@ -369,7 +369,7 @@ class BreakpointQueueTest {
             val id = pausedId(events[0])
             job.cancel()
             runCurrent()
-            assertTrue(job.isCancelled)
+            assertTrue(job.isCompleted)
             assertTrue(rethrown)
             assertEquals(ended(id, "cancelled"), events.last())
             assertEquals(

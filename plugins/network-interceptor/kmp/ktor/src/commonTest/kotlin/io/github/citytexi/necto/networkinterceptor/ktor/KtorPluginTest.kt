@@ -393,11 +393,10 @@ class KtorPluginTest {
                 }
             val call = async { runCatching { client(engine, f.core).get(URL) } }
             runCurrent()
+            val id = pausedId(events.single())
             f.core.handlers.interceptsResume(
                 json(
-                    """{"interceptId":"${pausedId(
-                        events.single(),
-                    )}","action":"continue","request":{"url":"https://api.example.com/edited"}}""",
+                    """{"interceptId":"$id","action":"continue","request":{"url":"https://api.example.com/edited"}}""",
                 ),
             )
             val error = call.await().exceptionOrNull()
