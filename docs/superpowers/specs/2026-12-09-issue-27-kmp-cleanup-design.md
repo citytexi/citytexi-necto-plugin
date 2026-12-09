@@ -33,7 +33,7 @@
 |---|---|---|---|
 | 1 | JSON raw string 안 보간이 여러 줄로 나뉨 | `EngineOrderTest.kt:145`, `:165`, `EngineBodyTest.kt:176`, `KtorPluginTest.kt:398` | 보간 값을 지역 `val id = pausedId(...)`로 빼고 raw string에서 `$id`로 쓴다. 값은 같다 |
 | 2 | `RuleActions.of` 매개변수 `type`/`target`이 같은 이름의 함수를 가림 | `core/.../internal/RuleActions.kt` | 매개변수를 `actionType`, `actionTarget`으로 바꾼다. 호출부 3곳(`MockStage`, `ModifyStage`, `BreakpointStage`)은 위치 인수라 그대로다 |
-| 3 | `runCatchingNonFatal` KDoc에 파싱 용도 없음 | `core/.../internal/NonFatal.kt`, `ktor/.../NonFatal.kt` | KDoc에 한 줄 더한다: 실패 타입을 좁힌 파싱(Base64, JSON, UTF-8, Ktor `ContentType`)에도 쓰고, 호출부가 기대한 타입만 처리하고 나머지는 다시 던진다 |
+| 3 | `runCatchingNonFatal` KDoc에 파싱 용도 없음 | `core/.../internal/NonFatal.kt`, `ktor/.../NonFatal.kt` | KDoc에 한 줄 더한다: 예외로 실패하는 파싱(Base64, JSON, UTF-8, Ktor `ContentType`)에도 쓰고, 거기서 난 실패는 잘못된 입력이며 [Error]와 취소는 그대로 전파된다(`getOrNull`로 받는 호출부도 있어 "기대한 타입만 처리"라고 쓰지 않는다) |
 | 4 | `NectoBridgeError` cause 단언 없음 | `necto/.../OperationSink.kt:93`, `RegistrationTest.kt` | `RegistrationTest`의 INVALID_INPUT 테스트 두 개에 `assertIs<InvalidInputException>(error.cause)`를 더한다. Necto가 생성자에서 cause를 설정하게 바뀌면 `initCause`가 `IllegalStateException`을 던져 이 테스트가 깨진다 |
 | 5 | `toNectoRecord` 필드 연결 끝에서 끝 테스트 없음 | `necto/.../NectoReporting.kt`, `NectoReportingTest.kt` | `NetworkInterceptorPlugin`(Ktor 엔진 없이 `core.beginCall`·`receiveResponse`·`endCall`을 직접 부름, 기존 `pluginReportsHitCallsToTheNetworkPanel`과 같은 방식)으로 호출을 한 번 돌려, config `reporter`가 받은 `InterceptedCall`과 Necto가 받은 `NectoNetworkRecord`를 필드마다 비교하는 테스트를 더한다. 요청 본문·응답 본문·상태·헤더가 모두 서로 다른 값이 되게 규칙(요청 `replaceBody`·`setHeader`, 응답 mock)을 둔다 |
 | 6 | `BreakpointStage`의 `ensureActive()` 확인 테스트 없음 | `core/.../internal/BreakpointStage.kt:86` | 고치지 않는다(코드 유지, 주석 보강). 아래 "판단" 참고 |
