@@ -74,7 +74,7 @@
 - 새로 더한 단언이 배포 코드 회귀를 잡는지 배포 코드를 한 번씩 변이해 확인하고 되돌린다(커밋하지 않음).
   - 4번: `OperationSink.kt`에서 `.apply { initCause(e) }`를 지운다 → `RegistrationTest`의 cause 단언이 실패해야 한다.
   - 5번: `NectoReporting.kt` `toNectoRecord`에서 `requestHeaders`와 `responseHeaders`(또는 `method`·`url`)를 바꿔 넘긴다 → 새 테스트가 실패해야 한다.
-  - 11번: `BreakpointStage.kt`의 `CancellationException` 처리에서 다시 던지는 대신 `withContext(NonCancellable) { awaitCancellation() }`로 매달리게 한다 → `EngineConditionsTest`의 `isCompleted` 단언이 실패해야 한다. `BreakpointQueue.pause`의 취소 처리에 같은 변이를 넣어 `BreakpointQueueTest`도 확인한다.
+  - 11번: `BreakpointStage.kt`의 `CancellationException` 처리에서 다시 던지기 전에 `withContext(NonCancellable) { delay(1_000) }`로 늦춘다 → `EngineConditionsTest`의 `isCompleted` 단언이 실패하고, 옛 `isCancelled` 단언은 통과해야 한다(새 단언이 더 잡는다는 증거). 영원히 매달리는 변이는 `runTest` 타임아웃으로 옛 단언에서도 실패해 증거가 되지 않는다. `BreakpointQueue.pause`의 취소 처리에 같은 변이를 넣어 `BreakpointQueueTest`도 확인한다.
 - 테스트 수: develop `dfb1681`과 브랜치에서 각각 `./gradlew check` 뒤 `build/test-results/**/TEST-*.xml`의 `tests` 합계를 비교한다. 브랜치 값 ≥ develop 값이어야 한다.
 - 7–10번(동작이 같은 리팩터링)은 아래 기존 테스트가 지킨다. 각 테스트는 `check`에 들어 있다.
   - 7번 저장 간격: `RuleStoreTest`(`advanceTimeBy(SAVE_DEBOUNCE_MILLISECONDS + 1)`의 저장 시점).

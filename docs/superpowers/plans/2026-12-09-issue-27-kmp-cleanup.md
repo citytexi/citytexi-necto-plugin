@@ -59,9 +59,18 @@ Expected: BUILD SUCCESSFUL
 
 - [ ] **Step 4: 변이 확인 (커밋하지 않음)**
 
-`CORE/internal/BreakpointStage.kt`의 `getOrElse { e -> ... }` 블록에서 `currentCoroutineContext().ensureActive()` 줄 자리에 `withContext(NonCancellable) { awaitCancellation() }`를 넣는다(필요한 import 포함). `EngineConditionsTest`를 돌려 `callerCancelWhilePausedRethrows` 쪽(164행 근처 테스트)이 `isCompleted`에서 실패하는지 본다. 되돌린다.
-`CORE/internal/BreakpointQueue.kt:119`의 `catch (e: CancellationException)` 블록 끝에서 다시 던지기 전에 같은 매달림을 넣고 `BreakpointQueueTest.cancelWhilePausedEndsCancelled`가 실패하는지 본다. 되돌린다.
-Expected: 두 변이 모두 해당 테스트 FAIL. 되돌린 뒤 `git diff -- '*/commonMain/*'` 비어 있음.
+영원히 매달리는 변이는 `runTest` 타임아웃으로 옛 단언에서도 실패하므로 쓰지 않는다. 가상 시간 안에서 끝나는 지연을 쓴다.
+
+(a) `CORE/internal/BreakpointStage.kt`의 `currentCoroutineContext().ensureActive()` 바로 앞에 `withContext(NonCancellable) { delay(1_000) }`를 넣는다(import `kotlinx.coroutines.NonCancellable`, `delay`, `withContext`).
+Run: `./gradlew :core:testDebugUnitTest --tests '*EngineConditionsTest.callerCancelWhilePausedRethrows'`
+Expected: FAIL, 실패 위치는 `assertTrue(job.isCompleted)` 줄. 타임아웃 아님.
+같은 변이를 둔 채 그 줄만 잠시 옛 `assertTrue(job.isCancelled)`로 바꿔 다시 돌린다 → PASS(옛 단언은 지연을 못 본다). 단언을 새 것으로 되돌리고 변이를 지운다.
+
+(b) `CORE/internal/BreakpointQueue.kt:119` `catch (e: CancellationException)` 블록의 `throw e` 바로 앞에 같은 지연을 넣는다.
+Run: `./gradlew :core:testDebugUnitTest --tests '*BreakpointQueueTest.cancelWhilePausedEndsCancelled'`
+Expected: FAIL at `assertTrue(job.isCompleted)`. 옛 단언으로 바꾸면 PASS. 둘 다 되돌린다.
+
+되돌린 뒤 `git diff -- '*/commonMain/*'` 비어 있음.
 
 - [ ] **Step 5: `./gradlew ktlintFormat` 후 커밋**
 
@@ -126,8 +135,8 @@ Expected: BUILD SUCCESSFUL
 
 - [ ] **Step 4: 변이 확인 (커밋하지 않음)**
 
-(a) `NECTO/OperationSink.kt:93`에서 `.apply { initCause(e) }`를 지운다 → `RegistrationTest` 두 테스트 FAIL. 되돌린다.
-(b) `NECTO/NectoReporting.kt` `toNectoRecord`에서 `requestHeaders`와 `responseHeaders` 인수를 바꿔 넘긴다(`headers = responseHeaders` / `headers = requestHeaders`) → 새 테스트 FAIL. 되돌린다.
+(a) `NECTO/OperationSink.kt:93`에서 `.apply { initCause(e) }`를 지운다. Run: `./gradlew :necto:testDebugUnitTest --tests '*RegistrationTest'` → `rejectedRulesSetInputAnswersInvalidInput`, `rejectedObserveInputAnswersInvalidInput`이 `assertIs<InvalidInputException>(error.cause)`에서 FAIL. 되돌린다.
+(b) `NECTO/NectoReporting.kt` `toNectoRecord`에서 `requestHeaders`와 `responseHeaders` 인수를 바꿔 넘긴다(`headers = responseHeaders` / `headers = requestHeaders`) Run: `./gradlew :necto:testDebugUnitTest --tests '*NectoReportingTest.recordCarriesEveryFieldOfTheInterceptedCall'` → 헤더 단언에서 FAIL. 되돌린다.
 Expected: 두 변이 모두 FAIL, 되돌린 뒤 `git diff -- '*/src/main/*'` 비어 있음.
 
 - [ ] **Step 5: `./gradlew ktlintFormat` 후 커밋**
