@@ -1,5 +1,6 @@
 package io.github.citytexi.necto.networkinterceptor
 
+import io.github.citytexi.necto.networkinterceptor.internal.BodyDecoder
 import io.github.citytexi.necto.networkinterceptor.internal.PausedSnapshot
 import io.github.citytexi.necto.networkinterceptor.internal.Validator
 import kotlinx.serialization.json.Json
@@ -126,7 +127,7 @@ class ValidatorTest {
 
     @Test
     fun bodyBadBase64Message() {
-        val e = assertFailsWith<InvalidInputException> { Validator.decodeBody(obj("""{"encoding":"base64","data":"!!!"}""")) }
+        val e = assertFailsWith<InvalidInputException> { BodyDecoder.decode(obj("""{"encoding":"base64","data":"!!!"}""")) }
         assertEquals("body.data is not valid base64", e.message)
     }
 
@@ -134,12 +135,12 @@ class ValidatorTest {
     fun bodyTooLarge() {
         val over = "A".repeat(524_289)
         val ok = "A".repeat(524_288)
-        // Over the input cap too, so both limits reject; decodeBody alone checks the body cap.
-        assertFailsWith<InvalidInputException> { Validator.decodeBody(obj("""{"encoding":"utf8","data":"$over"}""")) }
-        assertEquals(524_288, Validator.decodeBody(obj("""{"encoding":"utf8","data":"$ok"}""")).size)
+        // Over the input cap too, so both limits reject; BodyDecoder.decode alone checks the body cap.
+        assertFailsWith<InvalidInputException> { BodyDecoder.decode(obj("""{"encoding":"utf8","data":"$over"}""")) }
+        assertEquals(524_288, BodyDecoder.decode(obj("""{"encoding":"utf8","data":"$ok"}""")).size)
         val b64 = "QUJD".repeat(524_289 / 3 + 1)
-        assertFailsWith<InvalidInputException> { Validator.decodeBody(obj("""{"encoding":"base64","data":"$b64"}""")) }
-        assertContentEquals(byteArrayOf(65, 66, 67), Validator.decodeBody(obj("""{"encoding":"base64","data":"QUJD"}""")))
+        assertFailsWith<InvalidInputException> { BodyDecoder.decode(obj("""{"encoding":"base64","data":"$b64"}""")) }
+        assertContentEquals(byteArrayOf(65, 66, 67), BodyDecoder.decode(obj("""{"encoding":"base64","data":"QUJD"}""")))
     }
 
     @Test
@@ -335,8 +336,8 @@ class ValidatorTest {
     fun bodyBase64RequiresPadding() {
         badRule(modify("""{"op":"replaceBody","body":{"encoding":"base64","data":"QUI"}}"""))
         badRule(modify("""{"op":"replaceBody","body":{"encoding":"base64","data":"QQ"}}"""))
-        assertContentEquals(byteArrayOf(65, 66), Validator.decodeBody(obj("""{"encoding":"base64","data":"QUI="}""")))
-        assertContentEquals(byteArrayOf(65), Validator.decodeBody(obj("""{"encoding":"base64","data":"QQ=="}""")))
+        assertContentEquals(byteArrayOf(65, 66), BodyDecoder.decode(obj("""{"encoding":"base64","data":"QUI="}""")))
+        assertContentEquals(byteArrayOf(65), BodyDecoder.decode(obj("""{"encoding":"base64","data":"QQ=="}""")))
     }
 
     @Test

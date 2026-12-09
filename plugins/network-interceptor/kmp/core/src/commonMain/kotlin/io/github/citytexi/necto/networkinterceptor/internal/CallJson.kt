@@ -53,7 +53,7 @@ internal object CallJson {
         (edit["method"] as? JsonPrimitive)?.let { call.method = it.content }
         (edit["url"] as? JsonPrimitive)?.let { call.url = it.content }
         edit["headers"]?.let { call.request.message.headers = parseHeaders(it) }
-        (edit["body"] as? JsonObject)?.let { call.request.message.body = BodyState.Bytes(Validator.decodeBody(it), isTruncated = false) }
+        (edit["body"] as? JsonObject)?.let { call.request.message.body = BodyState.Bytes(BodyDecoder.decode(it), isTruncated = false) }
     }
 
     fun applyResponseEdit(
@@ -62,7 +62,7 @@ internal object CallJson {
     ) {
         (edit["status"] as? JsonPrimitive)?.intOrNull?.let { side.message.status = it }
         edit["headers"]?.let { side.message.headers = parseHeaders(it) }
-        (edit["body"] as? JsonObject)?.let { side.message.body = BodyState.Bytes(Validator.decodeBody(it), isTruncated = false) }
+        (edit["body"] as? JsonObject)?.let { side.message.body = BodyState.Bytes(BodyDecoder.decode(it), isTruncated = false) }
     }
 
     private fun stringField(

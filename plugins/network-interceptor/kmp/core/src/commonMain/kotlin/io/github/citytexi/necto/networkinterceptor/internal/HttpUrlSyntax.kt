@@ -9,9 +9,6 @@ internal object HttpUrlSyntax {
     private const val FIRST_PRINTABLE = 0x20
     private const val DEL = 0x7f
 
-    /** First code point that is not ASCII. */
-    private const val FIRST_NON_ASCII = 0x80
-
     private const val MAX_PORT = 65535
 
     /** Decimal digits of [MAX_PORT]; a longer port (after leading zeros) is out of range. */
@@ -76,7 +73,7 @@ internal object HttpUrlSyntax {
 
     /** RFC 3986 authority characters: unreserved, pct-encoded, sub-delims, `:`, `@`, `[`, `]`; non-ASCII host names pass. */
     private fun isAuthorityChar(c: Char): Boolean =
-        c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c in "-._~%!$&'()*+,;=:@[]" || c.code >= FIRST_NON_ASCII
+        c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c in "-._~%!$&'()*+,;=:@[]" || c.code >= IdnHostSyntax.FIRST_NON_ASCII
 
     private fun isValidAuthority(authority: String): Boolean {
         val at = authority.indexOf('@')

@@ -196,8 +196,4 @@ internal class RuleStore(
             }
         if (changed) writer.scheduleSave()
     }
-
-    companion object {
-        const val SAVE_DEBOUNCE_MILLISECONDS = 500L
-    }
 }

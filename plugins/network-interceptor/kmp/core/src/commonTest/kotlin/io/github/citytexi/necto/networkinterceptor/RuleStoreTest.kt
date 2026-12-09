@@ -1,5 +1,6 @@
 package io.github.citytexi.necto.networkinterceptor
 
+import io.github.citytexi.necto.networkinterceptor.internal.RuleFileWriter
 import io.github.citytexi.necto.networkinterceptor.internal.RuleStore
 import io.github.citytexi.necto.networkinterceptor.internal.StorageFormat
 import kotlinx.coroutines.CoroutineScope
@@ -382,7 +383,7 @@ class RuleStoreTest {
             s.set(rule("a"), null)
             assertEquals(listOf(failed), logger.entries)
             s.consume(assertNotNull(s.reserve("a")))
-            advanceTimeBy(RuleStore.SAVE_DEBOUNCE_MILLISECONDS + 1)
+            advanceTimeBy(RuleFileWriter.SAVE_DEBOUNCE_MILLISECONDS + 1)
             assertEquals(2, storage.writes)
             assertEquals(listOf(failed, failed), logger.entries)
             assertEquals(1, s.snapshot().single().hitCount)

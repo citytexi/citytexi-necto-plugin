@@ -1,6 +1,5 @@
 package io.github.citytexi.necto.networkinterceptor.internal
 
-import io.github.citytexi.necto.networkinterceptor.BODY_CAPTURE_LIMIT
 import io.github.citytexi.necto.networkinterceptor.INPUT_BYTE_LIMIT
 import io.github.citytexi.necto.networkinterceptor.internal.HttpFieldRules.checkHeaders
 import io.github.citytexi.necto.networkinterceptor.internal.HttpFieldRules.checkMethod
@@ -14,8 +13,6 @@ import io.github.citytexi.necto.networkinterceptor.internal.JsonFields.str
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 
 /** Contract section 9: checks the schema validator of Necto cannot do, plus type safety for later code. */
 internal object Validator {
@@ -59,23 +56,6 @@ internal object Validator {
         if (response != null) checkEdit(response, "response", paused.responseBodyEditable)
     }
 
-    /** Decodes a Body object to its bytes; enforces encoding match and the 524288 byte cap. */
-    @OptIn(ExperimentalEncodingApi::class)
-    fun decodeBody(body: JsonObject): ByteArray {
-        val encoding = str(body["encoding"], "body.encoding")
-        val data = str(body["data"], "body.data")
-        val bytes =
-            when (encoding) {
-                "utf8" -> data.encodeToByteArray()
-                "base64" ->
-                    runCatchingNonFatal { Base64.Default.decode(data) }
-                        .getOrElse { e -> if (e is IllegalArgumentException) fail("body.data is not valid base64") else throw e }
-                else -> fail("body.encoding must be utf8 or base64")
-            }
-        if (bytes.size > BODY_CAPTURE_LIMIT) fail("body is ${bytes.size} bytes after decoding, over the $BODY_CAPTURE_LIMIT byte limit")
-        return bytes
-    }
-
     private fun checkSize(input: JsonObject) {
         val size = serializedByteCount(input)
         if (size > INPUT_BYTE_LIMIT) fail("input is $size bytes, over the $INPUT_BYTE_LIMIT byte limit")
@@ -110,7 +90,7 @@ internal object Validator {
         onlyKeys(response, setOf("status", "headers", "body"), "action.response")
         checkStatus(requireKey(response, "status", "mock response"), "action.response.status")
         response["headers"]?.let { checkHeaders(it, "action.response.headers") }
-        response["body"]?.let { decodeBody(obj(it, "action.response.body")) }
+        response["body"]?.let { BodyDecoder.decode(obj(it, "action.response.body")) }
     }
 
     /**
@@ -140,6 +120,6 @@ internal object Validator {
         editable: Boolean,
     ) {
         if (!editable) fail("$where cannot be edited: the paused body is truncated or unavailable")
-        decodeBody(obj(element, where))
+        BodyDecoder.decode(obj(element, where))
     }
 }
