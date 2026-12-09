@@ -214,6 +214,10 @@ public final class io/github/citytexi/necto/networkinterceptor/NetworkIntercepto
 	public final fun getDefault ()Lio/github/citytexi/necto/networkinterceptor/NetworkInterceptorConfig;
 }
 
+public final class io/github/citytexi/necto/networkinterceptor/NetworkInterceptorConfigKt {
+	public static final fun NetworkInterceptorConfig (Lkotlin/jvm/functions/Function1;)Lio/github/citytexi/necto/networkinterceptor/NetworkInterceptorConfig;
+}
+
 public final class io/github/citytexi/necto/networkinterceptor/NetworkInterceptorCore : java/lang/AutoCloseable {
 	public fun <init> (Lio/github/citytexi/necto/networkinterceptor/RuleStorage;Lio/github/citytexi/necto/networkinterceptor/ConnectionState;)V
 	public fun <init> (Lio/github/citytexi/necto/networkinterceptor/RuleStorage;Lio/github/citytexi/necto/networkinterceptor/ConnectionState;Lio/github/citytexi/necto/networkinterceptor/NetworkInterceptorConfig;)V
@@ -231,10 +235,6 @@ public final class io/github/citytexi/necto/networkinterceptor/NetworkIntercepto
 }
 
 public abstract interface class io/github/citytexi/necto/networkinterceptor/NetworkInterceptorInnerAdapter {
-}
-
-public final class io/github/citytexi/necto/networkinterceptor/PlatformKt {
-	public static final fun NetworkInterceptorConfig (Lkotlin/jvm/functions/Function1;)Lio/github/citytexi/necto/networkinterceptor/NetworkInterceptorConfig;
 }
 
 public abstract interface class io/github/citytexi/necto/networkinterceptor/RequestDecision : io/github/citytexi/necto/networkinterceptor/RequestStep {

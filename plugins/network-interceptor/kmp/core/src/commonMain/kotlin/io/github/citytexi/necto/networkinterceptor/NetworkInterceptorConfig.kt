@@ -1,3 +1,5 @@
+@file:kotlin.jvm.JvmName("NetworkInterceptorConfigKt")
+
 package io.github.citytexi.necto.networkinterceptor
 
 import kotlinx.coroutines.CoroutineScope
@@ -108,3 +110,7 @@ public class NetworkInterceptorConfig private constructor(
         public val Default: NetworkInterceptorConfig = Builder().build()
     }
 }
+
+/** Builds a [NetworkInterceptorConfig]: options not set in [block] keep their defaults. */
+public fun NetworkInterceptorConfig(block: NetworkInterceptorConfig.Builder.() -> Unit): NetworkInterceptorConfig =
+    NetworkInterceptorConfig.Builder().apply(block).build()

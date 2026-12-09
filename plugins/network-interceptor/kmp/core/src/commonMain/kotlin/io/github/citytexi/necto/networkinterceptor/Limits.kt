@@ -1,3 +1,5 @@
+@file:kotlin.jvm.JvmName("LimitsKt")
+
 package io.github.citytexi.necto.networkinterceptor
 
 public const val PLUGIN_ID: String = "com.citytexi.network-interceptor"

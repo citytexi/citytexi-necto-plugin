@@ -1,3 +1,5 @@
+@file:kotlin.jvm.JvmName("NetworkInterceptorKtorKt")
+
 package io.github.citytexi.necto.networkinterceptor.ktor
 
 import io.github.citytexi.necto.networkinterceptor.AbortReason
