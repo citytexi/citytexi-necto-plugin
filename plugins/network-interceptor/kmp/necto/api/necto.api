@@ -1,0 +1,12 @@
+public final class io/github/citytexi/necto/networkinterceptor/necto/NetworkInterceptorPlugin : im/toss/necto/sdk/NectoPlugin, java/lang/AutoCloseable {
+	public fun <init> (Landroid/content/Context;)V
+	public fun <init> (Landroid/content/Context;Lim/toss/necto/plugins/NectoNetworkReporting;)V
+	public fun <init> (Landroid/content/Context;Lio/github/citytexi/necto/networkinterceptor/NetworkInterceptorConfig;)V
+	public fun <init> (Landroid/content/Context;Lio/github/citytexi/necto/networkinterceptor/NetworkInterceptorConfig;Lim/toss/necto/plugins/NectoNetworkReporting;)V
+	public fun close ()V
+	public final fun getCore ()Lio/github/citytexi/necto/networkinterceptor/NetworkInterceptorCore;
+	public fun getId ()Ljava/lang/String;
+	public fun getPanel ()Lim/toss/necto/sdk/NectoPluginPanel;
+	public fun register (Lim/toss/necto/sdk/NectoRegistrar;)V
+}
+

@@ -1,6 +1,8 @@
 plugins {
-    alias(libs.plugins.kotlin.android)
+    // BCV reads `kotlin.target` the moment `kotlin-android` is applied. In KGP 2.x that value is only ready once an
+    // Android plugin has been applied, so the Android plugin must come first.
     alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.vanniktech.publish)
 }
 

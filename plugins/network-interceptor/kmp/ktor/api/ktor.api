@@ -1,0 +1,15 @@
+public final class io/github/citytexi/necto/networkinterceptor/ktor/NetworkInterceptorAbortedException : java/io/IOException {
+	public fun <init> (Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/ktor/NetworkInterceptorKtorConfig {
+	public fun <init> ()V
+	public final fun getCore ()Lio/github/citytexi/necto/networkinterceptor/NetworkInterceptorCore;
+	public final fun setCore (Lio/github/citytexi/necto/networkinterceptor/NetworkInterceptorCore;)V
+}
+
+public final class io/github/citytexi/necto/networkinterceptor/ktor/NetworkInterceptorKtorKt {
+	public static final fun getNetworkInterceptorKtor ()Lio/ktor/client/plugins/api/ClientPlugin;
+}
+

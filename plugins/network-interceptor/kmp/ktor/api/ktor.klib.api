@@ -1,0 +1,23 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <io.github.citytexi:ktor>
+final class io.github.citytexi.necto.networkinterceptor.ktor/NetworkInterceptorAbortedException : kotlinx.io/IOException { // io.github.citytexi.necto.networkinterceptor.ktor/NetworkInterceptorAbortedException|null[0]
+    constructor <init>(kotlin/String) // io.github.citytexi.necto.networkinterceptor.ktor/NetworkInterceptorAbortedException.<init>|<init>(kotlin.String){}[0]
+    constructor <init>(kotlin/String, kotlin/Throwable?) // io.github.citytexi.necto.networkinterceptor.ktor/NetworkInterceptorAbortedException.<init>|<init>(kotlin.String;kotlin.Throwable?){}[0]
+}
+
+final class io.github.citytexi.necto.networkinterceptor.ktor/NetworkInterceptorKtorConfig { // io.github.citytexi.necto.networkinterceptor.ktor/NetworkInterceptorKtorConfig|null[0]
+    constructor <init>() // io.github.citytexi.necto.networkinterceptor.ktor/NetworkInterceptorKtorConfig.<init>|<init>(){}[0]
+
+    final var core // io.github.citytexi.necto.networkinterceptor.ktor/NetworkInterceptorKtorConfig.core|{}core[0]
+        final fun <get-core>(): io.github.citytexi.necto.networkinterceptor/NetworkInterceptorCore? // io.github.citytexi.necto.networkinterceptor.ktor/NetworkInterceptorKtorConfig.core.<get-core>|<get-core>(){}[0]
+        final fun <set-core>(io.github.citytexi.necto.networkinterceptor/NetworkInterceptorCore?) // io.github.citytexi.necto.networkinterceptor.ktor/NetworkInterceptorKtorConfig.core.<set-core>|<set-core>(io.github.citytexi.necto.networkinterceptor.NetworkInterceptorCore?){}[0]
+}
+
+final val io.github.citytexi.necto.networkinterceptor.ktor/NetworkInterceptorKtor // io.github.citytexi.necto.networkinterceptor.ktor/NetworkInterceptorKtor|{}NetworkInterceptorKtor[0]
+    final fun <get-NetworkInterceptorKtor>(): io.ktor.client.plugins.api/ClientPlugin<io.github.citytexi.necto.networkinterceptor.ktor/NetworkInterceptorKtorConfig> // io.github.citytexi.necto.networkinterceptor.ktor/NetworkInterceptorKtor.<get-NetworkInterceptorKtor>|<get-NetworkInterceptorKtor>(){}[0]
