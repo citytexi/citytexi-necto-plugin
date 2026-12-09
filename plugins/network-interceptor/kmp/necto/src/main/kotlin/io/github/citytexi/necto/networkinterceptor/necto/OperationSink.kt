@@ -92,7 +92,7 @@ private inline fun <T> answeringInvalidInput(block: () -> T): T =
     try {
         block()
     } catch (e: InvalidInputException) {
-        throw NectoBridgeError(NectoBridgeErrorCode.INVALID_INPUT, e.message ?: "invalid input")
+        throw NectoBridgeError(NectoBridgeErrorCode.INVALID_INPUT, e.message ?: "invalid input").apply { initCause(e) }
     }
 
 private fun JsonObject.string(key: String): String =

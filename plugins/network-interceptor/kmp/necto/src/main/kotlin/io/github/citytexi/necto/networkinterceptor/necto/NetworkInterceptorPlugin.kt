@@ -129,7 +129,7 @@ public class NetworkInterceptorPlugin internal constructor(
                 ?.use { it.readBytes().decodeToString() }
         if (text == null) {
             logger.log(InterceptorLogger.Level.ERROR, "packaged panel manifest $path is missing")
-            throw IllegalStateException("packaged panel manifest $path is missing")
+            error("packaged panel manifest $path is missing")
         }
         return Json.parseToJsonElement(text).jsonObject
     }

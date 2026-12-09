@@ -275,7 +275,7 @@ private fun stringEnd(
         when {
             !raw && source[i] == '\\' -> i += 2
             source.startsWith("\${", i) -> i = templateEnd(source, i + 2)
-            source.startsWith(quote, i) -> return (i + quote.length).let { end -> if (raw) rawTail(source, end) else end }
+            source.startsWith(quote, i) -> return quoteEnd(source, i, quote, raw)
             else -> i++
         }
     }
@@ -300,6 +300,14 @@ private fun templateEnd(
     }
     return i
 }
+
+/** End (exclusive) of the string literal whose closing [quote] starts at [at]. */
+private fun quoteEnd(
+    source: String,
+    at: Int,
+    quote: String,
+    raw: Boolean,
+): Int = (at + quote.length).let { end -> if (raw) rawTail(source, end) else end }
 
 /** A raw string may end with extra quotes (`""""`); they belong to the string. */
 private fun rawTail(
