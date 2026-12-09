@@ -53,9 +53,22 @@ internal fun projectFiles(): List<KoFileDeclaration> =
 /** Files of the source sets that ship in the published artifacts. */
 internal fun productionFiles(): List<KoFileDeclaration> = projectFiles().filter { isProductionSourceSet(sourceSetOf(it.projectPath)) }
 
-/** Project root (the directory holding `settings.gradle.kts`), as Konsist resolved it. */
-internal fun projectRoot(): File {
-    val file = projectFiles().first()
+/** Project-relative path without a leading slash, the one form violation messages use. */
+internal fun relativePath(projectPath: String): String = projectPath.trimStart('/')
+
+/** Project-relative path of this file, see [relativePath]. */
+internal val KoFileDeclaration.relativePath: String get() = relativePath(projectPath)
+
+/** Violation message for [file]: its project-relative path, then [detail]. */
+internal fun violation(
+    file: KoFileDeclaration,
+    detail: String,
+): String = "${file.relativePath}: $detail"
+
+/** Project root (the directory holding `settings.gradle.kts`), as Konsist resolved it from [files]. */
+internal fun projectRoot(files: List<KoFileDeclaration> = projectFiles()): File {
+    check(files.isNotEmpty()) { "Konsist found no Kotlin files under the project, scope is wrong" }
+    val file = files.first()
     return File(file.path.removeSuffix(file.projectPath))
 }
 
@@ -74,4 +87,4 @@ internal fun projectSourceFiles(): List<String> {
         .toList()
 }
 
-private fun segments(projectPath: String): List<String> = projectPath.trimStart('/').split('/')
+private fun segments(projectPath: String): List<String> = relativePath(projectPath).split('/')

@@ -93,9 +93,77 @@ class LocalFunctionRulesTest {
             fun interface Callback { fun call() }
             class Member { fun member() = 1 }
             fun `doesn't hide`() { run { fun afterQuote() = 4 } }
+            fun generic() { run { fun <T : Comparable<T>> nested(x: T) = x } }
             """.trimIndent()
         val names = scanLocalFunctions("Fixture.kt", source).map { it.name }
-        assertEquals(listOf("inBody", "inLambda", "inObjectMember", "afterQuote"), names, "unexpected scan result")
+        assertEquals(listOf("inBody", "inLambda", "inObjectMember", "afterQuote", "nested"), names, "unexpected scan result")
+    }
+
+    @Test
+    fun `text scan stops block headers at statement ends`() {
+        val source =
+            """
+            fun top() {
+                data class P(val x: Int)
+                list.forEach { fun afterDataClass() = 1 }
+                val o = object : Painter(),
+                    Other {
+                    override fun member() = 1
+                }
+                class C<T>
+                    where T : Any {
+                    fun whereMember() = 2
+                }
+                class D(val x: Int)
+                {
+                    fun nextLineBraceMember() = 3
+                }
+                class E(
+                    val x: Int,
+                ) : Base(),
+                    Other {
+                    fun superListMember() = 4
+                }
+                val p =
+                    object : X() { override fun afterEquals() = 5 }
+                foo()
+                run { fun afterCall() = 6 }
+                data class Q(val y: Int)
+                where.forEach { fun afterWhereIdentifier() = 7 }
+            }
+            """.trimIndent()
+        assertEquals(
+            listOf("afterDataClass", "afterCall", "afterWhereIdentifier"),
+            scanLocalFunctions("Fixture.kt", source).map { it.name },
+        )
+    }
+
+    @Test
+    fun `name parser reads nested generics and receivers`() {
+        val code =
+            """
+            fun <T : Comparable<T>> foo(x: T) = x
+            fun <K, V> Map<K, List<V>>.bar() = 1
+            fun Int.baz() = 2
+            fun interface Callback { fun call() }
+            val anon = fun(x: Int) = x
+            fun `with space`() = 3
+            fun <T : (Int) -> Unit> qux(x: T) = x
+            """.trimIndent()
+        assertEquals(listOf("foo", "bar", "baz", "call", "`with space`", "qux"), namedFunctions(code).map { it.name })
+    }
+
+    @Test
+    fun `name parser skips a fun whose type parameters never close`() {
+        assertEquals(emptyList(), namedFunctions("fun <T foo(x: T) = x"))
+    }
+
+    @Test
+    fun `name parser offset is the fun keyword across lines`() {
+        val code = "val a = 1\nfun <T>\n    foo(x: T) = x"
+        val found = namedFunctions(code).single()
+        assertEquals("foo", found.name)
+        assertEquals(code.indexOf("fun"), found.offset)
     }
 }
 
@@ -123,8 +191,50 @@ private fun FunctionSite.key(): Triple<String, Int, String> = Triple(path, line,
 
 private val CLASS_HEADER = Regex("""(?<![\w:])(class|object|interface)\b""")
 
-/** `fun` followed by a name, optionally after type parameters and a receiver; not `fun(` or `fun interface`. */
-private val NAMED_FUN = Regex("""\bfun\s+(?:<[^>]*>\s*)?(?!interface\b)([\w.`<>?, ]+?)\s*\(""")
+/** A named `fun`: [offset] is the `fun` keyword, [name] has the receiver removed and keeps backticks. */
+private data class NamedFun(
+    val offset: Int,
+    val name: String,
+)
+
+private val FUN_KEYWORD = Regex("""\bfun\b""")
+
+/** Name and receiver, then `(`; not `fun interface`. Matched right after the type parameters. */
+private val FUN_NAME = Regex("""(?!interface\b)([\w.`<>?, ]+?)\s*\(""")
+
+/** Every named `fun` in [code], which has comments and strings blanked. Anonymous `fun(` is skipped. */
+private fun namedFunctions(code: String): List<NamedFun> =
+    FUN_KEYWORD
+        .findAll(code)
+        .mapNotNull { keyword ->
+            val start = skipTypeParameters(code, skipSpaces(code, keyword.range.last + 1))
+            FUN_NAME.matchAt(code, start)?.let {
+                NamedFun(keyword.range.first, it.groupValues[1].substringAfterLast('.').trim())
+            }
+        }.toList()
+
+private fun skipSpaces(
+    code: String,
+    from: Int,
+): Int = (from until code.length).firstOrNull { !code[it].isWhitespace() } ?: code.length
+
+/** Index after the `<...>` that starts at [from], nesting counted, plus following spaces; [from] if none. */
+private fun skipTypeParameters(
+    code: String,
+    from: Int,
+): Int {
+    var depth = 0
+    var i = from
+    while (code.getOrNull(from) == '<' && i < code.length) {
+        when {
+            code[i] == '<' -> depth++
+            code[i] == '>' && code.getOrNull(i - 1) != '-' -> depth--
+        }
+        i++
+        if (depth == 0) return skipSpaces(code, i)
+    }
+    return if (depth == 0) from else code.length
+}
 
 private fun KoFunctionDeclaration.isTopLevelOrMember(): Boolean =
     when (containingDeclaration) {
@@ -142,21 +252,23 @@ private fun KoFunctionDeclaration.isTopLevelOrMember(): Boolean =
 private fun KoFunctionDeclaration.declarationSite(): FunctionSite {
     val startLine = location.substringBeforeLast(':').substringAfterLast(':').toInt()
     val code = stripCommentsAndStrings(text)
-    val keyword = NAMED_FUN.find(code)?.range?.first ?: 0
-    return FunctionSite(containingFile.projectPath.trimStart('/'), startLine + code.lineAt(keyword) - 1, name)
+    val keyword = namedFunctions(code).firstOrNull()?.offset ?: 0
+    return FunctionSite(containingFile.relativePath, startLine + code.lineAt(keyword) - 1, name)
 }
 
 /**
  * Named functions whose innermost enclosing `{ }` is a code block (function body, lambda, `init`,
  * accessor) rather than a class body. A block is a class body when its header, read back to the
  * previous `{`, `}`, `;` or unmatched `(`, contains `class`, `object` or `interface` (not `::class`).
+ * A newline that ends a statement ends the header too, unless the next line continues it
+ * (trailing `,` `=` `:` etc., or a line starting with `:`, `,`, `.`, `where`, or a lone `{`).
  */
 private fun scanLocalFunctions(
     path: String,
     source: String,
 ): List<FunctionSite> {
     val code = stripCommentsAndStrings(source)
-    val funStarts = NAMED_FUN.findAll(code).associateBy { it.range.first }
+    val funStarts = namedFunctions(code).associateBy { it.offset }
     val classBodies = ArrayDeque<Boolean>()
     val found = mutableListOf<FunctionSite>()
     code.forEachIndexed { index, char ->
@@ -166,8 +278,7 @@ private fun scanLocalFunctions(
         }
         val match = funStarts[index]
         if (match != null && classBodies.lastOrNull() == false) {
-            val name = match.groupValues[1].substringAfterLast('.').trim()
-            found += FunctionSite(path, code.lineAt(index), name)
+            found += FunctionSite(path, code.lineAt(index), match.name)
         }
     }
     return found
@@ -180,10 +291,26 @@ private fun blockHeader(
     var depth = 0
     var start = brace - 1
     while (start >= 0 && !(depth == 0 && code[start] in "([{};")) {
+        if (depth == 0 && code[start] == '\n') {
+            val before = code.substring(code.lastIndexOf('\n', start - 1) + 1, start)
+            if (!continuesStatement(before, code.substring(start + 1, brace))) break
+        }
         depth += nestingStep(code[start])
         start--
     }
     return code.substring(start + 1, brace)
+}
+
+private val CONTINUING_END = listOf(",", ":", "=", ".", "<", "->", "&&", "||")
+private val CONTINUING_START = Regex("""^(:|,|\.|\?\.|where\s+\w+\s*:)""")
+
+/** True when a newline between [before] (the line it ends) and [after] (the header read so far) does not end the statement. */
+private fun continuesStatement(
+    before: String,
+    after: String,
+): Boolean {
+    val next = after.trim()
+    return CONTINUING_END.any { before.trimEnd().endsWith(it) } || next.isEmpty() || CONTINUING_START.containsMatchIn(next)
 }
 
 /** Reading backwards, a closing bracket opens a nesting level and an opening one closes it. */

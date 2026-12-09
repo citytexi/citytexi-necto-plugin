@@ -38,7 +38,7 @@ class InternalVisibilityRulesTest {
     fun internalPackageDeclarationsAreNotPublic() {
         val files = productionFiles().filter { isInternalPackage(it.packagee?.name.orEmpty()) }
         assertTrue(files.isNotEmpty(), "no internal-package sources found, scope is wrong")
-        val violations = files.flatMap { file -> publicTopLevelDeclarations(file).map { "${file.projectPath}: $it" } }
+        val violations = files.flatMap { file -> publicTopLevelDeclarations(file).map { violation(file, it) } }
         assertTrue(
             violations.isEmpty(),
             "declarations in internal packages must be internal or private:\n${violations.joinToString("\n")}",
