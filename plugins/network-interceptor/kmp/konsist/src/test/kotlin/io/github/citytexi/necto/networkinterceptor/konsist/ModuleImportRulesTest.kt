@@ -36,6 +36,14 @@ class ModuleImportRulesTest {
     }
 
     @Test
+    fun everyPublishedModuleIsInTheTables() {
+        // A module missing from the tables would skip this rule silently; adding a module must add its entries.
+        val modules = productionFiles().map { moduleOf(it.projectPath) }.toSet()
+        assertEquals(modules, MODULE_PACKAGES.keys, "modules with shipped sources must be listed in MODULE_PACKAGES")
+        assertEquals(MODULE_PACKAGES.keys, FORBIDDEN_IMPORTS.keys, "FORBIDDEN_IMPORTS must list every module")
+    }
+
+    @Test
     fun filesDeclareTheirOwnModulePackage() {
         val violations =
             MODULE_PACKAGES.keys.flatMap { module ->

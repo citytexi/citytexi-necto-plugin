@@ -36,24 +36,25 @@ class LocalFunctionRulesTest {
         val konsistFiles = projectFiles()
         assertTrue(konsistFiles.isNotEmpty(), "no Kotlin sources found, scope is wrong")
         val konsistFunctions = konsistFiles.flatMap { it.functions(includeNested = true, includeLocal = true) }
-        val memberLines =
+        val members =
             konsistFunctions
                 .filter { it.isTopLevelOrMember() }
-                .map { it.declarationSite().let { site -> site.path to site.line } }
+                .map { it.declarationSite() }
                 .toSet()
-        assertTrue(memberLines.isNotEmpty(), "no functions found, scope is wrong")
+        assertTrue(members.isNotEmpty(), "no functions found, scope is wrong")
 
         val root = projectRoot()
         val sources = projectSourceFiles()
         assertTrue(sources.any { it.endsWith(".kts") }, "no build scripts found, scope is wrong")
         val scanned =
-            sources
-                .flatMap { path -> scanLocalFunctions(path, File(root, path).readText().replace("\r\n", "\n")) }
-                .filterNot { (it.path to it.line) in memberLines }
+            withoutMembers(
+                sources.flatMap { path -> scanLocalFunctions(path, File(root, path).readText().replace("\r\n", "\n")) },
+                members,
+            )
         val viaKonsist = konsistFunctions.flatMap { fn -> fn.localFunctions.map { it.declarationSite() } }
         val violations =
             (scanned + viaKonsist)
-                .distinctBy { it.path to it.line }
+                .distinctBy { it.key() }
                 .sortedWith(compareBy({ it.path }, { it.line }))
                 .map { "${it.path}:${it.line}: ${it.name}" }
         assertTrue(
@@ -61,6 +62,18 @@ class LocalFunctionRulesTest {
             "Local functions are not allowed; extract a private top-level or member function " +
                 "with explicit parameters:\n${violations.joinToString("\n")}",
         )
+    }
+
+    @Test
+    fun `member filter keeps a local function on the member's line`() {
+        val scanned =
+            listOf(
+                FunctionSite("A.kt", 1, "m"),
+                FunctionSite("A.kt", 1, "oneLine"),
+                FunctionSite("A.kt", 2, "`with space`"),
+            )
+        val members = setOf(FunctionSite("A.kt", 1, "m"), FunctionSite("A.kt", 2, "with space"))
+        assertEquals(listOf("oneLine"), withoutMembers(scanned, members).map { it.name })
     }
 
     @Test
@@ -91,6 +104,21 @@ private data class FunctionSite(
     val line: Int,
     val name: String,
 )
+
+/**
+ * [scanned] sites that are not top-level or member functions. A site matches a member by path, line and
+ * name, so a local function written on the same line as a member (`fun m() = run { fun x() = 1 }`) is kept.
+ * Backticks are ignored: the scan keeps them, Konsist drops them.
+ */
+private fun withoutMembers(
+    scanned: List<FunctionSite>,
+    members: Set<FunctionSite>,
+): List<FunctionSite> {
+    val memberKeys = members.map { it.key() }.toSet()
+    return scanned.filterNot { it.key() in memberKeys }
+}
+
+private fun FunctionSite.key(): Triple<String, Int, String> = Triple(path, line, name.removeSurrounding("`"))
 
 private val CLASS_HEADER = Regex("""(?<![\w:])(class|object|interface)\b""")
 
