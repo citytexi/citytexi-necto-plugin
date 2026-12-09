@@ -208,7 +208,7 @@ class NectoReportingTest {
                             scope = backgroundScope
                             reporter =
                                 object : CallReporter {
-                                    override fun report(call: InterceptedCall): Unit = throw IllegalStateException("app reporter broke")
+                                    override fun report(call: InterceptedCall): Unit = error("app reporter broke")
                                 }
                         },
                     reporting = reporting,
@@ -237,7 +237,8 @@ class NectoReportingTest {
             assertIs<RequestDecision.Proceed>(plugin.core.beginCall("c1", head))
             plugin.core.endCall("c1", CallOutcome.COMPLETED)
             assertEquals(2, reporting.records.size)
-            assertEquals(listOf("call reporter failed: app reporter broke"), logged.filter { it.startsWith("call reporter failed") }.distinct())
+            val reporterFailures = logged.filter { it.startsWith("call reporter failed") }.distinct()
+            assertEquals(listOf("call reporter failed: app reporter broke"), reporterFailures)
         }
 
     @Test fun recordCarriesEveryFieldOfTheInterceptedCall() =
