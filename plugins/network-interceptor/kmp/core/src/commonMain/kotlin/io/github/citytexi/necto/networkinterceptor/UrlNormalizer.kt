@@ -1,3 +1,5 @@
+@file:kotlin.jvm.JvmName("UrlNormalizerKt")
+
 package io.github.citytexi.necto.networkinterceptor
 
 /** Normalizes [url] to the contract's URL normal form (contract section 4). */

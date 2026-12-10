@@ -194,6 +194,54 @@ class NectoReportingTest {
             assertEquals(own.map { it.id }, reporting.records.map { it.id })
         }
 
+    @Test fun nectoReportingStillGetsReportsWhenTheConfigReporterThrows() =
+        runTest {
+            val reporting = RecordingReporting()
+            val logged = mutableListOf<String>()
+            val plugin =
+                NetworkInterceptorPlugin(
+                    storage = MemoryRuleStorage(),
+                    connection = { FakeConnection(true) },
+                    config =
+                        NetworkInterceptorConfig {
+                            startupWaitMilliseconds = 0
+                            scope = backgroundScope
+                            reporter =
+                                object : CallReporter {
+                                    override fun report(call: InterceptedCall): Unit = error("app reporter broke")
+                                }
+                        },
+                    reporting = reporting,
+                    defaultLogger =
+                        object : InterceptorLogger {
+                            override fun log(
+                                level: InterceptorLogger.Level,
+                                message: String,
+                            ) {
+                                logged += message
+                            }
+                        },
+                )
+            plugin.core.handlers.rulesSet(
+                json(
+                    """{"rule":{"id":"m","enabled":true,"match":{"url":{"type":"glob","value":"*"}},
+                "action":{"type":"modify","target":"request","operations":[{"op":"setHeader","name":"X-A","value":"1"}]}}}""",
+                ),
+            )
+            val head =
+                RequestHead {
+                    method = "GET"
+                    url = "https://api.example.com/users/1"
+                    body = BodyPresence.NONE
+                }
+            assertIs<RequestDecision.Proceed>(plugin.core.beginCall("c1", head))
+            plugin.core.endCall("c1", CallOutcome.COMPLETED)
+            assertEquals(2, reporting.records.size)
+            // One failure log per report: the start and the end report each hit the throwing reporter.
+            val reporterFailures = logged.filter { it.startsWith("call reporter failed") }
+            assertEquals(List(2) { "call reporter failed: app reporter broke" }, reporterFailures)
+        }
+
     @Test fun recordCarriesEveryFieldOfTheInterceptedCall() =
         runTest {
             val (call, record) = runFieldCall(backgroundScope)

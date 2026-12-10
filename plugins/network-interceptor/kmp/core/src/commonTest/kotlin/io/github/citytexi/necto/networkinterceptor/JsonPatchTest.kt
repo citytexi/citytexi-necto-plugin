@@ -66,6 +66,13 @@ class JsonPatchTest {
 
     @Test fun addRoot() = check("""{"a":1}""", """[{"op":"add","path":"","value":[1]}]""", "[1]")
 
+    /** RFC 6901: the empty path is the whole document, so replace swaps it even for a value of another type. */
+    @Test fun replaceRoot() {
+        check("""{"a":1}""", """[{"op":"replace","path":"","value":{"b":2}}]""", """{"b":2}""")
+        check("""{"a":1}""", """[{"op":"replace","path":"","value":[1]}]""", "[1]")
+        check("[1]", """[{"op":"replace","path":"","value":"x"}]""", "\"x\"")
+    }
+
     @Test fun addMissingParentFails() = fails("""{"a":1}""", """[{"op":"add","path":"/x/y","value":1}]""")
 
     @Test fun addArrayIndexPastEndFails() = fails("""[1]""", """[{"op":"add","path":"/3","value":1}]""")

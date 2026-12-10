@@ -1,3 +1,5 @@
+@file:kotlin.jvm.JvmName("AdapterApiKt")
+
 package io.github.citytexi.necto.networkinterceptor
 
 /*

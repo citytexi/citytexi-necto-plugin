@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package io.github.citytexi.necto.networkinterceptor
 
 import io.github.citytexi.necto.networkinterceptor.internal.RuleFileWriter
