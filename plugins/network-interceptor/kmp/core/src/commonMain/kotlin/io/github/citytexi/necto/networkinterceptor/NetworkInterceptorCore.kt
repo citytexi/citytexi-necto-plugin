@@ -7,6 +7,7 @@ import io.github.citytexi.necto.networkinterceptor.internal.EngineOutput
 import io.github.citytexi.necto.networkinterceptor.internal.Gate
 import io.github.citytexi.necto.networkinterceptor.internal.RuleStore
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,11 +26,20 @@ import kotlinx.coroutines.launch
  * Create one core for the app's lifetime. A core that is dropped early should be [close]d: without an injected
  * scope it runs connection tracking and timers in a scope it made itself, and only [close] ends them.
  */
-public class NetworkInterceptorCore(
+public class NetworkInterceptorCore internal constructor(
     storage: RuleStorage,
     connection: ConnectionState,
     config: NetworkInterceptorConfig,
+    /** Dispatcher of the scope the core makes when [NetworkInterceptorConfig.scope] is null. */
+    ownScopeDispatcher: CoroutineDispatcher,
 ) : AutoCloseable {
+    public constructor(storage: RuleStorage, connection: ConnectionState, config: NetworkInterceptorConfig) : this(
+        storage,
+        connection,
+        config,
+        Dispatchers.Default,
+    )
+
     /** A core with every option at its default ([NetworkInterceptorConfig.Default]). */
     public constructor(storage: RuleStorage, connection: ConnectionState) : this(storage, connection, NetworkInterceptorConfig.Default)
 
@@ -40,9 +50,9 @@ public class NetworkInterceptorCore(
     public val logger: InterceptorLogger = config.logger ?: InterceptorLogger.None
     private val clock = config.clock
 
-    /** The scope this core made because none was injected; null when [NetworkInterceptorConfig.scope] was given. */
-    private val ownScope: CoroutineScope? = if (config.scope == null) CoroutineScope(SupervisorJob() + Dispatchers.Default) else null
-    private val scope: CoroutineScope = config.scope ?: ownScope!!
+    /** True when no scope was injected and [scope] is one this core made, so [close] may cancel it. */
+    private val ownsScope: Boolean = config.scope == null
+    private val scope: CoroutineScope = config.scope ?: CoroutineScope(SupervisorJob() + ownScopeDispatcher)
     private val store = RuleStore(storage, clock, logger, scope)
     private val loaded = CompletableDeferred<Unit>()
 
@@ -131,6 +141,6 @@ public class NetworkInterceptorCore(
      * without waiting, and stored rules that were not loaded yet stay on disk untouched.
      */
     override fun close() {
-        ownScope?.cancel()
+        if (ownsScope) scope.cancel()
     }
 }

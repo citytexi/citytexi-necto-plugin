@@ -17,7 +17,7 @@ public class InterceptedCall internal constructor(
     public val requestHeaders: List<Header> = request.headers
     public val requestBody: CapturedBody? = request.body
     public val status: Int? = response?.status
-    public val responseHeaders: List<Header> = response?.headers ?: emptyList()
+    public val responseHeaders: List<Header> = response?.headers.orEmpty()
     public val responseBody: CapturedBody? = response?.body
     public val durationMilliseconds: Long? = durationMilliseconds
     public val errorSummary: String? = errorSummary
