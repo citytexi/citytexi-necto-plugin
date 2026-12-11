@@ -356,9 +356,9 @@ private fun backtickedNames(code: String): List<IntRange> {
  * Name of the function whose receiver and name start at [start], read up to the `(` of its parameters.
  * The receiver may hold `<...>` (star projections included), parenthesized function types and annotations
  * (`@receiver:Ann`, `@Ann("x")`, `@[A B]`); the name is the part after the last `.` or annotation outside them,
- * backticks kept. A `(` with no name before it in the current
- * segment opens a parenthesized type and is skipped whole. Null for `fun interface`, and when a character that
- * no receiver or name holds (`=`, `{`, `:`) comes before the parameter list, as in an anonymous function.
+ * backticks kept. A `(` with no name before it in the current segment opens a parenthesized type and is skipped
+ * whole. Null for `fun interface`, and when a character that no receiver or name holds outside an annotation
+ * (`=`, `{`, `:`) comes before the parameter list, as in an anonymous function.
  */
 private fun functionName(
     code: String,
@@ -435,7 +435,7 @@ private fun angleEnd(
 
 /**
  * Index after the annotation whose `@` is at [at]: a name (dots and a use-site target such as `receiver:`
- * included) or a `[...]` group; null if the group never closes. Arguments `(...)` that follow are skipped by
+ * included), then an optional `[...]` group; null if the group never closes. Arguments `(...)` that follow are skipped by
  * [functionName] as a parenthesized part, since no name precedes them in the segment.
  */
 private fun annotationEnd(
