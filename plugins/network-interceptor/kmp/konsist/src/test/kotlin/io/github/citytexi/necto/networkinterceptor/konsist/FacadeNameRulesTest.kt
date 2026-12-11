@@ -30,7 +30,10 @@ class FacadeNameRulesTest {
         assertEquals("_1digitKt", defaultFacadeName(fixture("1digit.kt")))
     }
 
-    /** Expected values are the class files kotlinc 2.0.21 wrote for files of these names. */
+    /**
+     * Expected values are the class files kotlinc 2.0.21 wrote for files of these names. Check them again when the
+     * Kotlin version (`libs.versions.kotlin`) changes: nothing here follows the compiler on its own.
+     */
     @Test
     fun facadeNamesFollowTheCompiler() {
         assertEquals("A_bKt", defaultFacadeName("a b.kt"))
