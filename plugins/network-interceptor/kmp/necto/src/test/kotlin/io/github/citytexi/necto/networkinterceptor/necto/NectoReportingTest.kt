@@ -242,6 +242,58 @@ class NectoReportingTest {
             assertEquals(List(2) { "call reporter failed: app reporter broke" }, reporterFailures)
         }
 
+    @Test fun sameFailureFromBothReportersIsLoggedAsItself() =
+        runTest {
+            // A cached exception object thrown by both reporters: attaching it to itself as suppressed would throw
+            // IllegalArgumentException("Self-suppression not permitted") and hide the real failure.
+            val shared = IllegalStateException("shared failure")
+            val logged = mutableListOf<String>()
+            val plugin =
+                NetworkInterceptorPlugin(
+                    storage = MemoryRuleStorage(),
+                    connection = { FakeConnection(true) },
+                    config =
+                        NetworkInterceptorConfig {
+                            startupWaitMilliseconds = 0
+                            scope = backgroundScope
+                            reporter =
+                                object : CallReporter {
+                                    override fun report(call: InterceptedCall): Unit = throw shared
+                                }
+                        },
+                    reporting =
+                        object : NectoNetworkReporting {
+                            override fun report(record: NectoNetworkRecord): Unit = throw shared
+                        },
+                    defaultLogger =
+                        object : InterceptorLogger {
+                            override fun log(
+                                level: InterceptorLogger.Level,
+                                message: String,
+                            ) {
+                                logged += message
+                            }
+                        },
+                )
+            plugin.core.handlers.rulesSet(
+                json(
+                    """{"rule":{"id":"m","enabled":true,"match":{"url":{"type":"glob","value":"*"}},
+                "action":{"type":"modify","target":"request","operations":[{"op":"setHeader","name":"X-A","value":"1"}]}}}""",
+                ),
+            )
+            val head =
+                RequestHead {
+                    method = "GET"
+                    url = "https://api.example.com/users/1"
+                    body = BodyPresence.NONE
+                }
+            assertIs<RequestDecision.Proceed>(plugin.core.beginCall("c1", head))
+            plugin.core.endCall("c1", CallOutcome.COMPLETED)
+            val reporterFailures = logged.filter { it.startsWith("call reporter failed") }
+            assertEquals(List(2) { "call reporter failed: shared failure" }, reporterFailures)
+            assertEquals(emptyList(), shared.suppressed.toList())
+        }
+
     @Test fun recordCarriesEveryFieldOfTheInterceptedCall() =
         runTest {
             val (call, record) = runFieldCall(backgroundScope)

@@ -4,6 +4,7 @@ import com.lemonappdev.konsist.api.Konsist
 import com.lemonappdev.konsist.api.declaration.KoFileDeclaration
 import com.lemonappdev.konsist.api.provider.KoAnnotationProvider
 import com.lemonappdev.konsist.api.provider.modifier.KoVisibilityModifierProvider
+import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -25,6 +26,19 @@ class FacadeNameRulesTest {
     fun defaultFacadeNames() {
         assertEquals("PinnedKt", defaultFacadeName(fixture("Pinned.kt")))
         assertEquals("Platformed_iosKt", defaultFacadeName(fixture("Platformed.ios.kt")))
+        assertEquals("Kebab_caseKt", defaultFacadeName(fixture("kebab-case.kt")))
+        assertEquals("_1digitKt", defaultFacadeName(fixture("1digit.kt")))
+    }
+
+    /** Expected values are the class files kotlinc 2.0.21 wrote for files of these names. */
+    @Test
+    fun facadeNamesFollowTheCompiler() {
+        assertEquals("A_bKt", defaultFacadeName("a b.kt"))
+        assertEquals("X_yKt", defaultFacadeName("x\$y.kt"))
+        assertEquals("_underKt", defaultFacadeName("_under.kt"))
+        assertEquals("\u00c9coleKt", defaultFacadeName("\u00e9cole.kt"))
+        assertEquals("SSxKt", defaultFacadeName("\u00dfx.kt"))
+        assertEquals("_arabicdigitKt", defaultFacadeName("\u0661arabicdigit.kt"))
     }
 
     @Test
@@ -32,6 +46,8 @@ class FacadeNameRulesTest {
         assertNull(facadeNameViolation(fixture("Pinned.kt")))
         assertNull(facadeNameViolation(fixture("Platformed.ios.kt")))
         assertNull(facadeNameViolation(fixture("InternalOnly.kt")))
+        assertNull(facadeNameViolation(fixture("kebab-case.kt")))
+        assertNull(facadeNameViolation(fixture("1digit.kt")))
         val unpinned = assertNotNull(facadeNameViolation(fixture("Unpinned.kt")))
         assertTrue(unpinned.startsWith("konsist/src/fixture/kotlin/jvmname/Unpinned.kt: "), unpinned)
         val wrong = assertNotNull(facadeNameViolation(fixture("WrongName.kt")))
@@ -55,11 +71,27 @@ class FacadeNameRulesTest {
 private fun fixture(name: String): KoFileDeclaration = Konsist.scopeFromFile("konsist/src/fixture/kotlin/jvmname/$name").files.single()
 
 /** The facade class name the JVM compiler gives [file]: `Foo.kt` gives `FooKt`, `Foo.ios.kt` gives `Foo_iosKt`. */
-internal fun defaultFacadeName(file: KoFileDeclaration): String =
-    file.name
-        .removeSuffix(".kt")
-        .replace('.', '_')
-        .replaceFirstChar { it.uppercaseChar() } + "Kt"
+internal fun defaultFacadeName(file: KoFileDeclaration): String = defaultFacadeName(file.name)
+
+/**
+ * [defaultFacadeName] for a bare file name, computed as kotlinc 2.0.21 does (`NameUtils.getPackagePartClassNamePrefix`):
+ * every character other than a letter or an ASCII digit becomes `_` (so `Foo.ios` gives `Foo_ios`, `a-b` gives
+ * `a_b`), then a name that cannot start a Java identifier gets a leading `_` (`1x` gives `_1x`), else its first
+ * character is upper-cased (`ß` gives `SS`).
+ */
+internal fun defaultFacadeName(fileName: String): String {
+    val sanitized = fileName.removeSuffix(".kt").replace(NON_IDENTIFIER_CHARACTER, "_")
+    val prefix =
+        when {
+            sanitized.isEmpty() -> "_"
+            Character.isJavaIdentifierStart(sanitized[0]) -> sanitized.replaceFirstChar { it.toString().uppercase(Locale.ROOT) }
+            else -> "_$sanitized"
+        }
+    return prefix + "Kt"
+}
+
+/** The compiler's `[^\p{L}\p{Digit}]`: `\p{Digit}` is ASCII `0-9` only in Java regex. */
+private val NON_IDENTIFIER_CHARACTER = Regex("""[^\p{L}0-9]""")
 
 /** True when [file] has a top-level function or property that is public API (see [FacadeNameRulesTest]). */
 internal fun hasPublicTopLevelCallables(file: KoFileDeclaration): Boolean {
