@@ -14,6 +14,7 @@ import io.github.citytexi.necto.networkinterceptor.NetworkInterceptorConfig
 import io.github.citytexi.necto.networkinterceptor.NetworkInterceptorCore
 import io.github.citytexi.necto.networkinterceptor.PLUGIN_ID
 import io.github.citytexi.necto.networkinterceptor.RuleStorage
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -62,6 +63,8 @@ public class NetworkInterceptorPlugin internal constructor(
     config: NetworkInterceptorConfig,
     reporting: NectoNetworkReporting?,
     defaultLogger: InterceptorLogger,
+    /** Dispatcher of the scope the plugin makes when `config.scope` is null. */
+    ownScopeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : NectoPlugin,
     AutoCloseable {
     public constructor(context: Context) : this(context, NetworkInterceptorConfig.Default, null)
@@ -80,9 +83,9 @@ public class NetworkInterceptorPlugin internal constructor(
 
     private val logger: InterceptorLogger = config.logger ?: defaultLogger
 
-    /** The scope this plugin made because none was injected; null when `config.scope` was given. */
-    private val ownScope: CoroutineScope? = if (config.scope == null) CoroutineScope(SupervisorJob() + Dispatchers.Default) else null
-    private val scope: CoroutineScope = config.scope ?: ownScope!!
+    /** True when no scope was injected and [scope] is one this plugin made, so [close] may cancel it. */
+    private val ownsScope: Boolean = config.scope == null
+    private val scope: CoroutineScope = config.scope ?: CoroutineScope(SupervisorJob() + ownScopeDispatcher)
 
     public val core: NetworkInterceptorCore =
         NetworkInterceptorCore(
@@ -114,7 +117,7 @@ public class NetworkInterceptorPlugin internal constructor(
      */
     override fun close() {
         core.close()
-        ownScope?.cancel()
+        if (ownsScope) scope.cancel()
     }
 
     override fun register(necto: NectoRegistrar) {

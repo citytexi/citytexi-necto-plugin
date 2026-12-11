@@ -40,7 +40,7 @@ internal class MockStage(
     private fun mockResponse(rule: StoredRule): RequestDecision.Respond {
         val response = responseObject(rule)
         val status = status(response)
-        val headers = response["headers"]?.let { CallJson.parseHeaders(it) } ?: emptyList()
+        val headers = response["headers"]?.let { CallJson.parseHeaders(it) }.orEmpty()
         val bytes = response["body"]?.let { BodyDecoder.decode(bodyObject(it)) }
         return RequestDecision.Respond(status, headers, bytes)
     }

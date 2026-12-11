@@ -25,11 +25,12 @@ import platform.Foundation.writeToFile
 import platform.posix.memcpy
 
 /** Stores rules in one file; `atomically = true` writes a temporary file and renames it over the target. */
-public class FileRuleStorage(
+public class FileRuleStorage internal constructor(
     private val path: String,
-) : RuleStorage {
     /** Foundation file calls block their thread, so they run on the IO pool, not the CPU-bound Default pool. */
-    internal val dispatcher: CoroutineDispatcher = Dispatchers.IO
+    internal val dispatcher: CoroutineDispatcher,
+) : RuleStorage {
+    public constructor(path: String) : this(path, Dispatchers.IO)
 
     override suspend fun read(): ByteArray? =
         withContext(dispatcher) {

@@ -1,17 +1,24 @@
 package io.github.citytexi.necto.networkinterceptor
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 
 class FileRuleStorageTest {
     private fun dir(): File =
         kotlin.io.path
             .createTempDirectory("fileRuleStorage")
             .toFile()
+
+    @Test fun fileIoRunsOnTheIoDispatcher() {
+        // Blocking file reads and writes must not occupy the CPU-bound Default pool.
+        assertSame(Dispatchers.IO, FileRuleStorage(File(dir(), "rules.json")).dispatcher)
+    }
 
     @Test fun missingFileReadsNull() =
         runTest {
