@@ -220,6 +220,52 @@ class LocalFunctionRulesTest {
     }
 
     @Test
+    fun `name parser reads annotated receivers`() {
+        val code =
+            """
+            fun @receiver:Ann String.targeted() = 1
+            fun @Composable (() -> Unit).composable() = 2
+            fun @Ann("x") String.stringArgument() = 3
+            fun @Ann(a = 1) String.namedArgument() = 4
+            fun @A @B(1) @receiver:C String.several() = 5
+            fun @receiver:[A B(2)] String.useSiteGroup() = 6
+            fun @a.b.Ann String.qualified() = 7
+            fun @a.b.Ann(1) String.qualifiedWithArgument() = 8
+            fun foo(@Ann x: Int) = 9
+            """.trimIndent()
+        assertEquals(
+            listOf(
+                "targeted",
+                "composable",
+                "stringArgument",
+                "namedArgument",
+                "several",
+                "useSiteGroup",
+                "qualified",
+                "qualifiedWithArgument",
+                "foo",
+            ),
+            namedFunctions(code).map { it.name },
+        )
+    }
+
+    @Test
+    fun `text scan flags local functions with annotated receivers`() {
+        val source =
+            """
+            fun top() {
+                run { fun @receiver:Ann String.targeted() = 1 }
+                run { fun @Composable (() -> Unit).composable() = 2 }
+                run { fun @Ann("x") @B(a = 1) String.withArguments() = 3 }
+            }
+            """.trimIndent()
+        assertEquals(
+            listOf("targeted", "composable", "withArguments"),
+            scanLocalFunctions("Fixture.kt", source).map { it.name },
+        )
+    }
+
+    @Test
     fun `name parser ignores fun inside a backticked name`() {
         val code = "fun `fun in a name`() = 1\nfun `ends with fun`() = 2"
         assertEquals(listOf("`fun in a name`", "`ends with fun`"), namedFunctions(code).map { it.name })
@@ -308,8 +354,9 @@ private fun backtickedNames(code: String): List<IntRange> {
 
 /**
  * Name of the function whose receiver and name start at [start], read up to the `(` of its parameters.
- * The receiver may hold `<...>` (star projections included) and parenthesized function types; the name is
- * the part after the last `.` outside them, backticks kept. A `(` with no name before it in the current
+ * The receiver may hold `<...>` (star projections included), parenthesized function types and annotations
+ * (`@receiver:Ann`, `@Ann("x")`, `@[A B]`); the name is the part after the last `.` or annotation outside them,
+ * backticks kept. A `(` with no name before it in the current
  * segment opens a parenthesized type and is skipped whole. Null for `fun interface`, and when a character that
  * no receiver or name holds (`=`, `{`, `:`) comes before the parameter list, as in an anonymous function.
  */
@@ -321,8 +368,9 @@ private fun functionName(
     var segment = start
     var i: Int? = start
     while (i != null && i < code.length && !opensParameters(code, segment, i)) {
-        if (code[i] == '.') segment = i + 1
-        i = receiverStep(code, i)
+        val next = receiverStep(code, i)
+        if (code[i] == '.' || code[i] == '@') segment = next ?: segment
+        i = next
     }
     return if (i != null && i < code.length) code.substring(segment, i).trim() else null
 }
@@ -343,7 +391,8 @@ private fun receiverStep(
     return when {
         char == '`' -> backtickEnd(code, i)
         char == '<' -> angleEnd(code, i)
-        char == '(' -> parenEnd(code, i)
+        char == '(' -> groupEnd(code, i, ')')
+        char == '@' -> annotationEnd(code, i)
         char in ".?_" || char.isLetterOrDigit() || char.isWhitespace() -> i + 1
         else -> null
     }
@@ -384,16 +433,32 @@ private fun angleEnd(
     return null
 }
 
-/** Index after the `)` closing the `(` at [from], nesting counted; null if it never closes. */
-private fun parenEnd(
+/**
+ * Index after the annotation whose `@` is at [at]: a name (dots and a use-site target such as `receiver:`
+ * included) or a `[...]` group; null if the group never closes. Arguments `(...)` that follow are skipped by
+ * [functionName] as a parenthesized part, since no name precedes them in the segment.
+ */
+private fun annotationEnd(
+    code: String,
+    at: Int,
+): Int? {
+    var i = at + 1
+    while (i < code.length && (code[i].isLetterOrDigit() || code[i] in "_.:")) i++
+    return if (code.getOrNull(i) == '[') groupEnd(code, i, ']') else i
+}
+
+/** Index after the [close] matching the opening bracket at [from], nesting counted; null if it never closes. */
+private fun groupEnd(
     code: String,
     from: Int,
+    close: Char,
 ): Int? {
+    val open = code[from]
     var depth = 0
     for (i in from until code.length) {
         when (code[i]) {
-            '(' -> depth++
-            ')' -> depth--
+            open -> depth++
+            close -> depth--
         }
         if (depth == 0) return i + 1
     }
