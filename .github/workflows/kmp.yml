@@ -6,15 +6,51 @@ on:
       - "plugins/network-interceptor/**"
       - ".editorconfig"
       - "config/detekt/**"
+      - ".github/workflows/kmp.yml"
   push:
     branches: [develop, main]
     paths:
       - "plugins/network-interceptor/**"
       - ".editorconfig"
       - "config/detekt/**"
+      - ".github/workflows/kmp.yml"
+
+# A newer push to the same PR makes the older run useless, so cancel it.
+# Pushes to develop/main are not cancelled: they are the only runs that write the caches PRs read.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
+  # Everything that does not need a macOS host: JVM/Android compile and tests, ktlint, detekt, Konsist, JVM API dump.
+  # On Linux the Kotlin Gradle plugin disables the iOS targets, so their compile and test tasks are skipped.
+  # klibApiCheck is left to the macos job: only a macOS host can build the iOS klibs it compares against.
+  jvm:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/network-interceptor/kmp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Transforms are over 1 GB and took longer to restore than to rebuild; dropping them also keeps
+          # the repository under its 10 GB cache limit.
+          gradle-home-cache-excludes: |
+            caches/transforms-4
+            caches/*/transforms
+      - name: Check
+        run: ./gradlew check -x klibApiCheck
+      - name: Ktor 3.6.2 unit tests
+        run: ./gradlew :ktor:testDebugUnitTest -PktorTestVersion=3.6.2
+
+  # iOS only. Tasks are selected by name, not module path, so a new module with iOS targets is covered
+  # without editing this file.
+  ios:
     runs-on: macos-latest
     defaults:
       run:
@@ -26,7 +62,26 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - name: Check
-        run: ./gradlew check
-      - name: Ktor 3.6.2 unit tests
-        run: ./gradlew :ktor:testDebugUnitTest -PktorTestVersion=3.6.2
+        with:
+          gradle-home-cache-excludes: |
+            caches/transforms-4
+            caches/*/transforms
+      # The Kotlin/Native toolchain (LLVM, sysroot) depends only on the Kotlin version, so key it on that alone.
+      - name: Read Kotlin version
+        id: kotlin
+        run: echo "version=$(sed -n 's/^kotlin = "\(.*\)"$/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_OUTPUT"
+      - name: Restore Kotlin/Native toolchain
+        id: konan-restore
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.kotlin.outputs.version }}
+      - name: iOS tests and klib API check
+        run: ./gradlew iosSimulatorArm64Test klibApiCheck
+      # Save from develop only, like setup-gradle: PR branches would each store their own copy otherwise.
+      - name: Save Kotlin/Native toolchain
+        if: github.ref == 'refs/heads/develop' && steps.konan-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.konan
+          key: ${{ steps.konan-restore.outputs.cache-primary-key }}
