@@ -56,7 +56,7 @@ internal fun isInternalPackage(pkg: String): Boolean =
  */
 internal fun publicTopLevelDeclarations(file: KoFileDeclaration): List<String> {
     val declarations: List<Any> =
-        file.classes(includeNested = false) +
+        file.classes(includeNested = false, includeLocal = false) +
             file.interfaces(includeNested = false) +
             file.objects(includeNested = false) +
             file.functions(includeNested = false, includeLocal = false) +

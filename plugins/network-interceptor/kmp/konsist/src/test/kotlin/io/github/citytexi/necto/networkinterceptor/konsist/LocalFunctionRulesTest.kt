@@ -154,6 +154,130 @@ class LocalFunctionRulesTest {
     }
 
     @Test
+    fun `text scan reads more multi-line class headers`() {
+        val source =
+            """
+            fun top() {
+                class C<T>
+                    where
+                        T : Any {
+                    fun whereOnlyLineMember() = 1
+                }
+                class D(d: Base) : Base
+                    by d {
+                    fun delegationMember() = 2
+                }
+                class F : Base by primary
+                    ?: fallback {
+                    fun elvisMember() = 3
+                }
+                class E :
+                    Base(),
+
+                    // the second supertype
+                    Other {
+                    fun blankLineMember() = 4
+                }
+                data class P(val x: Int)
+
+                list.forEach { fun afterBlankLine() = 5 }
+                data class Q(val y: Int)
+                by.forEach { fun afterByIdentifier() = 6 }
+                data class R(val z: Int)
+                val w = where
+                run { fun afterWhereAtLineEnd() = 7 }
+            }
+            """.trimIndent()
+        assertEquals(
+            listOf("afterBlankLine", "afterByIdentifier", "afterWhereAtLineEnd"),
+            scanLocalFunctions("Fixture.kt", source).map { it.name },
+        )
+    }
+
+    @Test
+    fun `name parser reads star projection and function type receivers`() {
+        val code =
+            """
+            fun List<*>.star() = 1
+            fun (() -> Unit).call() = 2
+            fun ((Int) -> Unit)?.nullableCall() = 3
+            fun Map<String, (Int) -> Unit>.handlers() = 4
+            fun <T> (suspend () -> T).suspending() = 5
+            val anon = fun(x: Int) = x
+            val anonWithSpace = fun (x: Int) = x
+            val anonWithReceiver = fun Int.(other: Int) = this + other
+            """.trimIndent()
+        assertEquals(
+            listOf("star", "call", "nullableCall", "handlers", "suspending"),
+            namedFunctions(code).map { it.name },
+        )
+    }
+
+    @Test
+    fun `text scan flags local functions with star projection and function type receivers`() {
+        val source = "fun top() {\n    run { fun List<*>.star() = 1 }\n    run { fun (() -> Unit).call() = 2 }\n}"
+        assertEquals(listOf("star", "call"), scanLocalFunctions("Fixture.kt", source).map { it.name })
+    }
+
+    @Test
+    fun `name parser reads annotated receivers`() {
+        val code =
+            """
+            fun @receiver:Ann String.targeted() = 1
+            fun @Composable (() -> Unit).composable() = 2
+            fun @Ann("x") String.stringArgument() = 3
+            fun @Ann(a = 1) String.namedArgument() = 4
+            fun @A @B(1) @receiver:C String.several() = 5
+            fun @receiver:[A B(2)] String.useSiteGroup() = 6
+            fun @a.b.Ann String.qualified() = 7
+            fun @a.b.Ann(1) String.qualifiedWithArgument() = 8
+            fun foo(@Ann x: Int) = 9
+            """.trimIndent()
+        assertEquals(
+            listOf(
+                "targeted",
+                "composable",
+                "stringArgument",
+                "namedArgument",
+                "several",
+                "useSiteGroup",
+                "qualified",
+                "qualifiedWithArgument",
+                "foo",
+            ),
+            namedFunctions(code).map { it.name },
+        )
+    }
+
+    @Test
+    fun `text scan flags local functions with annotated receivers`() {
+        val source =
+            """
+            fun top() {
+                run { fun @receiver:Ann String.targeted() = 1 }
+                run { fun @Composable (() -> Unit).composable() = 2 }
+                run { fun @Ann("x") @B(a = 1) String.withArguments() = 3 }
+            }
+            """.trimIndent()
+        assertEquals(
+            listOf("targeted", "composable", "withArguments"),
+            scanLocalFunctions("Fixture.kt", source).map { it.name },
+        )
+    }
+
+    @Test
+    fun `name parser ignores fun inside a backticked name`() {
+        val code = "fun `fun in a name`() = 1\nfun `ends with fun`() = 2"
+        assertEquals(listOf("`fun in a name`", "`ends with fun`"), namedFunctions(code).map { it.name })
+    }
+
+    @Test
+    fun `text scan reports a backticked local function once`() {
+        val source = "fun top() {\n    run { fun `has fun inside`() = 1 }\n}"
+        assertEquals(listOf("`has fun inside`"), scanLocalFunctions("Fixture.kt", source).map { it.name })
+    }
+
+    @Test
     fun `name parser skips a fun whose type parameters never close`() {
         assertEquals(emptyList(), namedFunctions("fun <T foo(x: T) = x"))
     }
@@ -199,41 +323,146 @@ private data class NamedFun(
 
 private val FUN_KEYWORD = Regex("""\bfun\b""")
 
-/** Name and receiver, then `(`; not `fun interface`. Matched right after the type parameters. */
-private val FUN_NAME = Regex("""(?!interface\b)([\w.`<>?, ]+?)\s*\(""")
+private val FUN_INTERFACE = Regex("""interface\b""")
 
-/** Every named `fun` in [code], which has comments and strings blanked. Anonymous `fun(` is skipped. */
-private fun namedFunctions(code: String): List<NamedFun> =
-    FUN_KEYWORD
+/**
+ * Every named `fun` in [code], which has comments and strings blanked. Anonymous functions (`fun(`,
+ * `fun Int.(`) are skipped, and so is the word `fun` inside a backticked name.
+ */
+private fun namedFunctions(code: String): List<NamedFun> {
+    val backticked = backtickedNames(code)
+    return FUN_KEYWORD
         .findAll(code)
+        .filterNot { keyword -> backticked.any { keyword.range.first in it } }
         .mapNotNull { keyword ->
             val start = skipTypeParameters(code, skipSpaces(code, keyword.range.last + 1))
-            FUN_NAME.matchAt(code, start)?.let {
-                NamedFun(keyword.range.first, it.groupValues[1].substringAfterLast('.').trim())
-            }
+            functionName(code, start)?.let { NamedFun(keyword.range.first, it) }
         }.toList()
+}
+
+/** Ranges of the backticked names in [code]; an unclosed backtick opens none. */
+private fun backtickedNames(code: String): List<IntRange> {
+    val ranges = mutableListOf<IntRange>()
+    var i = 0
+    while (i < code.length) {
+        val end = if (code[i] == '`') backtickEnd(code, i) else i + 1
+        if (end > i + 1) ranges += i until end
+        i = end
+    }
+    return ranges
+}
+
+/**
+ * Name of the function whose receiver and name start at [start], read up to the `(` of its parameters.
+ * The receiver may hold `<...>` (star projections included), parenthesized function types and annotations
+ * (`@receiver:Ann`, `@Ann("x")`, `@[A B]`); the name is the part after the last `.` or annotation outside them,
+ * backticks kept. A `(` with no name before it in the current segment opens a parenthesized type and is skipped
+ * whole. Null for `fun interface`, and when a character that no receiver or name holds outside an annotation
+ * (`=`, `{`, `:`) comes before the parameter list, as in an anonymous function.
+ */
+private fun functionName(
+    code: String,
+    start: Int,
+): String? {
+    if (FUN_INTERFACE.matchesAt(code, start)) return null
+    var segment = start
+    var i: Int? = start
+    while (i != null && i < code.length && !opensParameters(code, segment, i)) {
+        val next = receiverStep(code, i)
+        if (code[i] == '.' || code[i] == '@') segment = next ?: segment
+        i = next
+    }
+    return if (i != null && i < code.length) code.substring(segment, i).trim() else null
+}
+
+/** True when [i] is a `(` after a name, that is, the parameter list of the function. */
+private fun opensParameters(
+    code: String,
+    segment: Int,
+    i: Int,
+): Boolean = code[i] == '(' && code.substring(segment, i).isNotBlank()
+
+/** Index after the receiver or name part at [i], or null when [i] holds a character neither has. */
+private fun receiverStep(
+    code: String,
+    i: Int,
+): Int? {
+    val char = code[i]
+    return when {
+        char == '`' -> backtickEnd(code, i)
+        char == '<' -> angleEnd(code, i)
+        char == '(' -> groupEnd(code, i, ')')
+        char == '@' -> annotationEnd(code, i)
+        char in ".?_" || char.isLetterOrDigit() || char.isWhitespace() -> i + 1
+        else -> null
+    }
+}
 
 private fun skipSpaces(
     code: String,
     from: Int,
 ): Int = (from until code.length).firstOrNull { !code[it].isWhitespace() } ?: code.length
 
-/** Index after the `<...>` that starts at [from], nesting counted, plus following spaces; [from] if none. */
+/**
+ * Index after the `<...>` that starts at [from], nesting counted, plus following spaces; [from] if none,
+ * the end of [code] if it never closes.
+ */
 private fun skipTypeParameters(
     code: String,
     from: Int,
-): Int {
+): Int =
+    if (code.getOrNull(from) != '<') {
+        from
+    } else {
+        angleEnd(code, from)?.let { skipSpaces(code, it) } ?: code.length
+    }
+
+/** Index after the `>` closing the `<` at [from], nesting counted and `->` skipped; null if it never closes. */
+private fun angleEnd(
+    code: String,
+    from: Int,
+): Int? {
     var depth = 0
-    var i = from
-    while (code.getOrNull(from) == '<' && i < code.length) {
+    for (i in from until code.length) {
         when {
             code[i] == '<' -> depth++
             code[i] == '>' && code.getOrNull(i - 1) != '-' -> depth--
         }
-        i++
-        if (depth == 0) return skipSpaces(code, i)
+        if (depth == 0) return i + 1
     }
-    return if (depth == 0) from else code.length
+    return null
+}
+
+/**
+ * Index after the annotation whose `@` is at [at]: a name (dots and a use-site target such as `receiver:`
+ * included), then an optional `[...]` group; null if the group never closes. Arguments `(...)` that follow are skipped by
+ * [functionName] as a parenthesized part, since no name precedes them in the segment.
+ */
+private fun annotationEnd(
+    code: String,
+    at: Int,
+): Int? {
+    var i = at + 1
+    while (i < code.length && (code[i].isLetterOrDigit() || code[i] in "_.:")) i++
+    return if (code.getOrNull(i) == '[') groupEnd(code, i, ']') else i
+}
+
+/** Index after the [close] matching the opening bracket at [from], nesting counted; null if it never closes. */
+private fun groupEnd(
+    code: String,
+    from: Int,
+    close: Char,
+): Int? {
+    val open = code[from]
+    var depth = 0
+    for (i in from until code.length) {
+        when (code[i]) {
+            open -> depth++
+            close -> depth--
+        }
+        if (depth == 0) return i + 1
+    }
+    return null
 }
 
 private fun KoFunctionDeclaration.isTopLevelOrMember(): Boolean =
@@ -261,7 +490,8 @@ private fun KoFunctionDeclaration.declarationSite(): FunctionSite {
  * accessor) rather than a class body. A block is a class body when its header, read back to the
  * previous `{`, `}`, `;` or unmatched `(`, contains `class`, `object` or `interface` (not `::class`).
  * A newline that ends a statement ends the header too, unless the next line continues it
- * (trailing `,` `=` `:` etc., or a line starting with `:`, `,`, `.`, `where`, or a lone `{`).
+ * (the last non-blank line ends with `,` `=` `:` `where` etc., or the next line starts with `:`, `,`, `.`,
+ * `?:`, `by`, `where`, or is a lone `{`).
  */
 private fun scanLocalFunctions(
     path: String,
@@ -292,7 +522,7 @@ private fun blockHeader(
     var start = brace - 1
     while (start >= 0 && !(depth == 0 && code[start] in "([{};")) {
         if (depth == 0 && code[start] == '\n') {
-            val before = code.substring(code.lastIndexOf('\n', start - 1) + 1, start)
+            val before = lastNonBlankLine(code, start)
             if (!continuesStatement(before, code.substring(start + 1, brace))) break
         }
         depth += nestingStep(code[start])
@@ -301,16 +531,41 @@ private fun blockHeader(
     return code.substring(start + 1, brace)
 }
 
-private val CONTINUING_END = listOf(",", ":", "=", ".", "<", "->", "&&", "||")
-private val CONTINUING_START = Regex("""^(:|,|\.|\?\.|where\s+\w+\s*:)""")
+/**
+ * The line that ends at the newline [newline], or the nearest non-blank line before it. A blank line, or a
+ * comment line once comments are blanked, does not end a statement.
+ */
+private fun lastNonBlankLine(
+    code: String,
+    newline: Int,
+): String {
+    var end = newline
+    while (true) {
+        val lineStart = code.lastIndexOf('\n', end - 1) + 1
+        val line = code.substring(lineStart, end)
+        if (line.isNotBlank() || lineStart == 0) return line
+        end = lineStart - 1
+    }
+}
 
-/** True when a newline between [before] (the line it ends) and [after] (the header read so far) does not end the statement. */
+private val CONTINUING_END = listOf(",", ":", "=", ".", "<", "->", "&&", "||")
+private val ENDS_WITH_WHERE = Regex("""(^|\s)where$""")
+private val CONTINUING_START = Regex("""^(:|,|\.|\?\.|\?:|by\s|where\s+\w+\s*:)""")
+
+/**
+ * True when a newline between [before] (the last non-blank line before it) and [after] (the header read so
+ * far) does not end the statement.
+ */
 private fun continuesStatement(
     before: String,
     after: String,
 ): Boolean {
+    val line = before.trimEnd()
     val next = after.trim()
-    return CONTINUING_END.any { before.trimEnd().endsWith(it) } || next.isEmpty() || CONTINUING_START.containsMatchIn(next)
+    return CONTINUING_END.any { line.endsWith(it) } ||
+        ENDS_WITH_WHERE.containsMatchIn(line) ||
+        next.isEmpty() ||
+        CONTINUING_START.containsMatchIn(next)
 }
 
 /** Reading backwards, a closing bracket opens a nesting level and an opening one closes it. */

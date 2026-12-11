@@ -25,3 +25,13 @@ public val g: Int = 1
 public typealias H = Int
 
 interface I
+
+// Local declarations are not top-level: neither the class nor the variable is public API.
+private fun withLocals(): Int {
+    data class LocalData(
+        val x: Int,
+    )
+
+    val localValue = LocalData(1)
+    return localValue.x
+}
