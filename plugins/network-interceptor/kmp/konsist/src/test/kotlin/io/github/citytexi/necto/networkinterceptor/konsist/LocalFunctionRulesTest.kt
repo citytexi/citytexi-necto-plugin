@@ -309,8 +309,9 @@ private fun backtickedNames(code: String): List<IntRange> {
 /**
  * Name of the function whose receiver and name start at [start], read up to the `(` of its parameters.
  * The receiver may hold `<...>` (star projections included) and parenthesized function types; the name is
- * the part after the last `.` outside them, backticks kept. Null for `fun interface`, for an anonymous
- * function (a parenthesized part not followed by `.` or `?.`) and for anything else that is no declaration.
+ * the part after the last `.` outside them, backticks kept. A `(` with no name before it in the current
+ * segment opens a parenthesized type and is skipped whole. Null for `fun interface`, and when a character that
+ * no receiver or name holds (`=`, `{`, `:`) comes before the parameter list, as in an anonymous function.
  */
 private fun functionName(
     code: String,
