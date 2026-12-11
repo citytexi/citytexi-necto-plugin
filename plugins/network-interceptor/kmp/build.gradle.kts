@@ -76,6 +76,11 @@ subprojects {
     plugins.withId("org.jetbrains.kotlin.android") {
         tasks.named("check") { dependsOn("detektRelease") }
     }
+    // The wiring above matches `androidTarget()` only. AGP's KMP library plugin makes a different target type, so the
+    // type resolution task would silently drop out of `check`: fail instead until the wiring covers it.
+    plugins.withId("com.android.kotlin.multiplatform.library") {
+        throw GradleException("$path: detekt type resolution wiring in kmp/build.gradle.kts expects androidTarget(); extend it first")
+    }
 
     plugins.withId("com.vanniktech.maven.publish") {
         extensions.configure<com.vanniktech.maven.publish.MavenPublishBaseExtension> {
