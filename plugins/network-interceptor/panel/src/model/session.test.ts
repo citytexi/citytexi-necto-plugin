@@ -371,6 +371,7 @@ test("remove false refreshes", async () => {
   port.next("removeRule", { value: { removed: false } });
   await s.removeRule(FIRST);
   assert.equal(port.count("listRules"), 2);
+  assert.deepEqual(s.getState().notice, { kind: "local", code: "alreadyRemoved" });
 });
 
 test("removing the open rule closes its editor", async () => {

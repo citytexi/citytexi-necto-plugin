@@ -91,6 +91,7 @@ export interface Session {
 const PANEL_OPERATIONS: readonly string[] = Object.values(OPERATIONS);
 const notConnected: Problem = { kind: "local", code: "notConnected" };
 const inputTooLarge: Problem = { kind: "local", code: "inputTooLarge" };
+const alreadyRemoved: Problem = { kind: "local", code: "alreadyRemoved" };
 
 export function createSession(port: HostPort, clock: Clock): Session {
   let state: SessionState = {
@@ -293,9 +294,8 @@ export function createSession(port: HostPort, clock: Clock): Session {
     set({ notice: null });
     await sendListChange(id, async () => {
       const removed = parseRemoveOutput(await port.removeRule({ id }));
-      if (removed && state.rules.selectedId === id) {
-        setRules({ ...state.rules, selectedId: null, editor: null });
-      }
+      if (!removed) set({ notice: alreadyRemoved });
+      else if (state.rules.selectedId === id) setRules({ ...state.rules, selectedId: null, editor: null });
     });
   }
 

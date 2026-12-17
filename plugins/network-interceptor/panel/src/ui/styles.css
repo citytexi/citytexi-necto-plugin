@@ -1,0 +1,34 @@
+/* Layout glue only. Colours, sizes and spacing come from the Necto theme tokens. */
+body { display: flex; height: 100vh; flex-direction: column; margin: 0; }
+#root { flex: 1; min-height: 0; }
+.ni-stack { display: flex; flex-direction: column; gap: var(--necto-space-2); }
+.ni-form { display: flex; flex-direction: column; gap: var(--necto-space-3); padding: var(--necto-space-3); }
+.ni-field { display: flex; flex-direction: column; gap: var(--necto-space-1); }
+.ni-field > label, .ni-label { color: var(--necto-text-secondary); font-size: var(--necto-size-label); }
+.ni-inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--necto-space-2); }
+.ni-inline > .necto-field { flex: 1; min-width: 0; }
+.ni-spacer { flex: 1; }
+.ni-error { color: var(--necto-danger); font-size: var(--necto-size-caption); }
+.ni-hint { color: var(--necto-text-tertiary); font-size: var(--necto-size-caption); }
+.ni-dim { opacity: var(--necto-disabled-opacity); }
+.ni-list { margin: 0; padding: 0; list-style: none; }
+.ni-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--necto-space-2);
+  padding: var(--necto-space-2) var(--necto-space-3);
+  border-bottom: 1px solid var(--necto-border);
+  cursor: pointer;
+}
+.ni-row:hover { background: var(--necto-hover); }
+.ni-row[aria-selected="true"] { background: var(--necto-selected); box-shadow: inset 2px 0 0 var(--necto-accent); }
+.ni-row-main { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+.ni-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ni-row-meta { color: var(--necto-text-secondary); font-size: var(--necto-size-caption); overflow-wrap: anywhere; }
+.ni-mono { font-family: var(--necto-font-mono); }
+.ni-move { display: flex; flex-direction: column; }
+.ni-move .necto-button { min-width: 0; padding: 0 var(--necto-space-1); }
+.ni-section { display: flex; flex-direction: column; gap: var(--necto-space-2); padding: var(--necto-space-3); border-bottom: 1px solid var(--necto-border); }
+.ni-box { padding: var(--necto-space-2); border: 1px solid var(--necto-border); border-radius: var(--necto-radius-control); }
+.ni-textarea { min-height: calc(var(--necto-field-height) * 3); padding: var(--necto-space-1) var(--necto-space-2); font-family: var(--necto-font-mono); resize: vertical; }
+.necto-detail { overflow: auto; }

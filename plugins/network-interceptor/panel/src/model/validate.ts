@@ -24,7 +24,8 @@ export type ErrorCode =
   | "operationsEmpty"
   | "setStatusTarget"
   | "inputTooLarge"
-  | "notConnected";
+  | "notConnected"
+  | "alreadyRemoved";
 
 export interface FieldError {
   path: string;
