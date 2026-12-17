@@ -60,3 +60,10 @@ export function sourceFiles(): string[] {
 export function readSource(relative: string): string {
   return read(`../${relative}`);
 }
+
+/** Every rule in the contract's examples: the two listed rules (`rules.list` output) and the three sent ones. */
+export function contractRules(): Array<Record<string, any>> {
+  const listed = (contractExamples("rules.list", "output")[0] as { rules: Array<Record<string, any>> }).rules;
+  const sent = contractExamples("rules.set", "input").map((input) => (input as { rule: Record<string, any> }).rule);
+  return JSON.parse(JSON.stringify([...listed, ...sent]));
+}

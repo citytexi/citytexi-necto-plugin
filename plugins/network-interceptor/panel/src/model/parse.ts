@@ -1,6 +1,7 @@
 // Lenient readers for app output. The output schemas are open (contract section 1), so these keep unknown
 // strings as they are, ignore unknown fields, and drop only what the panel cannot work with at all.
 import { isObject, type JsonObject } from "./json.ts";
+import { toKnownRule } from "./known.ts";
 import type {
   Body,
   Header,
@@ -33,7 +34,7 @@ export function parseRule(raw: unknown): ListedRule | null {
     id: raw.id,
     enabled: raw.enabled === true,
     hitCount: isInteger(raw.hitCount) ? raw.hitCount : 0,
-    known: null,
+    known: toKnownRule(raw),
   };
   if (isString(raw.name)) rule.name = raw.name;
   if (isInteger(raw.lastHitAtMilliseconds)) rule.lastHitAtMilliseconds = raw.lastHitAtMilliseconds;
