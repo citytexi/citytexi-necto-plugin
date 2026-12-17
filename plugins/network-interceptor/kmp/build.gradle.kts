@@ -97,7 +97,8 @@ subprojects {
                 extensions.configure<com.vanniktech.maven.publish.MavenPublishBaseExtension> {
                     configure(
                         com.vanniktech.maven.publish.AndroidSingleVariantLibrary(
-                            variant = "release",
+                            // Same default and override property as vanniktech's automatic configuration.
+                            variant = providers.gradleProperty("ANDROID_VARIANT_TO_PUBLISH").getOrElse("release"),
                             sourcesJar = true,
                             publishJavadocJar = false,
                         ),
@@ -158,6 +159,7 @@ subprojects {
                             .filter { publication -> publication.artifacts.none { it.classifier == "javadoc" } }
                             .map { it.name }
                     }
+                // AGP 8.x names its JavaDocGenerationTask `javaDoc<Variant>Generation`.
                 val agpJavadocTasks =
                     provider { projectTasks.names.filter { it.startsWith("javaDoc") && it.endsWith("Generation") } }
                 doLast {

@@ -36,7 +36,7 @@ B를 고른다. 이 프로젝트의 공통 빌드 설정(ktlint, detekt, detekt 
 1. **플랫폼 설정**: `plugins.withId("com.vanniktech.maven.publish")` → `plugins.withId("org.jetbrains.kotlin.android")` → `plugins.withId("com.android.library")` 안에서 `configure(AndroidSingleVariantLibrary(variant = "release", sourcesJar = true, publishJavadocJar = false))`를 부른다.
    - `kotlin.android`를 조건에 넣는 이유: `:core`·`:ktor`는 `kotlin.multiplatform`과 `com.android.library`를 함께 쓴다. vanniktech는 이 조합을 `KotlinMultiplatform`으로 설정해야 한다. `kotlin.android`는 `kotlin.multiplatform`과 함께 쓸 수 없으므로, 셋이 다 있으면 Android 단일 variant 모듈이다.
    - `withId`는 적용 순서와 상관없이 셋이 모두 적용된 순간 한 번 돈다. 이 시점은 `plugins {}` 적용 중이라, vanniktech의 자동 설정(AGP `finalizeDsl`·`afterEvaluate`, 플랫폼이 이미 있으면 건너뜀)보다 앞선다.
-   - `variant = "release"`, `sourcesJar = true`는 vanniktech 자동 설정의 값과 같다. 바뀌는 값은 `publishJavadocJar` 하나다.
+   - `variant`(`ANDROID_VARIANT_TO_PUBLISH` 속성, 없으면 `"release"`), `sourcesJar = true`는 vanniktech 자동 설정의 값과 같다. 바뀌는 값은 `publishJavadocJar` 하나다.
 2. **빈 javadoc jar**: 같은 조건 안에서 `com.vanniktech.maven.publish.tasks.JavadocJar` 태스크 `emptyJavadocJar`(`archiveBaseName = "<project.name>-emptyJavadocJar"`)를 등록하고 `MavenPublication`마다 `artifact(...)`로 붙인다. #31과 같은 방식이다.
 3. **검증 태스크**: `plugins.withId("com.vanniktech.maven.publish")` 안에서(즉 배포하는 모든 모듈) `verifyJavadocPublication`을 등록하고 `check`에 묶는다. 실행 때 다음을 단언한다.
    - 모든 `MavenPublication`의 artifacts에 classifier `javadoc`이 있다. 없으면 그 publication 이름을 메시지에 넣어 실패한다.
@@ -48,7 +48,7 @@ B를 고른다. 이 프로젝트의 공통 빌드 설정(ktlint, detekt, detekt 
 
 ## 목표
 
-- `./gradlew publishToMavenLocal`(`:core`, `:ktor`, `:necto`, `:okhttp`)이 성공한다. `:necto`·`:okhttp` 로컬 배포본에 `-javadoc.jar`가 있고, 엔트리는 `META-INF/MANIFEST.MF`뿐이다.
+- `./gradlew publishToMavenLocal`(`:core`, `:ktor`, `:necto`, `:okhttp`)이 성공한다. `:necto`·`:okhttp` 로컬 배포본에 `-javadoc.jar`가 있고, 엔트리는 `META-INF/`와 `META-INF/MANIFEST.MF`뿐이다.
 - `:necto`·`:okhttp`에 `javaDocReleaseGeneration` 태스크가 없다.
 - 배포하는 네 모듈의 `check`에 `verifyJavadocPublication`이 묶인다. CI는 `check`만 돌리므로 배선이 빠지면 CI가 실패한다.
 - `./gradlew check`가 통과한다. `*/api/*.api`, `*.klib.api` 덤프에 diff가 없다.
@@ -71,7 +71,7 @@ B를 고른다. 이 프로젝트의 공통 빌드 설정(ktlint, detekt, detekt 
 1. 수정 전 재현: `./gradlew :okhttp:publishToMavenLocal`이 `PermittedSubclasses requires ASM9`로 실패한다. 확인했다.
 2. 수정 전 기준선: `:core`·`:ktor`·`:necto`는 `publishToMavenLocal` 결과(`~/.m2`의 파일 목록, pom, `.module`, aar·klib·jar)를, `:okhttp`는 `generatePomFileForMavenPublication`, `bundleReleaseAar`, `sourceReleaseJar` 결과를 작업 밖에 복사해 둔다.
 3. 수정 후:
-   - `./gradlew publishToMavenLocal`이 성공한다. 네 모듈의 javadoc jar가 `~/.m2`에 있다. `:necto`·`:okhttp` javadoc jar는 `unzip -l` 엔트리가 `META-INF/MANIFEST.MF` 하나뿐이다.
+   - `./gradlew publishToMavenLocal`이 성공한다. 네 모듈의 javadoc jar가 `~/.m2`에 있다. `:necto`·`:okhttp` javadoc jar는 `unzip -l` 엔트리가 `META-INF/`와 `META-INF/MANIFEST.MF`뿐이다.
    - `:core`·`:ktor`: `~/.m2`의 파일 목록, pom, `.module`이 기준선과 `diff`가 없다. KMP 모듈이 단일 variant로 잘못 설정되면 여기서 드러난다(`verifyJavadocPublication`은 이 경우를 잡지 못한다).
    - `:necto`·`:okhttp` pom은 기준선과 `diff`가 없다. aar·sources jar는 `unzip -v`의 엔트리 이름과 CRC가 같다. `:necto`는 `.module`도 `diff`가 없다.
    - `./gradlew :necto:tasks --all`, `:okhttp:tasks --all`에 `javaDocReleaseGeneration`이 없다.
