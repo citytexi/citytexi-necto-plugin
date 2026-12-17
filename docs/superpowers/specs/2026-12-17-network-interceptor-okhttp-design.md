@@ -17,10 +17,23 @@ Android 앱의 OkHttp 호출을 Necto 패널에서 목킹하고, 값을 바꾸�
 - 구독자가 없으면 그대로 통과, 타임아웃이 지나면 원래 값으로 진행, 연결이 끊기면 대기 중인 요청을 모두 해제(모두 코어가 정하고, 어댑터는 결정대로 진행).
 - 디버그 빌드에서만 동작: 코어(`-necto`의 `NetworkInterceptorPlugin.core`)를 debug에서만 만들고, release에서는 `null`을 넘긴다.
 
+## 완료 조건 (이슈 #5)
+
+| 이슈 #5 항목 | 확인하는 테스트 (아래 "테스트") |
+|---|---|
+| 목킹 | 목킹 |
+| 값 변경 | 값 변경, 응답 바디 보존 |
+| 중단점 | 중단점 |
+| 타임아웃 | 타임아웃 |
+| 연결 끊김(대기 중 해제), 구독자 없음 통과 | 연결 끊김, 중단점 |
+| 표식 처리 | 표식 |
+| `NectoNetworkReporting` 보고 | 보고 |
+| 디버그 빌드에서만 | `core == null` 통과(표식), 수동 확인 |
+
 ## 하지 않는 것
 
 - 코어 공개 API 변경. 필요하면 별도 이슈.
-- OkHttp 5 런타임 매트릭스 테스트(CI 워크플로 변경이 필요). 후속 이슈로 남긴다.
+- OkHttp 5 런타임 매트릭스 테스트(CI 워크플로 변경이 필요). 후속 이슈로 남긴다(PR 때 이슈를 만든다). 그때까지 OkHttp 5 호환은 검증 전 가정이고, README에는 "4.12.x에서 검증"이라고 적는다.
 - Brotli 등 gzip·deflate 밖의 `Content-Encoding` 해제.
 
 ## 실패로 보는 것
@@ -69,7 +82,7 @@ A. OkHttp는 이 저장소에서 Android용이다(계약 8절 "Android: OkHttp, 
 
 예외는 반드시 `IOException` 하위다. OkHttp는 `enqueue` 경로에서 `IOException`이 아닌 예외를 크래시로 다룬다.
 
-최소 지원 OkHttp는 4.12.0이다(버전 카탈로그 `okhttp`). README와 `NetworkInterceptorOkHttp` KDoc에 적는다.
+최소 지원 OkHttp는 4.12.0이다(버전 카탈로그 `okhttp`). README와 `NetworkInterceptorOkHttp` KDoc에 적는다. 두 곳 모두 debug 소스셋에서 `NetworkInterceptorPlugin.core`를, release에서 `null`을 넘기는 연결 예를 둔다.
 
 ### 취소 감지 (내 판단: 주기 확인)
 
@@ -177,28 +190,48 @@ public class NetworkInterceptorAbortedException(message: String, cause: Throwabl
 
 ## 테스트
 
-`okhttp/src/test`(JVM 단위 테스트, MockWebServer, 실제 시간 코어 + 테스트 연결 상태). 완료 조건의 항목을 모두 덮는다.
+`okhttp/src/test`(JVM 단위 테스트, MockWebServer, 실제 시간 코어 + 테스트 연결 상태). 위 "완료 조건" 표의 항목을 모두 덮는다. 가상 시간을 쓰지 않는 이유: `runBlocking`이 OkHttp 스레드를 막고 코어는 자기 scope에서 실제 시간으로 기다리므로 테스트 스케줄러로 시간을 넘길 수 없다. 대신 시간 상한을 숫자로 둔다: 타임아웃 규칙은 200ms, 취소·인터럽트·연결 끊김 뒤 호출은 1초 안에 끝나야 하고, 교착 테스트는 5초 안에 끝나지 않으면 실패.
 
 - 목킹: 서버에 요청이 가지 않고 mock 상태·헤더·바디가 앱에 옴. 응답 `modify`가 목에도 적용됨. `hitCount` 증가.
 - 값 변경: 요청 `setHeader`·`removeHeader`·`replaceBody`·`patchJson`(NeedBody 경로), 응답 `setStatus`·`setHeader`·`replaceBody`·`patchJson`. 서버가 받은 값과 앱이 받은 값을 확인. 큰 바디(> 524288)에서 `Unchanged`면 원래 바이트 전체가 감. 규칙이 없으면 바디를 읽지 않음(one-shot 바디가 그대로 감).
 - 중단점: 구독자(`interceptsObserve` 수집)가 있으면 멈추고 `interceptsResume` continue(수정 포함)·abort(`NetworkInterceptorAbortedException`). 구독자가 없으면 통과하고 `hitCount` 그대로.
 - 타임아웃: `breakpointTimeoutMilliseconds`를 짧게 두고 원래 값으로 진행.
 - 연결 끊김: 대기 중 연결 상태를 `false`로 바꾸면 원래 값으로 진행. 미연결이면 규칙 없이 통과.
+- 응답 바디 보존: 응답 바디가 524288바이트를 넘을 때 응답 `setHeader` 규칙과 응답 중단점 continue 뒤 원래 바이트 전체가 앱에 옴. 응답 규칙이 없으면 `chain.proceed`가 준 `Response` 객체가 그대로 돌아옴(기록용 chain으로 확인).
+- 인터럽트: 중단점 대기 중 호출 스레드를 `interrupt()` → `InterruptedIOException`, `endCall(CANCELLED)` 한 번.
 - 취소: 중단점 대기 중 `call.cancel()` → `IOException`, 코어 이벤트 `ended`/`cancelled`, 스레드가 곧 풀림. 기록용 `CoreCalls`로 `endCall(CANCELLED)`이 정확히 한 번 불림을 확인한다(성공·실패·abort 경로도 각 한 번).
 - 교착 없음: `Dispatchers.setMain`으로 단일 스레드를 메인으로 두고, 그 스레드에서 `execute()`로 호출해 중단점에 멈추게 한다(메인 스레드가 막힘). 다른 스레드에서 `interceptsResume`을 보내면 호출이 끝난다. 코어가 메인이나 호출 스레드를 쓰면 시간 초과로 실패한다.
 - 표식: 유효 토큰 → 코어 없이 통과하고 헤더가 서버에 없음. 위조 토큰 → 헤더는 지워지고 규칙 적용. `core == null` → 헤더만 지움.
-- network interceptor로 붙이면 규칙 없이 통과.
-- 압축: 앱이 `Accept-Encoding: gzip`을 단 gzip 응답에 `patchJson` → 풀어서 적용, `Content-Encoding` 제거. gzip이라 적고 평문 → `bodyNotReadable`, 원래 바이트 전달.
+- network interceptor로 붙이면 규칙 없이 통과. 같은 인스턴스로 두 번 호출해도 기록용 logger의 WARN은 1건.
+- 응답 `BodyPresence`와 압축(이벤트의 `bodyUnavailable`과 `lastError.reason`으로 확인):
+  - gzip 응답(앱이 `Accept-Encoding: gzip`을 닮)에 `patchJson` → 풀어서 적용, `Content-Encoding` 제거.
+  - deflate(zlib)와 raw deflate 모두 풀림.
+  - gzip이라 적고 평문 → `bodyNotReadable`, 원래 바이트 전달.
+  - `Content-Encoding: br` → `NOT_READABLE`(`bodyNotReadable`), 원래 바이트 전달.
+  - 상한을 넘는 gzip 바디 → `bodyTooLarge`, 원래 바이트 전달.
+  - `text/event-stream` 응답 → `streamingBody`, 바디를 읽지 않음. `101`은 MockWebServer로 만들 수 없어 `BodyPresence` 판정 함수의 단위 테스트로 확인.
 - 리다이렉트: 리다이렉트를 따른 최종 응답에만 응답 규칙, 요청은 한 번 매칭.
 - 보고: `NetworkInterceptorConfig.reporter`에 가짜 `CallReporter`를 넣고 적중한 호출이 보고됨.
-- 수정된 요청을 OkHttp가 거부 → `NetworkInterceptorAbortedException`.
+- 수정된 요청을 OkHttp가 거부 → `NetworkInterceptorAbortedException`, `FAILED`: 파싱되지 않는 URL(중단점 수정), `GET`으로 바꾸고 바디를 둔 요청.
+- `POST`에 `BodyChoice.None`(중단점 수정이 없는 경우 코어가 None을 주지 않으므로 기록용 `CoreCalls`로) → 빈 바디로 보냄.
+- 파싱되지 않는 `Content-Type`(`json`) → 헤더 그대로 서버에 가고 WARN 1건.
+- `endCall` 횟수: 성공, 규칙 abort, 서버 연결 실패(`IOException`), 취소 각각 정확히 한 번, 결과 값이 맞음.
+
+### 수동 확인 (PR 전, 디버그 앱)
+
+Necto 데스크톱 + Necto Android SDK 0.3.2 + 에뮬레이터(API 26 이상)에 OkHttp 앱을 붙인다. 목 규칙, 요청 중단점 continue·abort, Network 패널에 적중 호출이 최종 값으로 보이는지 확인한다. release 빌드(`core = null`)에서 호출이 바뀌지 않는지 확인한다. 이 워커는 기기 확인을 하지 않으므로 PR 본문 체크리스트로 남긴다.
 - Ktor와 함께 쓰는 경우의 통합 확인은 `:ktor` 테스트(`FakeInner`)가 이미 한다. `:okhttp`는 `:ktor`를 몰라야 하므로(모듈 경계) 여기서는 토큰만 쓴다.
 
 ## 함께 고칠 것 (범위 밖 파일, 코디네이터 허가)
 
+- `kmp/konsist/.../ScopeRulesTest.kt`: `expected`에 `"okhttp" to "main"`, `testSourceSets`에 `"okhttp" to "test"`, 스크립트 목록에 `okhttp/build.gradle.kts`. 더하기만 한다. 없으면 `okhttp`가 스캔 범위에서 빠져도 경계 규칙이 통과한다.
 - `kmp/konsist/.../ModuleImportRulesTest.kt`: `MODULE_PACKAGES`에 `"okhttp"`, `FORBIDDEN_IMPORTS`에 `okhttp → ktor, necto`, 기존 `core`·`ktor`·`necto`에 `okhttp`를 금지로 더한다. 더하기만 한다. 없으면 `everyPublishedModuleIsInTheTables`가 실패한다.
 - `plugins/network-interceptor/CLAUDE.md` 모듈 표에 `:okhttp` 한 줄.
 - 루트 `README.md`: OkHttp 절만 더한다. 기존 문단은 바꾸지 않는다(다른 워커와 겹침). 최소 OkHttp 버전을 적는다.
+
+## 남는 것
+
+- `.claude/rules/kmp-library.md`의 배포 모듈 목록(`:core`, `:ktor`, `:necto`)에 `:okhttp`를 더하는 일은 허가 범위 밖이라 완료 보고에 남긴다.
 
 ## 빌더에게 남긴 것
 
