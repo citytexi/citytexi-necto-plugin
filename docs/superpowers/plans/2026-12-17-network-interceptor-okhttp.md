@@ -67,16 +67,17 @@
 - Test: `.../okhttp/CoreBridgeTest.kt`
 
 **Interfaces:**
-- Produces: `internal object CoreBridge { const val CANCEL_POLL_INTERVAL_MILLISECONDS = 50L; fun <T> await(call: okhttp3.Call, block: suspend () -> T): T }`. 취소면 `IOException("Canceled")`, 인터럽트면 `InterruptedIOException`(인터럽트 플래그 복원). 둘 다 내부 표지 `CallCancelledException`이 아니라 위 예외를 직접 던지고, 호출자(`OkHttpCall`)는 `call.isCanceled() || e is InterruptedIOException`으로 `CANCELLED`를 정한다.
+- Produces: `internal object CoreBridge { const val CANCEL_POLL_INTERVAL_MILLISECONDS = 50L; fun <T> await(call: okhttp3.Call, block: suspend () -> T): T }`. 취소면 `IOException("Canceled")`, 인터럽트면 `WaitInterruptedException : InterruptedIOException`(인터럽트 플래그 복원, 코어 정리 뒤). 둘 다 내부 표지 `CallCancelledException`이 아니라 위 예외를 직접 던지고, 호출자(`OkHttpCall`)는 `call.isCanceled() || e is WaitInterruptedException`으로 `CANCELLED`를 정한다(`SocketTimeoutException`도 `InterruptedIOException`이라 타입으로 구별).
 
 - [ ] **Step 1: 실패 테스트**
   - `returnsBlockResult`: `await(call) { 42 } == 42`.
   - `cancelReleasesWithin1s`: 블록이 `awaitCancellation()`, 다른 스레드에서 100ms 뒤 `call.cancel()` → `IOException` 메시지 `"Canceled"`, 경과 < 1000ms.
   - `interruptGivesInterruptedIOException`: 대기 중 스레드 `interrupt()` → `InterruptedIOException`, 경과 < 1000ms.
-  - `blockedMainThreadStillResumes`: `Dispatchers.setMain(singleThread)`; main 스레드에서 `await(call) { deferred.await() }`로 막고, 테스트 스레드에서 `deferred.complete(1)` → 5초 안에 1 반환. `Dispatchers.resetMain()`.
+  - `blockRunsOffCallerThread`: 블록 안의 `Thread.currentThread()`가 호출 스레드가 아님.
+  - `interruptJoinsCleanupBeforeThrowing`: 블록이 `try { awaitCancellation() } finally { cleaned = true }`, 인터럽트 → 예외가 나왔을 때 `cleaned == true`, 인터럽트 플래그가 다시 켜져 있음.
   - `call`은 MockWebServer 없이 `OkHttpClient().newCall(Request.Builder().url("http://localhost/").build())`.
 - [ ] **Step 2: 실패 확인** → 컴파일 실패.
-- [ ] **Step 3: 구현** — 스펙 "코어 호출과 취소"의 `runBlocking { async + launch 감시 }` 모양. 감시 코루틴은 `CANCEL_POLL_INTERVAL_MILLISECONDS`마다 `call.isCanceled()`. `InterruptedException`을 잡아 `Thread.currentThread().interrupt()` 뒤 `InterruptedIOException`.
+- [ ] **Step 3: 구현** — `work = CoroutineScope(Dispatchers.Default).async { block() }`를 `runBlocking` 이벤트 루프 밖에서 시작한다(인터럽트로 루프가 버려져도 코어의 취소 정리 `BreakpointQueue`·`BreakpointStage`가 Default에서 돈다). `runBlocking { 감시 launch: CANCEL_POLL_INTERVAL_MILLISECONDS마다 call.isCanceled()면 work.cancel(); work.await() }`. `InterruptedException`(runBlocking이 플래그를 지운 상태)을 잡으면 `work.cancel()`, `runBlocking { work.join() }`으로 정리를 기다린 뒤 `Thread.currentThread().interrupt()`, `WaitInterruptedException`(internal, `InterruptedIOException` 하위) 던짐. 취소면 `IOException("Canceled")`.
 - [ ] **Step 4: 통과 확인** `./gradlew :okhttp:testDebugUnitTest --tests '*CoreBridgeTest'`.
 - [ ] **Step 5: Commit** `feat: #5 OkHttp 어댑터의 코어 호출 경계와 취소 처리`
 
@@ -89,7 +90,7 @@
 
 **Interfaces:**
 - Consumes: `CoreCalls`, `CoreBridge.await`.
-- Produces: `internal class OkHttpCall(calls: CoreCalls, chain: Interceptor.Chain, callId: String) { fun run(request: Request): Response }`; `internal object RequestBodies { fun presence(body: RequestBody?): BodyPresence; fun capture(body: RequestBody): CapturedBody; fun withMediaType(body: RequestBody, type: MediaType?): RequestBody; fun bodyForMethod(method: String, body: RequestBody?): RequestBody? }`; `internal object OkHttpHeaders { fun toCore(headers: Headers): List<Header>; fun toOkHttp(headers: List<Header>): Headers }`. 응답 단계는 Task 4의 `ResponseStage.receive(response: Response, original: Request?): Response`로 넘긴다(이 태스크에서는 응답 그대로 돌려주는 자리).
+- Produces: `internal class OkHttpCall(calls: CoreCalls, chain: Interceptor.Chain, callId: String) { fun run(request: Request): Response }`; `internal object RequestEdits { fun apply(request: Request, head: RequestHead, choice: BodyChoice, logger: InterceptorLogger): Request }`(`RequestHead`와 `Unchanged`·`None`은 테스트가 만들 수 있어 단위 테스트 가능); `internal object MockResponses { fun build(request: Request, status: Int, headers: List<Header>, bytes: ByteArray): Response }`; `internal object RequestBodies { fun presence(body: RequestBody?): BodyPresence; fun capture(body: RequestBody): CapturedBody; fun withMediaType(body: RequestBody, type: MediaType?): RequestBody; fun bodyForMethod(method: String, body: RequestBody?): RequestBody? }`; `internal object OkHttpHeaders { fun toCore(headers: Headers): List<Header>; fun toOkHttp(headers: List<Header>): Headers }`. 응답 단계는 `ResponseStage(calls, callId)`의 `receive(call: Call, response: Response)`·`receiveMock(call: Call, request: Request, decision: RequestDecision.Respond)`로 넘긴다. 이 태스크에서 `ResponseStage`를 최소 형태(`receiveResponse` 뒤 `Deliver` 헤드만 적용)로 만들고 Task 4가 바디 처리를 채운다. `receiveMock`은 `MockResponses.build`로 응답을 만든 뒤 응답 규칙만 적용한다.
 
 - [ ] **Step 1: 실패 테스트** (`TestCore` + MockWebServer, 규칙 JSON은 ktor `modifyRule`과 같은 모양):
   - `mockSkipsServer`: mock `{status:201, headers:[X-Mock:1], body:{utf8,"hi"}}` → `server.requestCount == 0`, 응답 201·헤더·`"hi"`, `hitCount == 1`.
@@ -100,17 +101,19 @@
   - `oneShotBodyUntouchedWithoutRules`: `isOneShot() = true`인 바디, 규칙 없음 → `writeTo` 1회, 서버가 받음.
   - `oneShotWithPatchJsonFailsStreaming`: 같은 바디 + `patchJson` → `lastErrorReason == "streamingBody"`, 서버가 원래 바디를 받음.
   - `unparsableContentTypeSentAsGiven`: `setHeader Content-Type json` → 서버 헤더 `json`, WARN 1건.
+  - `RequestEditsTest.unparsableUrlAborts`: `apply(request, head{url="http://exa mple/"}, Unchanged, logger)` → `NetworkInterceptorAbortedException`. `getWithBodyAborts`: POST 바디 요청에 `head{method="GET"}`, `Unchanged` → `NetworkInterceptorAbortedException`(cause `IllegalArgumentException`). `postWithNoneGetsEmptyBody`: `head{method="POST"}`, `BodyChoice.None` → 결과 바디 길이 0.
+  - `endCallOncePerPath`(`RecordingCalls`): 성공 → `COMPLETED` 1회; mock 규칙 → `COMPLETED` 1회; 서버 연결 실패(`server.shutdown()` 뒤) → `FAILED` 1회.
   - `RequestBodiesTest.bodyForMethod`: `RequestBodies.bodyForMethod("POST", null)`은 길이 0 바디, `("GET", null)`은 `null`. 코어 결정은 `internal` 생성자라 테스트가 만들 수 없으므로 `None`·거부·abort 경로는 이 헬퍼와 Task 5의 중단점 resume으로 확인한다.
-- [ ] **Step 2: 실패 확인.**
+- [ ] **Step 2: 실패 확인** `./gradlew :okhttp:testDebugUnitTest --tests '*RequestStageTest' --tests '*RequestEditsTest' --tests '*RequestBodiesTest'` → 컴파일 실패.
 - [ ] **Step 3: 구현** — 스펙 "호출 흐름"·"요청 바디"·"요청 헤드 적용"·"목 응답". `callId = "okhttp-" + 32자 16진`(`SecureRandom` 아님, `kotlin.random.Random` 16바이트, ktor와 같음). 캡처 sink: `ForwardingSink`가 아닌 `Sink` 구현이 앞 524289바이트를 `Buffer`에 모으고 넘으면 내부 `CaptureLimitReached` 예외로 멈춤. `endCall`은 `finally`에서 `outcome` 필드로.
-- [ ] **Step 4: 통과 확인** `./gradlew :okhttp:testDebugUnitTest`.
+- [ ] **Step 4: 통과 확인** `./gradlew :okhttp:testDebugUnitTest` → PASS.
 - [ ] **Step 5: Commit** `feat: #5 OkHttp 어댑터 요청 단계(목, 요청 변경)`
 
 ### Task 4: 응답 단계 (presence, peek, 디코딩, deliver)
 
 **Files:**
-- Create: `.../okhttp/ResponseStage.kt`, `.../okhttp/ContentDecoding.kt` (okio `GzipSource`, `InflaterSource`, 524289바이트 상한)
-- Test: `.../okhttp/ResponseStageTest.kt`, `.../okhttp/ContentDecodingTest.kt`
+- Create: `.../okhttp/ResponseStage.kt`, `.../okhttp/ResponseBodies.kt` (object: `presence`, `supportsContentEncoding`, `decodeContent`; okio `GzipSource`, `InflaterSource`, 524289바이트 상한)
+- Test: `.../okhttp/ResponseStageTest.kt`, `.../okhttp/ResponseBodiesTest.kt`
 
 **Interfaces:**
 - Produces: `internal class ResponseStage(calls: CoreCalls, callId: String) { fun receive(call: Call, response: Response): Response; fun receiveMock(call: Call, request: Request, decision: RequestDecision.Respond): Response }`; `internal fun responsePresence(code: Int, headers: Headers): BodyPresence`; `internal fun decodeContent(encoding: String, bytes: ByteArray): ByteArray?`; `internal fun supportsContentEncoding(encoding: String): Boolean`.
@@ -118,18 +121,18 @@
 - [ ] **Step 1: 실패 테스트**
   - `responseSetStatusAndHeader`, `responseReplaceBody`(`Content-Length` 새 크기, `Content-Encoding` 없음), `responsePatchJson`.
   - `modifyAppliesToMock`: mock + 응답 `setHeader` → 둘 다 반영, 두 규칙 `hitCount == 1`.
-  - `largeResponseKeepsAllBytesAfterHeaderEdit`: 600000바이트 응답 + 응답 `patchJson`(NeedBody 유발) → 앱이 600000바이트 전부, `bodyTooLarge`.
+  - `largeResponseKeepsAllBytesAfterHeaderEdit`: 600000바이트 응답 + 응답 `setHeader`(헤더 변경 경로)와 응답 `patchJson`(NeedBody 유발)을 같이 → 앱이 새 헤더와 600000바이트 전부, `patchJson` 규칙 `bodyTooLarge`.
   - `noResponseRuleReturnsSameResponse`: 기록용 chain이 돌려준 `Response` 객체와 `===`.
   - `gzipPatchJsonDecodes`: 앱이 `Accept-Encoding: gzip`, 서버 gzip `{"a":1}` → 앱 `{"a":2}`, `Content-Encoding` 없음.
   - `gzipLabelPlainBodyNotReadable`: `bodyNotReadable`, 앱이 원래 바이트.
   - `brotliNotReadable`: `Content-Encoding: br` → `bodyNotReadable`, 원래 바이트.
   - `oversizedGzipTooLarge`: 압축 바디 > 524289바이트(난수 바이트 gzip) → `bodyTooLarge`, 원래 바이트.
-  - `eventStreamIsStreaming`: `text/event-stream` + `patchJson` → `streamingBody`.
+  - `eventStreamIsStreaming`: `text/event-stream` + `patchJson` → `streamingBody`, 바디를 읽지 않음(바디 소스를 감싼 기록용 chain에서 읽은 바이트 0).
   - `redirectFinalOnly`: 302 → 200, 응답 `setHeader` 규칙 → 앱 응답에 헤더, `hitCount == 1`, 요청 규칙 `hitCount == 1`.
-  - `ContentDecodingTest`: gzip, zlib deflate, raw deflate, 깨진 gzip → `null`, gzip bomb → 524289바이트에서 멈춤. `responsePresence(101, ...) == STREAMING`, `br` → `NOT_READABLE`, `identity` → `READABLE`.
-- [ ] **Step 2: 실패 확인.**
+  - `ResponseBodiesTest`: gzip, zlib deflate, raw deflate, 깨진 gzip → `null`, gzip bomb → 524289바이트에서 멈춤. `ResponseBodies.presence(101, ...) == STREAMING`, `br` → `NOT_READABLE`, `identity` → `READABLE`.
+- [ ] **Step 2: 실패 확인** `./gradlew :okhttp:testDebugUnitTest --tests '*ResponseStageTest' --tests '*ResponseBodiesTest'` → FAIL.
 - [ ] **Step 3: 구현** — 스펙 "응답". `peekBody(BODY_CAPTURE_LIMIT + 1L)`. `Fail`이면 `response.close()` 뒤 abort 예외. `Replaced`·`None`이면 원래 바디 닫음. `Unchanged`이고 헤드가 같으면 원래 `response` 그대로.
-- [ ] **Step 4: 통과 확인.**
+- [ ] **Step 4: 통과 확인** `./gradlew :okhttp:testDebugUnitTest` → PASS.
 - [ ] **Step 5: Commit** `feat: #5 OkHttp 어댑터 응답 단계(응답 변경, 압축 해제)`
 
 ### Task 5: 중단점·타임아웃·연결 끊김·취소·보고 통합 테스트
@@ -149,13 +152,13 @@
   - `disconnectReleasesWaiting`: 대기 중 연결 `false` → 1초 안 원래 값, `ended`/`disconnected`.
   - `notConnectedSkipsRules`: 처음부터 미연결 → 규칙 없이 통과.
   - `cancelWhilePausedEndsCancelledOnce`: 대기 중 `call.cancel()` → `IOException`, 1초 안, `endCall(CANCELLED)` 정확히 1회, `ended`/`cancelled`.
-  - `interruptWhilePausedEndsCancelledOnce`: 스레드 `interrupt()` → `InterruptedIOException`, `CANCELLED` 1회.
-  - `endCallOncePerPath`: 성공 → `COMPLETED` 1회; 서버 연결 실패(`server.shutdown()` 뒤 호출) → `FAILED` 1회.
+  - `interruptWhilePausedEndsCancelledOnce`: 스레드 `interrupt()` → `InterruptedIOException`, `CANCELLED` 1회, `ended`/`cancelled` 이벤트, 그 뒤 새 구독자가 그 `interceptId`의 `paused`를 받지 않음.
+  - `blockedMainThreadStillResumes`: `Dispatchers.setMain(단일 스레드)`, 그 스레드에서 `execute()`로 요청 중단점에 멈춤(메인이 막힘), 테스트 스레드에서 `interceptsResume` continue → 5초 안에 응답.
+  - `largeResponseBreakpointContinueKeepsAllBytes`: 600000바이트 응답 + 응답 중단점 continue(수정 없음) → 앱이 600000바이트 전부.
+  - `postBreakpointHeaderEditKeepsBody`: POST 요청 중단점 continue 헤더 수정 → 서버가 원래 바디 그대로.
   - `enqueueAbortGoesToOnFailure`: `enqueue` + abort → `onFailure`의 예외가 `NetworkInterceptorAbortedException`.
   - `hitCallIsReported`: `reporter`가 받은 호출 1건(시작·끝 2회 보고는 코어 책임: 받은 `InterceptedCall` 수가 2).
-  - `editedUrlRefusedFailsAborted`: 요청 중단점 resume `url:"http://exa mple/"` → 코어가 거부하면(`INVALID_INPUT`) 대신 OkHttp가 거부하는 URL을 찾아 쓴다(예: IDNA 위반 호스트). 앱 `NetworkInterceptorAbortedException`, `FAILED` 1회.
-  - `editedGetWithBodyRefused`: POST 바디 요청을 resume `method:"GET"` → `NetworkInterceptorAbortedException`, `FAILED` 1회.
-- [ ] **Step 2: 실행** `./gradlew :okhttp:testDebugUnitTest` → 실패하는 것은 Task 2–4 코드를 고친다.
+- [ ] **Step 2: 실행** `./gradlew :okhttp:testDebugUnitTest --tests '*BreakpointTest'` → PASS. 이 태스크는 Task 2–4 동작을 코어 중단점과 함께 확인하는 통합 테스트다. 각 동작의 단위 테스트(취소·인터럽트 `CoreBridgeTest`, `endCall` 횟수·거부 `RequestStageTest`·`RequestEditsTest`)는 그 동작을 만든 태스크에 있다. 실패하면 해당 태스크 코드를 고친다.
 - [ ] **Step 3: Commit** `test: #5 OkHttp 어댑터 중단점·취소·보고 테스트`
 
 ### Task 6: 문서, API 덤프, 전체 검사
@@ -168,4 +171,5 @@
 - [ ] **Step 1:** 문서 수정. 기존 README 문단은 바꾸지 않는다.
 - [ ] **Step 2:** `./gradlew apiDump` → `okhttp/api/okhttp.api`에 공개 타입 두 개만(`NetworkInterceptorOkHttp`, `NetworkInterceptorAbortedException`). 다른 덤프 diff 없음.
 - [ ] **Step 3:** `./gradlew ktlintFormat` 뒤 `./gradlew check` → BUILD SUCCESSFUL.
-- [ ] **Step 4: Commit** `docs: #5 OkHttp 어댑터 사용법과 API 덤프`
+- [ ] **Step 4:** 완료 보고에 수동 확인 체크리스트(스펙 "수동 확인": 목 규칙, 요청 중단점 continue·abort, Network 패널 최종 값, release `core = null` 무변경)를 PR 본문용으로 남긴다.
+- [ ] **Step 5: Commit** `docs: #5 OkHttp 어댑터 사용법과 API 덤프`
