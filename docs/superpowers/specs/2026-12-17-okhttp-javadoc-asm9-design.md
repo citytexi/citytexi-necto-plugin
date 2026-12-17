@@ -42,7 +42,8 @@ B를 고른다. 이 프로젝트의 공통 빌드 설정(ktlint, detekt, detekt 
    - 모든 `MavenPublication`의 artifacts에 classifier `javadoc`이 있다. 없으면 그 publication 이름을 메시지에 넣어 실패한다.
    - 이름이 `javaDoc`으로 시작하고 `Generation`으로 끝나는 태스크(AGP `JavaDocGenerationTask`)가 없다. 있으면 실패한다.
    - 값은 `provider {}`로 감싸 `doLast`에서 읽는다. publication과 AGP 태스크가 다 만들어진 뒤에 읽기 위해서다.
-   - KMP 모듈(`:core`, `:ktor`)은 vanniktech가 빈 javadoc jar를 각 publication에 붙이므로 그대로 통과해야 한다. 구현 때 확인한다.
+   - 두 단언이 모두 필요하다. develop에서 init 스크립트로 확인한 결과, AGP javadoc을 쓰는 지금의 `:okhttp`도 `maven` publication artifacts에 classifier `javadoc`이 있다. 그래서 `:okhttp`의 회귀는 두 번째 단언(AGP 태스크)만 잡는다. 반대로 `:necto`에서 `artifact(...)`만 빠지는 회귀는 첫 번째 단언만 잡는다.
+   - KMP 모듈(`:core`, `:ktor`)은 그대로 통과한다. 같은 init 스크립트로 develop에서 확인했다. `androidRelease`, `iosArm64`, `iosSimulatorArm64`, `kotlinMultiplatform` publication 모두 javadoc artifact가 있고(vanniktech 자동 설정의 빈 jar), `javaDoc*` 태스크가 없다.
 4. `:necto/build.gradle.kts`에서 #31 블록(`configure(...)`, `emptyJavadocJar`, `verifyJavadocPublication`, `check` 배선)과 쓰지 않게 되는 `import`를 지운다. `coordinates`·`pom`은 남긴다. `:okhttp/build.gradle.kts`는 바꾸지 않는다.
 
 ## 목표
@@ -68,13 +69,14 @@ B를 고른다. 이 프로젝트의 공통 빌드 설정(ktlint, detekt, detekt 
 ## 검증
 
 1. 수정 전 재현: `./gradlew :okhttp:publishToMavenLocal`이 `PermittedSubclasses requires ASM9`로 실패한다. 확인했다.
-2. 수정 전 기준선: `:necto`는 `publishToMavenLocal` 결과(pom, aar, sources jar, `.module`)를, `:okhttp`는 `generatePomFileForMavenPublication`, `bundleReleaseAar`, `sourceReleaseJar` 결과를 작업 밖에 복사해 둔다.
+2. 수정 전 기준선: `:core`·`:ktor`·`:necto`는 `publishToMavenLocal` 결과(`~/.m2`의 파일 목록, pom, `.module`, aar·klib·jar)를, `:okhttp`는 `generatePomFileForMavenPublication`, `bundleReleaseAar`, `sourceReleaseJar` 결과를 작업 밖에 복사해 둔다.
 3. 수정 후:
-   - `./gradlew publishToMavenLocal`이 성공한다. 네 모듈의 javadoc jar가 `~/.m2`에 있다.
-   - `:necto`·`:okhttp` pom은 기준선과 `diff`가 없다. aar·sources jar는 `unzip -l` 엔트리 목록이 같다.
+   - `./gradlew publishToMavenLocal`이 성공한다. 네 모듈의 javadoc jar가 `~/.m2`에 있다. `:necto`·`:okhttp` javadoc jar는 `unzip -l` 엔트리가 `META-INF/MANIFEST.MF` 하나뿐이다.
+   - `:core`·`:ktor`: `~/.m2`의 파일 목록, pom, `.module`이 기준선과 `diff`가 없다. KMP 모듈이 단일 variant로 잘못 설정되면 여기서 드러난다(`verifyJavadocPublication`은 이 경우를 잡지 못한다).
+   - `:necto`·`:okhttp` pom은 기준선과 `diff`가 없다. aar·sources jar는 `unzip -v`의 엔트리 이름과 CRC가 같다. `:necto`는 `.module`도 `diff`가 없다.
    - `./gradlew :necto:tasks --all`, `:okhttp:tasks --all`에 `javaDocReleaseGeneration`이 없다.
    - `./gradlew check` 통과, `git diff --stat -- '*.api'` 비어 있음.
-4. 회귀 뮤테이션(각각 확인 뒤 되돌린다):
+4. 회귀 뮤테이션. 일회성 수동 확인이다(각각 확인 뒤 되돌린다). 지속되는 보호는 `check`에 묶인 `verifyJavadocPublication`뿐이고, CI(`.github/workflows/kmp.yml`)의 `./gradlew check -x klibApiCheck`가 네 모듈에서 이 태스크를 돌린다.
    - 루트에서 `artifact(emptyJavadocJar)` 줄을 지우면 `:necto`·`:okhttp`의 `verifyJavadocPublication`이 실패한다.
    - `publishJavadocJar = true`로 바꾸면 두 모듈의 검증이 AGP javadoc 태스크로 실패한다.
    - 플랫폼 설정 블록 전체를 지우면(지금 `:okhttp` 상태) `:okhttp:verifyJavadocPublication`이 실패한다.
