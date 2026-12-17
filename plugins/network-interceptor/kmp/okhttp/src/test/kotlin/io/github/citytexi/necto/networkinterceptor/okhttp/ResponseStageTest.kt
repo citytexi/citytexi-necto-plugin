@@ -1,5 +1,6 @@
 package io.github.citytexi.necto.networkinterceptor.okhttp
 
+import io.github.citytexi.necto.networkinterceptor.CallOutcome
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.mockwebserver.MockResponse
@@ -10,8 +11,10 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 private const val SET_X = """[{"op":"setHeader","name":"X-R","value":"1"}]"""
 
@@ -43,6 +46,30 @@ class ResponseStageTest {
             assertEquals("1", it.header("X-R"))
             assertEquals("original", it.body!!.string())
         }
+    }
+
+    @Test fun contentTypeEditReachesUnchangedBody() {
+        f.addRule(
+            modifyRule("r", f.base, "response", """[{"op":"setHeader","name":"Content-Type","value":"text/plain; charset=ISO-8859-1"}]"""),
+        )
+        // "é" in ISO-8859-1: decoding it as the server's UTF-8 would give a replacement character.
+        f.server.enqueue(
+            MockResponse().setHeader("Content-Type", "text/plain; charset=utf-8").setBody(Buffer().write(byteArrayOf(0xE9.toByte()))),
+        )
+        get().use {
+            assertEquals("text/plain; charset=ISO-8859-1", it.header("Content-Type"))
+            assertEquals("text/plain; charset=ISO-8859-1", it.body!!.contentType().toString())
+            assertEquals("\u00e9", it.body!!.string())
+        }
+    }
+
+    @Test fun refusedResponseHeadAborts() {
+        f.addRule(modifyRule("r", f.base, "response", SET_X))
+        // OkHttp reads a header line starting with ':' as an empty name, which it does not let a builder add.
+        f.server.enqueue(MockResponse().addHeaderLenient("", "v").setBody("original"))
+        val error = assertFailsWith<NetworkInterceptorAbortedException> { get() }
+        assertTrue(error.message!!.contains("network-interceptor"), error.message)
+        assertEquals(listOf(CallOutcome.FAILED), f.calls.outcomes())
     }
 
     @Test fun responseReplaceBody() {

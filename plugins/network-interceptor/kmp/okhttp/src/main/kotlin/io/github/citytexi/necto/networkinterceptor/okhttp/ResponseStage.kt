@@ -9,8 +9,11 @@ import io.github.citytexi.necto.networkinterceptor.ResponseDecision
 import io.github.citytexi.necto.networkinterceptor.ResponseHead
 import io.github.citytexi.necto.networkinterceptor.ResponseStep
 import okhttp3.Call
+import okhttp3.MediaType
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.ResponseBody
+import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 
 /** Response stage of one call (contract section 8 `receiveResponse`, `deliver`). */
@@ -43,7 +46,14 @@ internal class ResponseStage(
                 response.close()
                 throw Aborts.of(step.reason)
             }
-            is ResponseDecision.Deliver -> deliver(response, head, step)
+            is ResponseDecision.Deliver ->
+                try {
+                    deliver(response, head, step)
+                } catch (e: IllegalArgumentException) {
+                    // An edited head OkHttp does not accept: the app never gets this response.
+                    response.close()
+                    throw Aborts.refusedResponse(e)
+                }
         }
     }
 
@@ -80,7 +90,11 @@ internal class ResponseStage(
                         is BodyChoice.Replaced -> OkHttpHeaders.replacedHeaders(result.head.headers, choice.bytes.size) to choice.bytes
                         BodyChoice.None -> OkHttpHeaders.replacedHeaders(result.head.headers, 0) to ByteArray(0)
                     }
-                MockResponses.build(request, result.head.status, headers, bytes)
+                try {
+                    MockResponses.build(request, result.head.status, headers, bytes)
+                } catch (e: IllegalArgumentException) {
+                    throw Aborts.refusedResponse(e)
+                }
             }
         }
     }
@@ -140,7 +154,11 @@ internal class ResponseStage(
         if (result.head === original && choice === BodyChoice.Unchanged) return response
         val builder = response.newBuilder().code(result.head.status)
         return when (choice) {
-            BodyChoice.Unchanged -> builder.headers(OkHttpHeaders.toOkHttp(result.head.headers)).build()
+            BodyChoice.Unchanged ->
+                builder
+                    .headers(OkHttpHeaders.toOkHttp(result.head.headers))
+                    .body(retyped(response.body, OkHttpHeaders.mediaType(result.head.headers)))
+                    .build()
             is BodyChoice.Replaced -> {
                 response.close()
                 val headers = OkHttpHeaders.replacedHeaders(result.head.headers, choice.bytes.size)
@@ -159,4 +177,18 @@ internal class ResponseStage(
             }
         }
     }
+
+    /**
+     * [body] with [mediaType] as its content type. Apps read the charset from `body.contentType()`, so an edited
+     * `Content-Type` must reach the body too. The stream is kept, so a large body stays whole.
+     */
+    private fun retyped(
+        body: ResponseBody?,
+        mediaType: MediaType?,
+    ): ResponseBody? =
+        if (body == null || body.contentType() == mediaType) {
+            body
+        } else {
+            body.source().asResponseBody(mediaType, body.contentLength())
+        }
 }

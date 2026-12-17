@@ -17,6 +17,10 @@ internal object Aborts {
     fun refused(cause: IllegalArgumentException): NetworkInterceptorAbortedException =
         NetworkInterceptorAbortedException("network-interceptor: OkHttp refused the edited request: ${cause.message}", cause)
 
+    /** OkHttp refused a response a rule or an edit changed, such as a header name it does not allow. */
+    fun refusedResponse(cause: IllegalArgumentException): NetworkInterceptorAbortedException =
+        NetworkInterceptorAbortedException("network-interceptor: OkHttp refused the edited response: ${cause.message}", cause)
+
     fun unusableUrl(url: String): NetworkInterceptorAbortedException =
         NetworkInterceptorAbortedException("network-interceptor: the request URL $url cannot be used")
 }

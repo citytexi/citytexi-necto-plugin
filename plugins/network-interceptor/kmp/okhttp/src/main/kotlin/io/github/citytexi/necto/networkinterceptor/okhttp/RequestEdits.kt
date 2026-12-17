@@ -4,6 +4,7 @@ import io.github.citytexi.necto.networkinterceptor.BodyChoice
 import io.github.citytexi.necto.networkinterceptor.InterceptorLogger
 import io.github.citytexi.necto.networkinterceptor.RequestHead
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.Request
 import okhttp3.RequestBody
@@ -55,6 +56,6 @@ internal object RequestEdits {
     /** The original body, with the media type of the decided `Content-Type` when that differs from the body's own. */
     private fun unchangedBody(
         body: RequestBody,
-        mediaType: okhttp3.MediaType?,
+        mediaType: MediaType?,
     ): RequestBody = if (body.contentType()?.toString() == mediaType?.toString()) body else RequestBodies.withMediaType(body, mediaType)
 }

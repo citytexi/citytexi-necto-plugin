@@ -18,6 +18,7 @@ import kotlinx.serialization.json.jsonObject
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -40,6 +41,8 @@ import kotlin.test.assertTrue
 
 private const val RELEASE_LIMIT_MILLISECONDS = 1_000L
 private const val RESULT_TIMEOUT_SECONDS = 5L
+private const val POLL_MILLISECONDS = 10L
+private const val LARGE_BODY_BYTES = 1_048_576
 
 /** What a call on another thread ended with. */
 private class Outcome(
@@ -70,8 +73,9 @@ class BreakpointTest {
     private fun start(
         f: Fixture,
         request: Request,
+        client: OkHttpClient = f.client(),
     ): Running {
-        val call = f.client().newCall(request)
+        val call = client.newCall(request)
         val result = CompletableFuture<Outcome>()
         val worker =
             thread {
@@ -168,6 +172,50 @@ class BreakpointTest {
         val running = start(f, Request.Builder().url(f.base).build())
         f.resume("""{"interceptId":"${pausedId(f.next(events))}","action":"continue"}""")
         assertContentEquals(bytes, running.await().body)
+    }
+
+    /** Waits until [client] holds one idle connection: the response it got was closed and its connection released. */
+    private fun assertConnectionReleased(client: OkHttpClient) {
+        val begin = System.nanoTime()
+        while (client.connectionPool.idleConnectionCount() != 1 && elapsedMillis(begin) < RELEASE_LIMIT_MILLISECONDS) {
+            Thread.sleep(POLL_MILLISECONDS)
+        }
+        assertEquals(1, client.connectionPool.idleConnectionCount(), "the response was not closed")
+    }
+
+    /**
+     * A body larger than the capture limit: the read-ahead does not reach its end, so only closing the response
+     * releases the connection. A small body read to its end releases it by itself and would hide a leak.
+     */
+    private fun largeResponse() = MockResponse().setBody(Buffer().write(ByteArray(LARGE_BODY_BYTES)))
+
+    @Test fun responseBreakpointAbortClosesResponse() {
+        val f = fixture()
+        f.addRule(breakpointRule("bp", f.base, "response"))
+        val events = f.observe()
+        f.server.enqueue(largeResponse())
+        val client = f.client()
+        val running = start(f, Request.Builder().url(f.base).build(), client)
+        f.resume("""{"interceptId":"${pausedId(f.next(events))}","action":"abort"}""")
+        assertIs<NetworkInterceptorAbortedException>(running.await().error)
+        assertEquals(listOf(CallOutcome.FAILED), f.calls.outcomes())
+        assertConnectionReleased(client)
+    }
+
+    @Test fun cancelWhileResponsePausedClosesResponse() {
+        val f = fixture()
+        f.addRule(breakpointRule("bp", f.base, "response"))
+        val events = f.observe()
+        f.server.enqueue(largeResponse())
+        val client = f.client()
+        val running = start(f, Request.Builder().url(f.base).build(), client)
+        f.next(events)
+        running.call.cancel()
+        assertIs<IOException>(running.await().error)
+        assertEquals("cancelled", ended(f, events))
+        assertEquals(listOf(CallOutcome.CANCELLED), f.calls.outcomes())
+        // A canceled call's connection is not pooled again; the response must still be closed, not left open.
+        assertEquals(0, client.connectionPool.connectionCount() - client.connectionPool.idleConnectionCount())
     }
 
     @Test fun breakpointAbort() {

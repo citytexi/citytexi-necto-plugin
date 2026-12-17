@@ -18,6 +18,11 @@ import java.io.IOException
  * The core's work runs on [Dispatchers.Default], never on the calling thread or on `Dispatchers.Main`, so a call made
  * from a blocked main thread still resumes, and the core's cancellation cleanup (ending a paused breakpoint) runs even
  * when the calling thread is interrupted.
+ *
+ * Known limit: a call that blocks a `Dispatchers.Default` thread (for example `execute()` inside
+ * `withContext(Dispatchers.Default)`) takes one of that pool's threads while it waits. If every Default thread waits on
+ * a paused call, the core's resume and timeout work may have no thread to run on; `Call.cancel()` still works, because
+ * the cancellation check runs on the waiting thread. Make blocking calls on an IO thread, as OkHttp expects.
  */
 internal object CoreBridge {
     /**
