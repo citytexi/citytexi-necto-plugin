@@ -6,7 +6,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Module boundaries: `core` knows no adapter, and the adapters (`ktor`, `necto`) know only `core`, not each
+ * Module boundaries: `core` knows no adapter, and the adapters (`ktor`, `necto`, `okhttp`) know only `core`, not each
  * other. An app that uses one adapter must not pull in another. The rule reads imports by package, so it
  * also checks that every module declares packages of its own only.
  */
@@ -22,6 +22,11 @@ class ModuleImportRulesTest {
         )
         assertEquals(emptyList(), forbiddenImports("ktor", listOf("$BASE_PACKAGE.Core", "$BASE_PACKAGE.ktor.X")))
         assertEquals(listOf("$BASE_PACKAGE.ktor.X"), forbiddenImports("necto", listOf("$BASE_PACKAGE.ktor.X")))
+        assertEquals(
+            listOf("$BASE_PACKAGE.ktor.X", "$BASE_PACKAGE.necto.Y"),
+            forbiddenImports("okhttp", listOf("$BASE_PACKAGE.ktor.X", "$BASE_PACKAGE.necto.Y", "$BASE_PACKAGE.Core")),
+        )
+        assertEquals(listOf("$BASE_PACKAGE.okhttp.X"), forbiddenImports("ktor", listOf("$BASE_PACKAGE.okhttp.X")))
     }
 
     @Test
@@ -76,14 +81,16 @@ internal val MODULE_PACKAGES: Map<String, String> =
         "core" to BASE_PACKAGE,
         "ktor" to "$BASE_PACKAGE.ktor",
         "necto" to "$BASE_PACKAGE.necto",
+        "okhttp" to "$BASE_PACKAGE.okhttp",
     )
 
 /** Packages each module's shipped sources must not import. */
 internal val FORBIDDEN_IMPORTS: Map<String, List<String>> =
     mapOf(
-        "core" to listOf("$BASE_PACKAGE.ktor", "$BASE_PACKAGE.necto"),
-        "ktor" to listOf("$BASE_PACKAGE.necto"),
-        "necto" to listOf("$BASE_PACKAGE.ktor"),
+        "core" to listOf("$BASE_PACKAGE.ktor", "$BASE_PACKAGE.necto", "$BASE_PACKAGE.okhttp"),
+        "ktor" to listOf("$BASE_PACKAGE.necto", "$BASE_PACKAGE.okhttp"),
+        "necto" to listOf("$BASE_PACKAGE.ktor", "$BASE_PACKAGE.okhttp"),
+        "okhttp" to listOf("$BASE_PACKAGE.ktor", "$BASE_PACKAGE.necto"),
     )
 
 /** The [imports] of a [module] file that fall in a package the module must not know. */

@@ -1,0 +1,68 @@
+package io.github.citytexi.necto.networkinterceptor.okhttp
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import okhttp3.Call
+import java.io.IOException
+
+/**
+ * The blocking boundary between OkHttp's interceptor thread and the suspending core.
+ *
+ * The core's work runs on [Dispatchers.Default], never on the calling thread or on `Dispatchers.Main`, so a call made
+ * from a blocked main thread still resumes, and the core's cancellation cleanup (ending a paused breakpoint) runs even
+ * when the calling thread is interrupted.
+ */
+internal object CoreBridge {
+    /**
+     * How often a waiting call checks `Call.isCanceled()`, in milliseconds: the longest a call cancelled with
+     * `Call.cancel()` (or by `callTimeout`) keeps its thread while it waits for the core. OkHttp has no cancellation
+     * callback an interceptor can use, so the call is polled.
+     */
+    const val CANCEL_POLL_INTERVAL_MILLISECONDS: Long = 50L
+
+    /**
+     * Runs [block] and blocks the calling thread until it returns. Throws `IOException("Canceled")`, as OkHttp does,
+     * when [call] is cancelled meanwhile, and [WaitInterruptedException] when the thread is interrupted; in both cases
+     * [block] is cancelled first.
+     */
+    fun <T> await(
+        call: Call,
+        block: suspend () -> T,
+    ): T {
+        val work = CoroutineScope(Dispatchers.Default).async { block() }
+        try {
+            return runBlocking { awaitUnlessCancelled(call, work) }
+        } catch (e: InterruptedException) {
+            work.cancel()
+            // runBlocking cleared the interrupt flag when it threw, so this wait is not interrupted again.
+            runBlocking { work.join() }
+            Thread.currentThread().interrupt()
+            throw WaitInterruptedException(e)
+        } catch (e: CancellationException) {
+            if (call.isCanceled()) throw IOException("Canceled", e)
+            throw e
+        }
+    }
+
+    private suspend fun <T> CoroutineScope.awaitUnlessCancelled(
+        call: Call,
+        work: Deferred<T>,
+    ): T {
+        val watch =
+            launch {
+                while (!call.isCanceled()) delay(CANCEL_POLL_INTERVAL_MILLISECONDS)
+                work.cancel()
+            }
+        try {
+            return work.await()
+        } finally {
+            watch.cancel()
+        }
+    }
+}
