@@ -131,6 +131,16 @@ class RequestStageTest {
 
     @Test fun contentTypeHeaderDifferentFromBodyTypeReportsSentValue() {
         f.addRule(modifyRule("r", f.base, "request", """[{"op":"setHeader","name":"X-R","value":"1"}]"""))
+        assertReportedContentTypeIsSent()
+    }
+
+    @Test fun contentTypeHeaderDifferentFromBodyTypeReportsSentValueWhenRequestUnedited() {
+        // A response-stage rule hits the call (so it is reported) without editing the request.
+        f.addRule(modifyRule("r", f.base, "response", """[{"op":"setHeader","name":"X-R","value":"1"}]"""))
+        assertReportedContentTypeIsSent()
+    }
+
+    private fun assertReportedContentTypeIsSent() {
         f.server.enqueue(MockResponse().setBody("ok"))
         execute(
             Request
