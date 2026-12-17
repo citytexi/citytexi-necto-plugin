@@ -76,3 +76,30 @@ fun createClient(core: NetworkInterceptorCore?): HttpClient = HttpClient {
 - `expectSuccess`일 때 실패 응답 예외(`ResponseException`)는 플러그인이 체인 밖에서 던지므로 `HttpRequestRetry`의 `retryOnException`은 이 예외를 보지 않는다. `retryOnServerErrors`는 영향이 없다.
 - 목 응답이나 바꾼 응답은 `receivePipeline`을 보는 관찰자(예: `Logging`의 응답 훅)에 보이지 않는다.
 - iOS에서는 `Content-Encoding`이 있는 응답을 당분간 읽을 수 없는 바디로 보고한다(Darwin 후속 작업 #8).
+
+### OkHttp 어댑터
+
+`io.github.citytexi:network-interceptor-okhttp`는 OkHttp application `Interceptor`다. `network-interceptor-core`에만 의존하고, OkHttp 4.12.0 이상이 필요하다(4.12.x에서 검증). Ktor와 마찬가지로 Necto 연결은 debug에서만 만들고, release에서는 `null`을 넘긴다. `null`이면 아무 규칙도 적용하지 않는다.
+
+```kotlin
+// app/build.gradle.kts
+dependencies {
+    debugImplementation("io.github.citytexi:network-interceptor-necto:0.1.0")
+    implementation("io.github.citytexi:network-interceptor-okhttp:0.1.0")
+}
+```
+
+```kotlin
+// debug 소스셋: NetworkInterceptorPlugin(app).core / release: null
+val client = OkHttpClient.Builder()
+    // 앱의 다른 application interceptor 뒤에 둔다. 앱이 실제로 보내는 요청을 본다
+    .addInterceptor(NetworkInterceptorOkHttp(debugCoreOrNull))
+    .build()
+```
+
+- `addInterceptor`로 붙인다. `addNetworkInterceptor`로 붙이면 리다이렉트마다 다시 매칭되므로 규칙을 적용하지 않고 경고 로그만 남긴다.
+- 리다이렉트, 재시도, 인증 재요청은 한 호출 안의 일이다. 요청은 한 번 매칭하고, 응답 규칙은 최종 응답에 적용한다.
+- 중단점에서 기다리는 동안 OkHttp 스레드가 막힌다. `Call.cancel()`이나 `callTimeout`으로 취소하면 50ms 안에 풀리고 `IOException("Canceled")`로 끝난다.
+- `abort`는 `NetworkInterceptorAbortedException`(`IOException` 하위)으로 끝난다. `enqueue` 호출에서는 `onFailure`로 간다.
+- Ktor OkHttp 엔진에 이 인터셉터를 붙이면 Ktor 플러그인이 규칙을 한 번만 적용하고, 이 인터셉터는 그 호출을 그대로 통과시킨다.
+- 앱이 `Accept-Encoding`을 직접 단 응답은 gzip·deflate만 풀어서 규칙에 넘긴다. 그 밖의 인코딩(`br` 등)은 바디를 읽을 수 없는 것으로 본다.
