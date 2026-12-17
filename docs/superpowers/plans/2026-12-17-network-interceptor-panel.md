@@ -120,7 +120,7 @@ panel/
 **Interfaces:**
 - Produces:
   - `size.ts`: `MAX_INPUT_BYTES = 57344`, `inputByteLength(input: unknown): number`, `fitsInputLimit(input: unknown): boolean`.
-  - `validate.ts`: `MAX_BODY_BYTES = 524288`; `type ErrorCode = "required"|"headerName"|"headerValue"|"method"|"status"|"remaining"|"glob"|"jsonPointer"|"patch"|"patchJson"|"base64"|"bodyTooLarge"|"url"|"idLength"|"nameLength"|"operationsEmpty"|"setStatusTarget"|"inputTooLarge"|"notConnected"`; `interface FieldError {path: string; code: ErrorCode}`; `type Problem = {kind:"host"; message: string} | {kind:"local"; code: ErrorCode}`; `isHeaderName(s)`, `isHeaderValue(s)`, `isMethod(s)`(token, 소문자 없음, 1–32자), `isStatus(n: number)`(정수 100–999), `isRemaining(n)`(정수 ≥1), `isValidGlob(s)`(끝이 `\` 하나로 끝나지 않음: 끝의 연속 `\` 개수가 홀수면 거짓), `isJsonPointer(s)`(`""` 또는 `/`로 시작, `~` 뒤에는 `0`·`1`만), `decodeBase64(s): Uint8Array|null`(표준 알파벳, 패딩 포함 길이 4의 배수, 공백 거부), `bodyByteLength(b: InputBody): number|null`(base64 실패면 null), `isAbsoluteHttpUrl(s)`(`new URL` 성공 + 프로토콜 `http:`/`https:`), `validatePatch(value: unknown, path: string): FieldError[]`(배열, 원소마다 op 6종, `path` 포인터, move·copy는 `from` 포인터 필수, add·replace·test는 `value` 키 필수), `validateHeaders(h: Header[], path): FieldError[]`, `validateBody(b: InputBody, path): FieldError[]`.
+  - `validate.ts`: `MAX_BODY_BYTES = 524288`; `type ErrorCode = "required"|"headerName"|"headerValue"|"method"|"status"|"remaining"|"glob"|"jsonPointer"|"patch"|"patchJson"|"base64"|"bodyTooLarge"|"url"|"idLength"|"nameLength"|"operationsEmpty"|"setStatusTarget"|"inputTooLarge"|"notConnected"`; `interface FieldError {path: string; code: ErrorCode}`; `type Problem = {kind:"host"; message: string} | {kind:"local"; code: ErrorCode}`; `isHeaderName(s)`, `isHeaderValue(s)`, `isMethod(s)`(token, 소문자 없음, 1–32자), `isStatus(n: number)`(정수 100–999), `isRemaining(n)`(정수 ≥1), `isValidGlob(s)`(끝이 `\` 하나로 끝나지 않음: 끝의 연속 `\` 개수가 홀수면 거짓), `isJsonPointer(s)`(`""` 또는 `/`로 시작, `~` 뒤에는 `0`·`1`만), `decodeBase64(s): Uint8Array|null`(표준 알파벳, 패딩 포함 길이 4의 배수, 공백 거부), `bodyByteLength(b: InputBody): number|null`(base64 실패면 null), `isAbsoluteHttpUrl(s)`(`new URL` 성공 + 프로토콜 `http:`/`https:`), `isRuleId(s)`(1–128자), `isRuleName(s)`(200자 이하), `isUrlValue(s)`(1자 이상), `validatePatch(value: unknown, path: string): FieldError[]`(배열, 원소마다 op 6종, `path` 포인터, move·copy는 `from` 포인터 필수, add·replace·test는 `value` 키 필수), `validateHeaders(h: Header[], path): FieldError[]`, `validateBody(b: InputBody, path): FieldError[]`.
   - token 문자: `A-Z a-z 0-9 ! # $ % & ' * + - . ^ _ \` | ~`. 헤더 값: 0x20–0x7E, 0x09.
 
 - [ ] **Step 1: 실패하는 테스트** — 경계마다 하나씩:
@@ -131,6 +131,7 @@ panel/
   - pointer: `""`, `"/a/~0/~1"` 허용; `"a"`, `"/~2"` 거부. patch: move에 `from` 없으면 오류, add에 `value` 없으면 오류, `value: null`은 허용(키가 있음).
   - base64: `"eyJ9"` 디코드, `"abc"`·`"a b="`·`"@@@@"` null. 바디 바이트: utf8 `"한"` = 3, base64 524289바이트 → `bodyTooLarge`.
   - url: `https://a.example/x` 허용, `ftp://a`·`/rel`·`not a url` 거부.
+  - 길이 경계(Task 4 `ruleFromDraft`에서 쓰는 검사 함수 `isRuleId(s)`·`isRuleName(s)`·`isUrlValue(s)`를 여기서 정의): id 1·128자 허용, 0·129자 거부; name 200자 허용, 201자 거부; url value 1자 허용, `""` 거부. 바디 524288바이트 허용(`bodyByteLength` 결과가 상한과 같으면 오류 없음), 524289 거부.
 - [ ] **Step 2: 실패 확인** `YARN test` FAIL.
 - [ ] **Step 3: 구현.**
 - [ ] **Step 4: 통과 확인** `YARN test` PASS.
@@ -174,6 +175,7 @@ panel/
 
 - [ ] **Step 1: 실패하는 테스트**
   - `remaining never negative`: received 1000, remainingMilliseconds 30000 → now 11000에서 20000, now 99999에서 0, now 500(시계 역행)에서 30000 이하.
+  - `finishResume reasons`: `{resumed:false, reason:"notFound"}` → endReason `notFound`, `{resumed:false, reason:"futureReason"}` → `futureReason` 그대로.
   - `ended before resume answer` / `resume answer before ended`: 두 순서 모두 최종 `{status:"ended", endReason:"resumed"}`; ended `timeout` 뒤 늦은 `{resumed:false, reason:"alreadyEnded"}` → reason `timeout` 유지.
   - `failResume keeps waiting`, `markConnectionLost then same paused revives with draft`, `dismiss ignores waiting`, 51번째 ended에서 가장 오래된 것 제거, 모르는 이벤트는 `parseEvent`가 null이라 상태 불변(호출부 테스트는 Task 8).
   - resume: 계약 7절 요청 예시 intercept에서 body만 바꾼 apply → `{interceptId, action:"continue", request:{body:{encoding:"utf8", data:...}}}`(method·url·headers 없음); 헤더 하나 바꾸면 `request.headers`는 전체 배열; 아무것도 안 바꾼 apply → 수정 필드 없음; 응답 예시(`bodyUnavailable: "streamingBody"`)에서 `canEditBody` false, draft.body null, apply에 body 없음; `isTruncated:true`면 false; encoding `"gzip"`이면 false; target `"both"` apply → 수정 필드 없음; abort·proceed는 수정 필드 없음; 잘못된 헤더 → errors, input null; 모든 input이 manifest `intercepts.resume` `inputSchema` 통과.
@@ -197,6 +199,9 @@ panel/
   - `removed conflict then readd keeps id`: readd → isNew true, draft.id 원래 id.
   - `reconnect keeps draft`: applyLoadError 뒤에도 editor·draft 그대로, rules 그대로.
   - `activeRuleCount` 2(계약 예시 + 켜진 규칙 하나).
+  - `changed reload replaces draft`: reload → draft == draftFromRule(latest), dirty false, conflict null.
+  - `discard after becameUnknown keeps selection` / `discard after removed clears selection`.
+  - `reload is ignored for removed`: 허용되지 않는 조합은 상태 불변.
 - [ ] **Step 2–4:** FAIL → 구현 → PASS.
 - [ ] **Step 5: 커밋** `feat: 규칙 목록과 편집 충돌 상태를 더한다 (#4)`
 
@@ -232,7 +237,7 @@ panel/
     - observe `onEvent` → `parseEvent` → null이면 무시, 아니면 `applyEvent(now)`; `paused`·`ended`가 오면 규칙 다시 읽기는 하지 않는다. `onError` → 끊김 처리(위와 같음).
     - `retryNow`: 예약 취소, attempt 0, 즉시 시도.
     - 쓰기 동작(`saveDraft`, `toggleRule`, `moveRule`, `removeRule`, `resume`)은 connected가 아니면 `notice = {kind:"local", code:"notConnected"}`로 끝(호출 없음). 같은 규칙 id가 `pendingIds`에 있으면 `"busy"`/무시. 입력이 `fitsInputLimit` 밖이면 호출 없이 `inputTooLarge`(편집기면 `saveError`, 중단점이면 `entry.error`). 호출 에러가 `isDisconnectError`면 끊김 처리도 한다. 성공한 `rules.set`·`rules.remove` 뒤 `refreshRules()`. `removed: false`도 `refreshRules()`.
-    - `saveDraft`: `ruleFromDraft` 오류 → `saveError` 없이 편집기에 오류가 이미 보이므로 호출 안 함(UI가 저장 버튼을 막음); 성공 → editor 닫지 않고 base = 저장한 규칙, isNew false, dirty false; 거부 → `saveError = toProblem(e)`, draft 유지.
+    - `saveDraft`: editor.conflict가 `becameUnknown`이면 호출하지 않는다(사용자가 discard·saveAsNew를 골라야 함). `removed`도 readd 전에는 호출하지 않는다. `ruleFromDraft` 오류 → `saveError` 없이 편집기에 오류가 이미 보이므로 호출 안 함(UI가 저장 버튼을 막음); 성공 → editor 닫지 않고 base = 저장한 규칙, isNew false, dirty false; 거부 → `saveError = toProblem(e)`, draft 유지.
     - `resume`: `beginResume` → `buildResume` → `port.resume` → `finishResume(parseResumeOutput)` / 실패 → `failResume`. sending 중 다시 부르면 무시.
 
 - [ ] **Step 1: 실패하는 테스트**
@@ -247,7 +252,13 @@ panel/
   - `exhausted toggle sends nothing`: `remaining: 0` 규칙 켜기 → `"exhausted"`, 호출 0.
   - `remove false refreshes`: `{removed:false}` → `listRules` 다시 호출.
   - `write while disconnected is refused`: retrying 상태에서 `removeRule` → 호출 0, notice notConnected.
-  - `resume answer and ended in any order`(session 수준 한 번): sending 중 두 번째 `resume` 무시.
+  - `resume twice while sending sends once`: sending 중 두 번째 `resume` 무시, `port.resume` 1번.
+  - `call disconnect error retries`: `setRule`·`resume` 각각 `{code:"TARGET_DISCONNECTED"}`로 거부 → connection retrying disconnected, 1000ms 예약.
+  - `list failure keeps connected with loadError`: 연결 중 `listRules`가 `{code:"PROVIDER_FAILED", message:"x"}` → connection connected, `rules.loadError.message === "x"`, 이전 목록 유지.
+  - `operationsUnavailable` 테스트에 1000ms 타이머 예약 단언을 함께 둔다.
+  - `retryNow resets backoff`: 두 번 실패(예약 1000, 2000) 뒤 `retryNow` → 즉시 시도, 실패하면 다음 예약 1000ms. 연결 성공 뒤 끊기면 다시 1000ms.
+  - `save with becameUnknown conflict sends nothing`: `setRule` 호출 0.
+  - `remove input passes schema`: 가짜 port가 받은 `removeRule` 입력과 `setRule`·`resume` 입력을 모두 manifest `inputSchema`로 `validate`해 통과(테스트 전체에 걸친 port 단언).
   - `unknown event ignored`: onEvent(`{type:"future"}`) → intercepts 불변.
   - `draft survives reconnect`: 편집 중 onError → 재연결 → `listRules` 결과가 같으면 editor.draft 그대로, conflict null.
 - [ ] **Step 2–4:** FAIL → 구현 → PASS.
