@@ -14,15 +14,14 @@ internal object OkHttpHeaders {
 
     fun toCore(headers: Headers): List<Header> = headers.map { (name, value) -> header(name, value) }
 
-    /** The headers the app set: the request's, then the body's content type when no `Content-Type` header is set. */
+    /**
+     * The headers OkHttp sends for [request]. When the body has a media type, OkHttp's `BridgeInterceptor` drops every
+     * `Content-Type` header the app set and adds the body's type last (OkHttp 4 and 5 alike), so the core sees the same.
+     */
     fun requestHeaders(request: Request): List<Header> {
         val headers = toCore(request.headers)
-        val contentType = request.body?.contentType()
-        return if (contentType == null || headers.any { it.name.equals(CONTENT_TYPE, ignoreCase = true) }) {
-            headers
-        } else {
-            headers + header(CONTENT_TYPE, contentType.toString())
-        }
+        val contentType = request.body?.contentType() ?: return headers
+        return headers.filterNot { it.name.equals(CONTENT_TYPE, ignoreCase = true) } + header(CONTENT_TYPE, contentType.toString())
     }
 
     /**
