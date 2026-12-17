@@ -81,14 +81,14 @@ function parseRequest(value: unknown): RequestValue | null {
   if (!isObject(value) || !isString(value.method) || !isString(value.url)) return null;
   const headers = parseHeaders(value.headers);
   if (!headers) return null;
-  return withBody({ method: value.method, url: value.url, headers }, value);
+  return withBody<RequestValue>({ method: value.method, url: value.url, headers }, value);
 }
 
 function parseResponse(value: unknown): ResponseValue | null {
   if (!isObject(value) || !isInteger(value.status)) return null;
   const headers = parseHeaders(value.headers);
   if (!headers) return null;
-  return withBody({ status: value.status, headers }, value);
+  return withBody<ResponseValue>({ status: value.status, headers }, value);
 }
 
 function parseIntercept(value: unknown): Intercept | null {
