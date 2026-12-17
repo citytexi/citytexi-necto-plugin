@@ -57,7 +57,7 @@
 
 - [ ] **Step 1:** `rm -rf ~/.m2/repository/io/github/citytexi/network-interceptor-*` 뒤 `./gradlew publishToMavenLocal` → 성공.
 - [ ] **Step 2:** `:core`·`:ktor`·`:necto`: `diff -r baseline/m2/<모듈> ~/.m2/...`에서 파일 목록, pom, `.module` 차이 없음. 바이너리(aar, jar, klib)는 `unzip -v`의 이름·CRC 비교.
-- [ ] **Step 3:** `:okhttp`: pom `diff` 없음. aar·sources jar `unzip -v` 이름·CRC 같음. javadoc jar 엔트리가 `META-INF/MANIFEST.MF`뿐. `:necto`도 같다.
+- [ ] **Step 3:** `:okhttp`: pom `diff` 없음. aar·sources jar `unzip -v` 이름·CRC 같음. javadoc jar 엔트리가 `META-INF/`와 `META-INF/MANIFEST.MF`뿐. `:necto`도 같다.
 
 ### Task 5: 회귀 뮤테이션 (각각 되돌린다)
 
