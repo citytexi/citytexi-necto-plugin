@@ -20,6 +20,7 @@ class ScopeRulesTest {
                 "ktor" to "androidMain",
                 "ktor" to "iosMain",
                 "necto" to "main",
+                "okhttp" to "main",
             )
         assertTrue(found.containsAll(expected), "production scope is missing ${expected - found}")
     }
@@ -35,6 +36,7 @@ class ScopeRulesTest {
                 "ktor" to "commonTest",
                 "ktor" to "androidUnitTest",
                 "necto" to "test",
+                "okhttp" to "test",
             )
         testSourceSets.forEach { (module, sourceSet) ->
             assertTrue(paths.any { it.startsWith("$module/src/$sourceSet/") }, "project scope has no $module/$sourceSet files")
@@ -44,7 +46,13 @@ class ScopeRulesTest {
     @Test
     fun sourceFileWalkCoversScriptsAndSkipsBuildOutput() {
         val paths = projectSourceFiles()
-        listOf("settings.gradle.kts", "core/build.gradle.kts", "ktor/build.gradle.kts", "necto/build.gradle.kts").forEach {
+        listOf(
+            "settings.gradle.kts",
+            "core/build.gradle.kts",
+            "ktor/build.gradle.kts",
+            "necto/build.gradle.kts",
+            "okhttp/build.gradle.kts",
+        ).forEach {
             assertTrue(it in paths, "source file walk has no $it")
         }
         assertTrue(paths.any { it.startsWith("core/src/commonTest/") }, "source file walk has no core/commonTest files")

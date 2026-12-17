@@ -19,4 +19,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "network-interceptor"
 
-include(":core", ":ktor", ":necto", ":konsist")
+include(":core", ":ktor", ":necto", ":okhttp", ":konsist")
