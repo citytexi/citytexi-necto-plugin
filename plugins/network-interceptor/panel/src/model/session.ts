@@ -139,9 +139,14 @@ export function createSession(port: HostPort, clock: Clock): Session {
     scheduleRetry("disconnected", toProblem(error).message);
   }
 
-  /** After a failed call: only a disconnect changes the connection. */
-  function afterCallError(error: unknown): void {
-    if (isDisconnectError(error) && state.connection.kind === "connected") connectionLost(error);
+  /**
+   * After a failed call: only a disconnect changes the connection, and only for the connection the call went
+   * out on. A late error from before a reconnect must not drop the new connection.
+   */
+  function afterCallError(error: unknown, sentOn: number): void {
+    if (isDisconnectError(error) && sentOn === generation && state.connection.kind === "connected") {
+      connectionLost(error);
+    }
   }
 
   async function connect(): Promise<void> {
@@ -220,17 +225,24 @@ export function createSession(port: HostPort, clock: Clock): Session {
   };
 
   /** Sends one rule change; problems go to `notice`. */
+  /**
+   * Sends one rule change; problems go to `notice`. The rule stays pending until the list is read again, so a
+   * second click never works from the old list and sends the same change twice.
+   */
   async function sendListChange(id: string, send: () => Promise<unknown>): Promise<void> {
+    const sentOn = generation;
     setPending(id, true);
     try {
       await send();
     } catch (error) {
       set({ notice: toProblem(error) });
-      afterCallError(error);
+      afterCallError(error, sentOn);
+    }
+    try {
+      await refreshRules();
     } finally {
       setPending(id, false);
     }
-    await refreshRules();
   }
 
   function updateEditor(change: (editor: rules.Editor) => rules.Editor): void {
@@ -245,6 +257,7 @@ export function createSession(port: HostPort, clock: Clock): Session {
     const input: RulesSetInput = { rule };
     if (!fitsInputLimit(input)) return updateEditor((value) => ({ ...value, saveError: inputTooLarge }));
     const sentDraft = editor.draft;
+    const sentOn = generation;
     updateEditor((value) => ({ ...value, saving: true, saveError: null }));
     setPending(rule.id, true);
     try {
@@ -256,7 +269,7 @@ export function createSession(port: HostPort, clock: Clock): Session {
       );
     } catch (error) {
       updateEditor((value) => ({ ...value, saving: false, saveError: toProblem(error) }));
-      afterCallError(error);
+      afterCallError(error, sentOn);
     } finally {
       setPending(rule.id, false);
     }
@@ -308,13 +321,14 @@ export function createSession(port: HostPort, clock: Clock): Session {
     if (!fitsInputLimit(input)) {
       return setIntercepts(failResume(state.intercepts, id, inputTooLarge));
     }
+    const sentOn = generation;
     setIntercepts(beginResume(state.intercepts, id));
     try {
       const output = await port.resume(input);
       setIntercepts(finishResume(state.intercepts, id, parseResumeOutput(output)));
     } catch (error) {
       setIntercepts(failResume(state.intercepts, id, toProblem(error)));
-      afterCallError(error);
+      afterCallError(error, sentOn);
     }
   }
 

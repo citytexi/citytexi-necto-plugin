@@ -168,3 +168,15 @@ test("activeRuleCount", () => {
   assert.equal(activeRuleCount(emptyRules()), 0);
   assert.equal(activeRuleCount(applyRuleList(emptyRules(), listed([...raws, extra]))), 2);
 });
+
+test("a clean editor follows a changed rule without a conflict", () => {
+  let state = openRule(applyRuleList(emptyRules(), listed(rawRules())), FIRST);
+  const raws = rawRules();
+  raws[0].name = "다른 패널이 바꾼 이름";
+  state = applyRuleList(state, listed(raws));
+  const latest = state.rules![0].known!;
+  assert.equal(state.editor?.conflict, null);
+  assert.deepEqual(state.editor?.draft, draftFromRule(latest));
+  assert.deepEqual(state.editor?.base, latest);
+  assert.equal(state.editor?.dirty, false);
+});

@@ -84,9 +84,16 @@ export function finishResume(state: InterceptsState, id: string, output: ResumeO
   );
 }
 
-/** A rejected resume does not end the breakpoint (contract section 7). */
-export const failResume = (state: InterceptsState, id: string, problem: Problem): InterceptsState =>
-  update(state, id, (entry) => (entry.status === "ended" ? entry : { ...entry, status: "waiting", error: problem }));
+/**
+ * A rejected resume does not end the breakpoint (contract section 7). An entry already marked unknown by a lost
+ * connection stays unknown: the rejection says nothing about whether the app still holds the call.
+ */
+export function failResume(state: InterceptsState, id: string, problem: Problem): InterceptsState {
+  return update(state, id, (entry) => {
+    if (entry.status === "ended") return entry;
+    return { ...entry, status: entry.status === "unknown" ? "unknown" : "waiting", error: problem };
+  });
+}
 
 export const setDraft = (state: InterceptsState, id: string, draft: InterceptDraft | null): InterceptsState =>
   update(state, id, (entry) => ({ ...entry, draft }));

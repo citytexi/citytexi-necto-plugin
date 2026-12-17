@@ -163,3 +163,11 @@ test("functions return a new state", () => {
   assert.equal(before.entries.length, 0);
   assert.notEqual(after, before);
 });
+
+test("failResume keeps an unknown entry unknown", () => {
+  let state = beginResume(paused(emptyIntercepts(), requestIntercept()), "i-1");
+  state = markConnectionLost(state);
+  state = failResume(state, "i-1", { kind: "host", message: "gone" });
+  assert.equal(entry(state, "i-1").status, "unknown");
+  assert.deepEqual(entry(state, "i-1").error, { kind: "host", message: "gone" });
+});

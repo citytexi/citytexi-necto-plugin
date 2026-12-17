@@ -522,6 +522,7 @@ test("save with becameUnknown conflict sends nothing", async () => {
 test("save with an unresolved changed or removed conflict sends nothing", async () => {
   const s = await connected();
   s.openRule(FIRST);
+  s.updateDraft({ ...s.getState().rules.editor!.draft, name: "내 편집" });
   const raws = rawRules();
   raws[0].name = "바뀜";
   port.list = { rules: raws };
@@ -580,4 +581,58 @@ test("subscribers hear every change and dispose stops retries", async () => {
   await settle();
   s.dispose();
   assert.equal(clock.timers.length, 0);
+});
+
+test("a toggle stays pending until the list is read again", async () => {
+  const s = await connected();
+  const list = deferred<unknown>();
+  port.next("listRules", { pending: list.promise });
+  const first = s.toggleRule(FIRST, false);
+  await settle();
+  assert.equal(await s.toggleRule(FIRST, false), "busy");
+  await s.moveRule(FIRST, 1);
+  list.resolve({ rules: rawRules() });
+  await first;
+  assert.equal(port.count("setRule"), 1);
+});
+
+test("a resume rejected after the connection dropped stays unknown", async () => {
+  const s = await connected();
+  port.onEvent(pausedEvent());
+  const pending = deferred<unknown>();
+  port.next("resume", { pending: pending.promise });
+  const sent = s.resume(INTERCEPT, "proceed");
+  port.onError(disconnect);
+  pending.reject(disconnect);
+  await sent;
+  assert.equal(s.getState().intercepts.entries[0].status, "unknown");
+});
+
+test("a late disconnect error from before a reconnect keeps the new connection", async () => {
+  const s = await connected();
+  const pending = deferred<unknown>();
+  port.next("setRule", { pending: pending.promise });
+  const sent = s.toggleRule(FIRST, false);
+  port.onError(disconnect);
+  await clock.tick(1000);
+  assert.equal(s.getState().connection.kind, "connected");
+  pending.reject(disconnect);
+  await sent;
+  await settle();
+  assert.equal(s.getState().connection.kind, "connected");
+});
+
+test("toggling the rule open in a clean editor updates the editor without a conflict", async () => {
+  const s = await connected();
+  s.openRule(FIRST);
+  const toggled = rawRules();
+  toggled[0].enabled = false;
+  port.list = { rules: toggled };
+  await s.toggleRule(FIRST, false);
+  const editor = s.getState().rules.editor;
+  assert.equal(editor?.conflict, null);
+  assert.equal(editor?.draft.enabled, false);
+  assert.equal(editor?.base?.enabled, false);
+  assert.equal(editor?.dirty, false);
+  assert.equal(port.count("setRule"), 1);
 });

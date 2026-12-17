@@ -47,7 +47,14 @@ function conflictWith(rules: ListedRule[], base: InputRule): Conflict | null {
 export function applyRuleList(state: RulesState, rules: ListedRule[]): RulesState {
   const editor = state.editor;
   const next: RulesState = { ...state, rules, loadError: null };
-  if (editor && editor.base !== null) next.editor = { ...editor, conflict: conflictWith(rules, editor.base) };
+  if (editor && editor.base !== null) {
+    const conflict = conflictWith(rules, editor.base);
+    // A clean editor has nothing to protect, so it follows the saved rule instead of asking.
+    next.editor =
+      conflict?.kind === "changed" && !editor.dirty
+        ? { ...freshEditor(draftFromRule(conflict.latest), conflict.latest), saveError: editor.saveError }
+        : { ...editor, conflict };
+  }
   return next;
 }
 
