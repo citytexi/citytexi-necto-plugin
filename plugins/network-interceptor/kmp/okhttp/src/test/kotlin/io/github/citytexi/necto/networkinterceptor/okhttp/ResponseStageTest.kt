@@ -66,10 +66,12 @@ class ResponseStageTest {
     @Test fun refusedResponseHeadAborts() {
         f.addRule(modifyRule("r", f.base, "response", SET_X))
         // OkHttp reads a header line starting with ':' as an empty name, which it does not let a builder add.
-        f.server.enqueue(MockResponse().addHeaderLenient("", "v").setBody("original"))
-        val error = assertFailsWith<NetworkInterceptorAbortedException> { get() }
+        f.server.enqueue(largeResponse().addHeaderLenient("", "v"))
+        val client = f.client()
+        val error = assertFailsWith<NetworkInterceptorAbortedException> { get(client = client) }
         assertTrue(error.message!!.contains("network-interceptor"), error.message)
         assertEquals(listOf(CallOutcome.FAILED), f.calls.outcomes())
+        assertConnectionReleased(client)
     }
 
     @Test fun responseReplaceBody() {

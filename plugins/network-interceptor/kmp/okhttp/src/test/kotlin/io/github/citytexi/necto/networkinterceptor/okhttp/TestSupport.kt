@@ -35,12 +35,15 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okio.Buffer
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPOutputStream
+import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 
 internal class TestConnection : ConnectionState {
@@ -255,4 +258,25 @@ internal class ChainResponseRecorder : Interceptor {
     @Volatile var last: okhttp3.Response? = null
 
     override fun intercept(chain: Interceptor.Chain): okhttp3.Response = chain.proceed(chain.request()).also { last = it }
+}
+
+private const val CONNECTION_RELEASE_LIMIT_MILLISECONDS = 1_000L
+private const val CONNECTION_POLL_MILLISECONDS = 10L
+private const val LARGE_BODY_BYTES = 1_048_576
+
+/**
+ * A body larger than the capture limit: a read-ahead does not reach its end, so only closing the response releases the
+ * connection. A small body read to its end releases it by itself and would hide a leak.
+ */
+internal fun largeResponse(): MockResponse = MockResponse().setBody(Buffer().write(ByteArray(LARGE_BODY_BYTES)))
+
+/** Waits until [client] holds one idle connection: the response it got was closed and its connection released. */
+internal fun assertConnectionReleased(client: OkHttpClient) {
+    val begin = System.nanoTime()
+    while (client.connectionPool.idleConnectionCount() != 1 &&
+        TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - begin) < CONNECTION_RELEASE_LIMIT_MILLISECONDS
+    ) {
+        Thread.sleep(CONNECTION_POLL_MILLISECONDS)
+    }
+    assertEquals(1, client.connectionPool.idleConnectionCount(), "the response was not closed")
 }

@@ -41,8 +41,6 @@ import kotlin.test.assertTrue
 
 private const val RELEASE_LIMIT_MILLISECONDS = 1_000L
 private const val RESULT_TIMEOUT_SECONDS = 5L
-private const val POLL_MILLISECONDS = 10L
-private const val LARGE_BODY_BYTES = 1_048_576
 
 /** What a call on another thread ended with. */
 private class Outcome(
@@ -173,21 +171,6 @@ class BreakpointTest {
         f.resume("""{"interceptId":"${pausedId(f.next(events))}","action":"continue"}""")
         assertContentEquals(bytes, running.await().body)
     }
-
-    /** Waits until [client] holds one idle connection: the response it got was closed and its connection released. */
-    private fun assertConnectionReleased(client: OkHttpClient) {
-        val begin = System.nanoTime()
-        while (client.connectionPool.idleConnectionCount() != 1 && elapsedMillis(begin) < RELEASE_LIMIT_MILLISECONDS) {
-            Thread.sleep(POLL_MILLISECONDS)
-        }
-        assertEquals(1, client.connectionPool.idleConnectionCount(), "the response was not closed")
-    }
-
-    /**
-     * A body larger than the capture limit: the read-ahead does not reach its end, so only closing the response
-     * releases the connection. A small body read to its end releases it by itself and would hide a leak.
-     */
-    private fun largeResponse() = MockResponse().setBody(Buffer().write(ByteArray(LARGE_BODY_BYTES)))
 
     @Test fun responseBreakpointAbortClosesResponse() {
         val f = fixture()
