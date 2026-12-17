@@ -1,0 +1,23 @@
+{
+  "name": "network-interceptor-panel",
+  "private": true,
+  "type": "module",
+  "packageManager": "yarn@4.19.0",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node scripts/check-dist.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test 'src/**/*.test.ts'"
+  },
+  "dependencies": {
+    "@necto/bridge": "https://github.com/toss/necto/releases/download/0.3.2/necto-bridge-0.3.2.tgz",
+    "preact": "10.29.8"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  }
+}
