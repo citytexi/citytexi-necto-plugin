@@ -82,6 +82,38 @@ subprojects {
         throw GradleException("$path: detekt type resolution wiring in kmp/build.gradle.kts expects androidTarget(); extend it first")
     }
 
+    // Android single-variant modules (`com.android.library` + `kotlin.android`; `:core` and `:ktor` also apply
+    // `com.android.library` but use `kotlin.multiplatform`, which cannot be combined with `kotlin.android`). vanniktech
+    // 0.30 would pick AndroidSingleVariantLibrary(publishJavadocJar = true), whose AGP withJavadocJar() runs the Dokka
+    // 1.4.32 that AGP hardcodes; its ASM cannot read sealed classes (PermittedSubclasses) on the classpath (#31, #57).
+    // Turn AGP javadoc off and publish the same empty javadoc jar vanniktech gives the KMP modules. Maven Central accepts a
+    // placeholder javadoc jar: https://central.sonatype.org/publish/requirements/#supply-javadoc-and-sources
+    // These callbacks run while the module applies its plugins, before vanniktech's own automatic configuration
+    // (AGP finalizeDsl), which then sees the platform is set and skips. A module calling configure(...) itself fails at
+    // configuration time, because vanniktech finalizes the platform. Remove this block with #48 (vanniktech 0.36+ Dokka).
+    plugins.withId("com.vanniktech.maven.publish") {
+        plugins.withId("org.jetbrains.kotlin.android") {
+            plugins.withId("com.android.library") {
+                extensions.configure<com.vanniktech.maven.publish.MavenPublishBaseExtension> {
+                    configure(
+                        com.vanniktech.maven.publish.AndroidSingleVariantLibrary(
+                            variant = "release",
+                            sourcesJar = true,
+                            publishJavadocJar = false,
+                        ),
+                    )
+                }
+                val emptyJavadocJar =
+                    tasks.register<com.vanniktech.maven.publish.tasks.JavadocJar>("emptyJavadocJar") {
+                        archiveBaseName.set("${project.name}-emptyJavadocJar")
+                    }
+                extensions.configure<PublishingExtension> {
+                    publications.withType<MavenPublication>().configureEach { artifact(emptyJavadocJar) }
+                }
+            }
+        }
+    }
+
     plugins.withId("com.vanniktech.maven.publish") {
         extensions.configure<com.vanniktech.maven.publish.MavenPublishBaseExtension> {
             publishToMavenCentral(com.vanniktech.maven.publish.SonatypeHost.CENTRAL_PORTAL)
@@ -107,6 +139,43 @@ subprojects {
                 }
             }
         }
+
+        // Fails `check` (and so CI, which never publishes) when a published module would ship without a javadoc jar or
+        // with AGP's javadoc generation turned on (#31, #57). Both checks are needed: AGP's javadoc jar also shows up as a
+        // `javadoc` artifact, so only the task check catches a module that falls back to it.
+        // Read from the project here: inside the task's configure block below, `extensions` is the task's own.
+        val publishing = extensions.getByType<PublishingExtension>()
+        val projectTasks = tasks
+        val projectPath = path
+        val verifyJavadocPublication =
+            tasks.register("verifyJavadocPublication") {
+                description = "Checks that every maven publication carries a javadoc jar and that AGP javadoc generation stays off."
+                group = "verification"
+                val publicationsWithoutJavadoc =
+                    provider {
+                        publishing.publications
+                            .withType<MavenPublication>()
+                            .filter { publication -> publication.artifacts.none { it.classifier == "javadoc" } }
+                            .map { it.name }
+                    }
+                val agpJavadocTasks =
+                    provider { projectTasks.names.filter { it.startsWith("javaDoc") && it.endsWith("Generation") } }
+                doLast {
+                    if (publicationsWithoutJavadoc.get().isNotEmpty()) {
+                        throw GradleException(
+                            "$projectPath: publications ${publicationsWithoutJavadoc.get()} have no javadoc artifact " +
+                                "(Maven Central requires one)",
+                        )
+                    }
+                    if (agpJavadocTasks.get().isNotEmpty()) {
+                        throw GradleException(
+                            "$projectPath: AGP javadoc generation is enabled (${agpJavadocTasks.get()}); it runs Dokka 1.4.32, " +
+                                "which cannot read sealed classes on the classpath (#31, #57)",
+                        )
+                    }
+                }
+            }
+        tasks.named("check") { dependsOn(verifyJavadocPublication) }
     }
 }
 
