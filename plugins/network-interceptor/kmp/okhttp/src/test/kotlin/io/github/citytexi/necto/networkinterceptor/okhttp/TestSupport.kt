@@ -242,7 +242,13 @@ internal fun breakpointRule(
 
 internal const val PATCH_A = """[{"op":"patchJson","patch":[{"op":"replace","path":"/a","value":2}]}]"""
 
-internal fun gzip(bytes: ByteArray): ByteArray = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(bytes) } }.toByteArray()
+internal fun gzip(bytes: ByteArray): ByteArray =
+    ByteArrayOutputStream()
+        .also { out ->
+            GZIPOutputStream(out).use {
+                it.write(bytes)
+            }
+        }.toByteArray()
 
 /** An interceptor that records the response the chain gave, to compare identities. */
 internal class ChainResponseRecorder : Interceptor {

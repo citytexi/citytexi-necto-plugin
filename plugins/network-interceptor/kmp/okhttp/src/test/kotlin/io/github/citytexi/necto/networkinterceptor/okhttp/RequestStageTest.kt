@@ -29,7 +29,12 @@ class RequestStageTest {
             .execute()
             .use { it.code to it.body!!.string() }
 
-    private fun post(body: okhttp3.RequestBody) = Request.Builder().url(f.base).post(body).build()
+    private fun post(body: okhttp3.RequestBody) =
+        Request
+            .Builder()
+            .url(f.base)
+            .post(body)
+            .build()
 
     @Test fun mockSkipsServer() {
         f.addRule(
@@ -61,7 +66,13 @@ class RequestStageTest {
             ),
         )
         f.server.enqueue(MockResponse().setBody("ok"))
-        execute(Request.Builder().url(f.base).header("X-Old", "x").build())
+        execute(
+            Request
+                .Builder()
+                .url(f.base)
+                .header("X-Old", "x")
+                .build(),
+        )
         val sent = f.takeRequest()
         assertEquals("1", sent.getHeader("X-New"))
         assertNull(sent.getHeader("X-Old"))

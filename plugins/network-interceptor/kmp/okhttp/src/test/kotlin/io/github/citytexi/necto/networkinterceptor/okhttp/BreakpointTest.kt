@@ -98,7 +98,15 @@ class BreakpointTest {
         f.addRule(breakpointRule("bp", f.base, "request"))
         val events = f.observe()
         f.server.enqueue(MockResponse().setBody("ok"))
-        val running = start(f, Request.Builder().url(f.base).post("original".toRequestBody("text/plain".toMediaType())).build())
+        val running =
+            start(
+                f,
+                Request
+                    .Builder()
+                    .url(f.base)
+                    .post("original".toRequestBody("text/plain".toMediaType()))
+                    .build(),
+            )
         val paused = f.next(events)
         val body = paused["intercept"]!!.jsonObject["request"]!!.jsonObject["body"]!!.jsonObject
         assertEquals(JsonPrimitive("original"), body["data"])
@@ -119,7 +127,15 @@ class BreakpointTest {
         f.addRule(breakpointRule("bp", f.base, "request"))
         val events = f.observe()
         f.server.enqueue(MockResponse().setBody("ok"))
-        val running = start(f, Request.Builder().url(f.base).post("original".toRequestBody("text/plain".toMediaType())).build())
+        val running =
+            start(
+                f,
+                Request
+                    .Builder()
+                    .url(f.base)
+                    .post("original".toRequestBody("text/plain".toMediaType()))
+                    .build(),
+            )
         val paused = f.next(events)
         f.resume(
             """{"interceptId":"${pausedId(paused)}","action":"continue","request":{
@@ -198,7 +214,15 @@ class BreakpointTest {
         val f = fixture()
         f.addRule(breakpointRule("bp", f.base, "request"))
         val events = f.observe()
-        val running = start(f, Request.Builder().url(f.base).post("x".toRequestBody()).build())
+        val running =
+            start(
+                f,
+                Request
+                    .Builder()
+                    .url(f.base)
+                    .post("x".toRequestBody())
+                    .build(),
+            )
         f.resume("""{"interceptId":"${pausedId(f.next(events))}","action":"continue","request":{"method":"GET"}}""")
         assertIs<NetworkInterceptorAbortedException>(running.await().error)
         assertEquals(listOf(CallOutcome.FAILED), f.calls.outcomes())
@@ -218,7 +242,15 @@ class BreakpointTest {
         val events = f.observe()
         f.server.enqueue(MockResponse().setBody("ok"))
         val begin = System.nanoTime()
-        val running = start(f, Request.Builder().url(f.base).header("X-A", "original").build())
+        val running =
+            start(
+                f,
+                Request
+                    .Builder()
+                    .url(f.base)
+                    .header("X-A", "original")
+                    .build(),
+            )
         f.next(events)
         assertEquals("timeout", ended(f, events))
         assertEquals(200, running.await().code)
@@ -283,7 +315,8 @@ class BreakpointTest {
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    @Test fun blockedMainThreadStillResumes() {
+    @Test
+    fun blockedMainThreadStillResumes() {
         val f = fixture()
         f.addRule(breakpointRule("bp", f.base, "request"))
         val events = f.observe()
@@ -295,7 +328,13 @@ class BreakpointTest {
             val result = CompletableFuture<Int>()
             CoroutineScope(Dispatchers.Main).launch {
                 // Blocks the main thread inside OkHttp's execute() until the breakpoint resumes.
-                result.complete(f.client().newCall(Request.Builder().url(f.base).build()).execute().use { it.code })
+                result.complete(
+                    f
+                        .client()
+                        .newCall(Request.Builder().url(f.base).build())
+                        .execute()
+                        .use { it.code },
+                )
             }
             f.resume("""{"interceptId":"${pausedId(f.next(events))}","action":"continue"}""")
             assertEquals(200, result.get(RESULT_TIMEOUT_SECONDS, TimeUnit.SECONDS))

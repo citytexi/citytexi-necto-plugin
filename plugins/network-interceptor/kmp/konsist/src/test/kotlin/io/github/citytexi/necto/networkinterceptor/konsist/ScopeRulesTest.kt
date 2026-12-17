@@ -46,7 +46,13 @@ class ScopeRulesTest {
     @Test
     fun sourceFileWalkCoversScriptsAndSkipsBuildOutput() {
         val paths = projectSourceFiles()
-        listOf("settings.gradle.kts", "core/build.gradle.kts", "ktor/build.gradle.kts", "necto/build.gradle.kts", "okhttp/build.gradle.kts").forEach {
+        listOf(
+            "settings.gradle.kts",
+            "core/build.gradle.kts",
+            "ktor/build.gradle.kts",
+            "necto/build.gradle.kts",
+            "okhttp/build.gradle.kts",
+        ).forEach {
             assertTrue(it in paths, "source file walk has no $it")
         }
         assertTrue(paths.any { it.startsWith("core/src/commonTest/") }, "source file walk has no core/commonTest files")

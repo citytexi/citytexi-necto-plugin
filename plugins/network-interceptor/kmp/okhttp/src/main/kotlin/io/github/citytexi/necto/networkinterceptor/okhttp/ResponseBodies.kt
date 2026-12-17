@@ -89,15 +89,17 @@ internal object ResponseBodies {
     /** Reads [source] until it ends or [DECODE_LIMIT] bytes are read; `null` when the bytes are not valid for it. */
     private fun readDecoded(source: Source): ByteArray? =
         try {
-            source.use {
-                val out = Buffer()
-                while (out.size < DECODE_LIMIT) {
-                    if (it.read(out, minOf(READ_SIZE, DECODE_LIMIT - out.size)) < 0) break
-                }
-                out.readByteArray(minOf(out.size, DECODE_LIMIT))
-            }
+            source.use(::readUpToLimit)
         } catch (_: IOException) {
             // Includes EOFException and the DataFormatException okio wraps: the bytes are not valid for this encoding.
             null
         }
+
+    private fun readUpToLimit(source: Source): ByteArray {
+        val out = Buffer()
+        while (out.size < DECODE_LIMIT && source.read(out, minOf(READ_SIZE, DECODE_LIMIT - out.size)) >= 0) {
+            // Reads until the source ends or the limit is reached.
+        }
+        return out.readByteArray(minOf(out.size, DECODE_LIMIT))
+    }
 }

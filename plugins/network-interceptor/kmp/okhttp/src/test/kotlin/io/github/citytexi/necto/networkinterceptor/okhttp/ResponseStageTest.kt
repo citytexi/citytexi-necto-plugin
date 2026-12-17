@@ -33,8 +33,7 @@ class ResponseStageTest {
         return client.newCall(request.build()).execute()
     }
 
-    private fun gzipResponse(bytes: ByteArray) =
-        MockResponse().setHeader("Content-Encoding", "gzip").setBody(Buffer().write(gzip(bytes)))
+    private fun gzipResponse(bytes: ByteArray) = MockResponse().setHeader("Content-Encoding", "gzip").setBody(Buffer().write(gzip(bytes)))
 
     @Test fun responseSetStatusAndHeader() {
         f.addRule(modifyRule("r", f.base, "response", """[{"op":"setStatus","value":202},{"op":"setHeader","name":"X-R","value":"1"}]"""))
@@ -137,7 +136,13 @@ class ResponseStageTest {
             }
         get(client = client).use {
             // Nothing was read ahead: the source's buffer is still empty.
-            assertEquals(0, recorder.last!!.body!!.source().buffer.size)
+            assertEquals(
+                0,
+                recorder.last!!
+                    .body!!
+                    .source()
+                    .buffer.size,
+            )
             assertEquals("data: 1\n\n", it.body!!.string())
         }
         assertEquals("streamingBody", f.lastErrorReason("r"))

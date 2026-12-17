@@ -62,8 +62,13 @@ class PassThroughTest {
         val client = f.client { addInterceptor(NetworkInterceptorOkHttp(null as NetworkInterceptorCore?)) }
         val body =
             client
-                .newCall(Request.Builder().url(f.base).header(PASS_THROUGH_HEADER, "x").build())
-                .execute()
+                .newCall(
+                    Request
+                        .Builder()
+                        .url(f.base)
+                        .header(PASS_THROUGH_HEADER, "x")
+                        .build(),
+                ).execute()
                 .use { it.body!!.string() }
         assertEquals("server", body)
         assertNull(f.takeRequest().getHeader(PASS_THROUGH_HEADER))

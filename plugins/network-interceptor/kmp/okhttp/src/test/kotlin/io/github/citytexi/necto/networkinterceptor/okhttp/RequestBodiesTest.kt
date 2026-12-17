@@ -20,6 +20,7 @@ internal class CountingBody(
     private val oneShot: Boolean = false,
 ) : RequestBody() {
     @Volatile var written = 0L
+
     @Volatile var writes = 0
 
     override fun contentType(): MediaType? = null

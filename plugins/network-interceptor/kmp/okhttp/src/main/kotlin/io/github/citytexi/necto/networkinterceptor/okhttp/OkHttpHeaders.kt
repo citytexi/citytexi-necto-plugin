@@ -17,9 +17,12 @@ internal object OkHttpHeaders {
     /** The headers the app set: the request's, then the body's content type when no `Content-Type` header is set. */
     fun requestHeaders(request: Request): List<Header> {
         val headers = toCore(request.headers)
-        val contentType = request.body?.contentType() ?: return headers
-        if (headers.any { it.name.equals(CONTENT_TYPE, ignoreCase = true) }) return headers
-        return headers + header(CONTENT_TYPE, contentType.toString())
+        val contentType = request.body?.contentType()
+        return if (contentType == null || headers.any { it.name.equals(CONTENT_TYPE, ignoreCase = true) }) {
+            headers
+        } else {
+            headers + header(CONTENT_TYPE, contentType.toString())
+        }
     }
 
     /**

@@ -16,7 +16,12 @@ import kotlin.test.assertNull
 
 class RequestEditsTest {
     private val logger = RecordingLogger()
-    private val post = Request.Builder().url("http://example.com/a").post("{}".toRequestBody()).build()
+    private val post =
+        Request
+            .Builder()
+            .url("http://example.com/a")
+            .post("{}".toRequestBody())
+            .build()
 
     private fun head(
         method: String = "POST",

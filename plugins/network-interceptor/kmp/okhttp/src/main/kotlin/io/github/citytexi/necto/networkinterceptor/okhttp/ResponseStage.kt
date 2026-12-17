@@ -30,12 +30,13 @@ internal class ResponseStage(
                 headers = OkHttpHeaders.toCore(response.headers)
                 body = ResponseBodies.presence(response.code, response.headers)
             }
+        var decided = false
         val step =
             try {
-                decide(call, head, response, encoding)
-            } catch (e: Throwable) {
-                response.close()
-                throw e
+                decide(call, head, response, encoding).also { decided = true }
+            } finally {
+                // The app never gets this response: release its connection.
+                if (!decided) response.close()
             }
         return when (step) {
             is ResponseDecision.Fail -> {

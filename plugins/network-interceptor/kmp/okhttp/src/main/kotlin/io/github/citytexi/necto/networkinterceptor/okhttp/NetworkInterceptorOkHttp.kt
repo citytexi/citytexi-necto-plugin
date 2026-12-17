@@ -49,19 +49,28 @@ public class NetworkInterceptorOkHttp internal constructor(
         val request = chain.request()
         val tokens = request.headers(PASS_THROUGH_HEADER)
         val stripped = if (tokens.isEmpty()) request else request.newBuilder().removeHeader(PASS_THROUGH_HEADER).build()
-        val calls = calls ?: return chain.proceed(stripped)
-        if (tokens.any(calls::isPassThrough)) return chain.proceed(stripped)
-        if (chain.connection() != null) {
-            if (warnedNetworkInterceptor.compareAndSet(false, true)) {
-                calls.logger.log(
-                    InterceptorLogger.Level.WARN,
-                    "network-interceptor: NetworkInterceptorOkHttp is a network interceptor here and applies no rules; " +
-                        "add it with addInterceptor",
-                )
-            }
-            return chain.proceed(stripped)
+        val calls = calls
+        return if (calls == null || tokens.any(calls::isPassThrough) || isNetworkInterceptor(chain, calls)) {
+            chain.proceed(stripped)
+        } else {
+            OkHttpCall(calls, chain, newCallId()).run(stripped)
         }
-        return OkHttpCall(calls, chain, newCallId()).run(stripped)
+    }
+
+    /** A network interceptor has a connection; it applies no rules there and warns once (see the class comment). */
+    private fun isNetworkInterceptor(
+        chain: Interceptor.Chain,
+        calls: CoreCalls,
+    ): Boolean {
+        if (chain.connection() == null) return false
+        if (warnedNetworkInterceptor.compareAndSet(false, true)) {
+            calls.logger.log(
+                InterceptorLogger.Level.WARN,
+                "network-interceptor: NetworkInterceptorOkHttp is a network interceptor here and applies no rules; " +
+                    "add it with addInterceptor",
+            )
+        }
+        return true
     }
 
     private fun newCallId(): String {

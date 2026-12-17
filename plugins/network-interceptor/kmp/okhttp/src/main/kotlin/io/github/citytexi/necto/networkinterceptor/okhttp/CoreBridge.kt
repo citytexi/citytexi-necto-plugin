@@ -1,6 +1,7 @@
 package io.github.citytexi.necto.networkinterceptor.okhttp
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -27,27 +28,35 @@ internal object CoreBridge {
     const val CANCEL_POLL_INTERVAL_MILLISECONDS: Long = 50L
 
     /**
-     * Runs [block] and blocks the calling thread until it returns. Throws `IOException("Canceled")`, as OkHttp does,
+     * Runs [block] on [dispatcher] and blocks the calling thread until it returns. Throws `IOException("Canceled")`, as OkHttp does,
      * when [call] is cancelled meanwhile, and [WaitInterruptedException] when the thread is interrupted; in both cases
      * [block] is cancelled first.
      */
     fun <T> await(
         call: Call,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
         block: suspend () -> T,
     ): T {
-        val work = CoroutineScope(Dispatchers.Default).async { block() }
+        val work = CoroutineScope(dispatcher).async { block() }
         try {
             return runBlocking { awaitUnlessCancelled(call, work) }
         } catch (e: InterruptedException) {
-            work.cancel()
-            // runBlocking cleared the interrupt flag when it threw, so this wait is not interrupted again.
-            runBlocking { work.join() }
-            Thread.currentThread().interrupt()
-            throw WaitInterruptedException(e)
+            throw interrupted(work, e)
         } catch (e: CancellationException) {
-            if (call.isCanceled()) throw IOException("Canceled", e)
-            throw e
+            throw if (call.isCanceled()) IOException("Canceled", e) else e
         }
+    }
+
+    /** Cancels [work] and waits for its cleanup, then restores the interrupt flag. */
+    private fun interrupted(
+        work: Deferred<*>,
+        cause: InterruptedException,
+    ): WaitInterruptedException {
+        work.cancel()
+        // runBlocking cleared the interrupt flag when it threw, so this wait is not interrupted again.
+        runBlocking { work.join() }
+        Thread.currentThread().interrupt()
+        return WaitInterruptedException(cause)
     }
 
     private suspend fun <T> CoroutineScope.awaitUnlessCancelled(
