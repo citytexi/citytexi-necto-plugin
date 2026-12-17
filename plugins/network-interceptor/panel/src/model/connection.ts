@@ -23,7 +23,7 @@ export const isDisconnectError = (error: unknown): boolean =>
   isObject(error) && error.code === "TARGET_DISCONNECTED";
 
 /** A host error as the user sees it: its message, untranslated. */
-export function toProblem(error: unknown): Problem {
+export function toProblem(error: unknown): Extract<Problem, { kind: "host" }> {
   if (error instanceof Error) return { kind: "host", message: error.message };
   if (isObject(error) && typeof error.message === "string") return { kind: "host", message: error.message };
   return { kind: "host", message: String(error) };
