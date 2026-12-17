@@ -18,13 +18,16 @@ export function RuleRow({ rule, selected, pending, connected, first, last, onSel
   const known = rule.known !== null;
   const match = matchSummary(rule);
   const writable = known && connected && !pending;
+  // An exhausted rule cannot be resent as listed (remaining 0 is not a valid input), so it cannot move.
+  const exhausted = rule.remaining === 0;
+  const moveTitle = exhausted ? t("Set a new count in the editor to move this rule.") : undefined;
   return (
     <li class="ni-row" aria-selected={selected} onClick={onSelect}>
       <div class="ni-move" onClick={(event) => event.stopPropagation()}>
-        <button type="button" class="necto-button necto-button-quiet" disabled={!writable || first} onClick={() => onMove(-1)} aria-label={t("Move up")}>
+        <button type="button" class="necto-button necto-button-quiet" disabled={!writable || exhausted || first} title={moveTitle} onClick={() => onMove(-1)} aria-label={t("Move up")}>
           ↑
         </button>
-        <button type="button" class="necto-button necto-button-quiet" disabled={!writable || last} onClick={() => onMove(1)} aria-label={t("Move down")}>
+        <button type="button" class="necto-button necto-button-quiet" disabled={!writable || exhausted || last} title={moveTitle} onClick={() => onMove(1)} aria-label={t("Move down")}>
           ↓
         </button>
       </div>

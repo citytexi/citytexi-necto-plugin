@@ -19,6 +19,8 @@ export function moveInput(rules: ListedRule[], id: string, direction: -1 | 1): I
   if (from < 0) return { ok: false, reason: "edge" };
   const rule = rules[from];
   if (!rule.known) return { ok: false, reason: "unknown" };
+  // Resending an exhausted rule would send `remaining: 0`, which the input refuses (contract section 5).
+  if (rule.remaining === 0) return { ok: false, reason: "exhausted" };
   const to = from + direction;
   if (to < 0 || to >= rules.length) return { ok: false, reason: "edge" };
   return { ok: true, input: { rule: rule.known, index: to } };

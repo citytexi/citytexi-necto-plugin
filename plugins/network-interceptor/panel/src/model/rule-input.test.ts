@@ -50,3 +50,13 @@ test("moving sends only the moved rule at its final index", () => {
   assert.deepEqual(moveInput(rules, c.id, 1), { ok: false, reason: "edge" });
   assert.deepEqual(moveInput(rules, unknown.id, 1), { ok: false, reason: "unknown" });
 });
+
+test("an exhausted rule is not moved, because remaining 0 is not a valid input", () => {
+  const a = listed(0);
+  const exhausted = listed(2, (raw) => {
+    raw.enabled = false;
+    raw.remaining = 0;
+  });
+  assert.equal(exhausted.remaining, 0);
+  assert.deepEqual(moveInput([a, exhausted], exhausted.id, -1), { ok: false, reason: "exhausted" });
+});

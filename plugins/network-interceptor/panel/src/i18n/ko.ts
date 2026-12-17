@@ -65,6 +65,7 @@ export const KO: Record<string, string> = {
   Modify: "수정",
   "Move down": "아래로",
   "Move up": "위로",
+  "Set a new count in the editor to move this rule.": "다 쓴 규칙입니다. 편집기에서 남은 횟수를 새로 정해야 옮길 수 있습니다.",
   Name: "이름",
   "New rule": "새 규칙",
   "No app selected.": "선택한 앱이 없습니다.",
