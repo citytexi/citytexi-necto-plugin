@@ -39,7 +39,7 @@
   - `tasks.names` 중 `javaDoc`으로 시작하고 `Generation`으로 끝나는 것이 없다. 있으면 이름과 #31·#57을 메시지에 넣는다.
   - 값은 `provider {}`로 감싸 `doLast`에서 읽는다.
 - [ ] **Step 2:** `:necto/build.gradle.kts`에서 `verifyJavadocPublication`과 `check` 배선만 지운다(이름 충돌 방지).
-- [ ] **Step 3:** `./gradlew verifyJavadocPublication` → `:okhttp`가 AGP javadoc 태스크 단언으로 FAIL, 나머지 세 모듈은 통과(`--continue`로 확인).
+- [ ] **Step 3:** `./gradlew verifyJavadocPublication --continue` → `:okhttp`만 AGP javadoc 태스크 단언(`javaDocReleaseGeneration`, #57이 든 메시지)으로 FAIL, 나머지 세 모듈은 성공.
 
 ### Task 3: 플랫폼 설정과 빈 jar를 루트로 옮긴다
 
@@ -49,7 +49,9 @@
   - `extensions.configure<PublishingExtension> { publications.withType<MavenPublication>().configureEach { artifact(emptyJavadocJar) } }`
   - 주석: 이유(AGP Dokka 1.4.32, #31·#57), `kotlin.android` 조건의 이유(KMP 제외), #48에서 걷어낸다.
 - [ ] **Step 2:** `:necto/build.gradle.kts`에서 `configure(...)` 줄과 주석, `emptyJavadocJar`, `publishing...artifact` 줄, `import com.vanniktech.maven.publish.AndroidSingleVariantLibrary`를 지운다.
-- [ ] **Step 3:** `./gradlew verifyJavadocPublication` → 네 모듈 PASS. `./gradlew :necto:tasks --all :okhttp:tasks --all | grep javaDoc` → 없음.
+- [ ] **Step 3:** `./gradlew verifyJavadocPublication --continue` → 네 모듈 PASS. `./gradlew :necto:tasks --all :okhttp:tasks --all | grep javaDoc` → 없음.
+- [ ] **Step 4:** `./gradlew check -x klibApiCheck --dry-run | grep verifyJavadocPublication` → `:core`·`:ktor`·`:necto`·`:okhttp` 네 줄(CI 진입점의 `check` 그래프에 묶였는지 확인).
+- [ ] **Step 5:** `git diff > <scratchpad>/task3.patch`로 Task 3 결과를 저장한다.
 
 ### Task 4: 산출물 확인
 
@@ -59,11 +61,12 @@
 
 ### Task 5: 회귀 뮤테이션 (각각 되돌린다)
 
-- [ ] M1: 루트의 `artifact(emptyJavadocJar)` 제거 → `:necto`·`:okhttp` `verifyJavadocPublication` FAIL.
-- [ ] M2: `publishJavadocJar = true` → 두 모듈 FAIL(AGP 태스크).
-- [ ] M3: 플랫폼 설정 블록 전체 제거 → `:okhttp`·`:necto` FAIL.
-- [ ] M4: `:core`에 `configure(KotlinMultiplatform(javadocJar = JavadocJar.None()))` → `:core` FAIL.
-- [ ] 되돌린 뒤 `git diff --stat`이 Task 3 결과와 같은지 확인한다.
+- [ ] M1: 루트의 `artifact(emptyJavadocJar)` 제거. `./gradlew :necto:check :okhttp:check -x klibApiCheck --continue`(CI와 같은 진입점) → 두 모듈 FAIL, 메시지 `publications [maven] have no javadoc artifact`.
+- [ ] M2: `publishJavadocJar = true`. `./gradlew verifyJavadocPublication --continue` → 두 모듈 FAIL, 메시지 `AGP javadoc generation is enabled ([javaDocReleaseGeneration])`.
+- [ ] M3: 플랫폼 설정 블록이 걸리지 않게 함(`kotlin.android` 조건을 없는 id로 바꿈). 같은 명령 → 두 모듈 FAIL, M2와 같은 메시지.
+- [ ] M4: `:core`에 `configure(KotlinMultiplatform(javadocJar = JavadocJar.None()))`. `./gradlew :core:verifyJavadocPublication` → FAIL, 메시지에 `androidRelease, iosArm64, iosSimulatorArm64, kotlinMultiplatform`.
+- [ ] M5: `:okhttp`에 `mavenPublishing { configure(AndroidSingleVariantLibrary(...)) }`. `./gradlew :okhttp:help` → 설정 단계에서 `The value for this property is final` FAIL.
+- [ ] 되돌린 뒤 `git diff | diff - <scratchpad>/task3.patch`가 빈 결과인지 확인한다.
 
 ### Task 6: 전체 검증과 커밋
 
