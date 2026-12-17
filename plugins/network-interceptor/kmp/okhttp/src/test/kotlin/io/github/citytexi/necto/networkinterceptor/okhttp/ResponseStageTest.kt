@@ -1,10 +1,18 @@
 package io.github.citytexi.necto.networkinterceptor.okhttp
 
 import io.github.citytexi.necto.networkinterceptor.CallOutcome
+import okhttp3.MediaType
+import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.mockwebserver.MockResponse
 import okio.Buffer
+import okio.BufferedSink
+import okio.ForwardingSource
+import okio.Source
+import okio.buffer
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -17,6 +25,30 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 private const val SET_X = """[{"op":"setHeader","name":"X-R","value":"1"}]"""
+
+/** A duplex request body: OkHttp keeps sending it while the response streams. */
+private class DuplexBody : RequestBody() {
+    override fun contentType(): MediaType? = null
+
+    override fun isDuplex(): Boolean = true
+
+    override fun writeTo(sink: BufferedSink) = Unit
+}
+
+/** A source that counts how many times it was read. */
+private class CountingSource(
+    delegate: Source,
+) : ForwardingSource(delegate) {
+    @Volatile var reads = 0
+
+    override fun read(
+        sink: Buffer,
+        byteCount: Long,
+    ): Long {
+        reads++
+        return super.read(sink, byteCount)
+    }
+}
 
 class ResponseStageTest {
     private lateinit var f: Fixture
@@ -173,6 +205,37 @@ class ResponseStageTest {
                     .buffer.size,
             )
             assertEquals("data: 1\n\n", it.body!!.string())
+        }
+        assertEquals("streamingBody", f.lastErrorReason("r"))
+    }
+
+    @Test fun duplexRequestResponseIsStreamingAndNotRead() {
+        f.addRule(modifyRule("r", f.base, "response", PATCH_A))
+        val source = CountingSource(Buffer().writeUtf8("data"))
+        // OkHttp sends duplex bodies only over HTTP/2: this interceptor answers in place of the server.
+        val client =
+            f.client {
+                addInterceptor(f.interceptor)
+                addInterceptor { chain ->
+                    Response
+                        .Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_2)
+                        .code(200)
+                        .message("")
+                        .body(source.buffer().asResponseBody(null, -1))
+                        .build()
+                }
+            }
+        val request =
+            Request
+                .Builder()
+                .url(f.base)
+                .post(DuplexBody())
+                .build()
+        client.newCall(request).execute().use {
+            assertEquals(0, source.reads, "the response body was read ahead")
+            assertEquals("data", it.body!!.string())
         }
         assertEquals("streamingBody", f.lastErrorReason("r"))
     }

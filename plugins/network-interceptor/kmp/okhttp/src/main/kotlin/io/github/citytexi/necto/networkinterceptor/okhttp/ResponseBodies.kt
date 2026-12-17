@@ -32,13 +32,20 @@ internal object ResponseBodies {
             ?.trim()
             ?.takeIf { it.isNotEmpty() && !it.equals("identity", ignoreCase = true) }
 
+    /**
+     * How the body of a response with [code] and [headers] can be read. [duplexRequest] is whether the request that got
+     * it had a duplex body: the response of such a call streams while the request still sends, so it is never read
+     * ahead.
+     */
     fun presence(
         code: Int,
         headers: Headers,
+        duplexRequest: Boolean,
     ): BodyPresence {
         val mediaType = headers[OkHttpHeaders.CONTENT_TYPE]?.toMediaTypeOrNull()
         val encoding = encoding(headers)
         return when {
+            duplexRequest -> BodyPresence.STREAMING
             code == SWITCHING_PROTOCOLS -> BodyPresence.STREAMING
             mediaType?.type == "text" && mediaType.subtype == "event-stream" -> BodyPresence.STREAMING
             encoding != null && !supportsContentEncoding(encoding) -> BodyPresence.NOT_READABLE

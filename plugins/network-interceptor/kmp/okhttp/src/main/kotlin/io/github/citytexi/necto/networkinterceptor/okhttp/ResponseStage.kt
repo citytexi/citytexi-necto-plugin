@@ -31,7 +31,12 @@ internal class ResponseStage(
             ResponseHead {
                 status = response.code
                 headers = OkHttpHeaders.toCore(response.headers)
-                body = ResponseBodies.presence(response.code, response.headers)
+                body =
+                    ResponseBodies.presence(
+                        code = response.code,
+                        headers = response.headers,
+                        duplexRequest = response.request.body?.isDuplex() == true,
+                    )
             }
         var decided = false
         val step =

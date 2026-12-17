@@ -37,10 +37,19 @@ class ResponseBodiesTest {
     }
 
     @Test fun presence() {
-        assertEquals(BodyPresence.STREAMING, ResponseBodies.presence(101, headersOf()))
-        assertEquals(BodyPresence.STREAMING, ResponseBodies.presence(200, headersOf("Content-Type", "text/event-stream; charset=utf-8")))
-        assertEquals(BodyPresence.NOT_READABLE, ResponseBodies.presence(200, headersOf("Content-Encoding", "br")))
-        assertEquals(BodyPresence.READABLE, ResponseBodies.presence(200, headersOf("Content-Encoding", "identity")))
-        assertEquals(BodyPresence.READABLE, ResponseBodies.presence(200, headersOf("Content-Encoding", "gzip")))
+        assertEquals(BodyPresence.STREAMING, ResponseBodies.presence(101, headersOf(), duplexRequest = false))
+        assertEquals(
+            BodyPresence.STREAMING,
+            ResponseBodies.presence(200, headersOf("Content-Type", "text/event-stream; charset=utf-8"), duplexRequest = false),
+        )
+        assertEquals(BodyPresence.NOT_READABLE, ResponseBodies.presence(200, headersOf("Content-Encoding", "br"), duplexRequest = false))
+        assertEquals(BodyPresence.READABLE, ResponseBodies.presence(200, headersOf("Content-Encoding", "identity"), duplexRequest = false))
+        assertEquals(BodyPresence.READABLE, ResponseBodies.presence(200, headersOf("Content-Encoding", "gzip"), duplexRequest = false))
+    }
+
+    @Test fun duplexRequestMakesResponseStreaming() {
+        assertEquals(BodyPresence.STREAMING, ResponseBodies.presence(200, headersOf(), duplexRequest = true))
+        // Duplex wins over a body that would otherwise not be readable.
+        assertEquals(BodyPresence.STREAMING, ResponseBodies.presence(200, headersOf("Content-Encoding", "br"), duplexRequest = true))
     }
 }
