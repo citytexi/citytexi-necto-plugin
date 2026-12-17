@@ -13,14 +13,14 @@ test("every panel operation exists in manifest with same kind", () => {
   }
 });
 
-test("only bridge/client.ts calls necto.device", { todo: "Task 9" }, () => {
+test("only bridge/client.ts calls necto.device", () => {
   const callers = sourceFiles()
     .filter((file) => !file.startsWith("dev/") && !file.endsWith(".test.ts") && !file.endsWith("test-support.ts"))
     .filter((file) => readSource(file).includes("necto.device"));
   assert.deepEqual(callers, ["bridge/client.ts"]);
 });
 
-test("client.ts uses no operation id string literal", { todo: "Task 9" }, () => {
+test("client.ts uses no operation id string literal", () => {
   const source = readSource("bridge/client.ts");
   for (const literal of ['"rules.', '"intercepts.', "'rules.", "'intercepts."]) {
     assert.ok(!source.includes(literal), `client.ts contains ${literal}`);
