@@ -129,6 +129,33 @@ class RequestStageTest {
         assertEquals(1, f.logger.warnings().count { it.contains("Content-Type") })
     }
 
+    @Test fun contentTypeHeaderDifferentFromBodyTypeReportsSentValue() {
+        f.addRule(modifyRule("r", f.base, "request", """[{"op":"setHeader","name":"X-R","value":"1"}]"""))
+        assertReportedContentTypeIsSent()
+    }
+
+    @Test fun contentTypeHeaderDifferentFromBodyTypeReportsSentValueWhenRequestUnedited() {
+        // A response-stage rule hits the call (so it is reported) without editing the request.
+        f.addRule(modifyRule("r", f.base, "response", """[{"op":"setHeader","name":"X-R","value":"1"}]"""))
+        assertReportedContentTypeIsSent()
+    }
+
+    private fun assertReportedContentTypeIsSent() {
+        f.server.enqueue(MockResponse().setBody("ok"))
+        execute(
+            Request
+                .Builder()
+                .url(f.base)
+                .header("Content-Type", "application/json")
+                .post("x".toRequestBody("text/plain".toMediaType()))
+                .build(),
+        )
+        val sent = f.takeRequest().getHeader("Content-Type")
+        assertEquals("text/plain; charset=utf-8", sent)
+        val reported = f.reporter.calls.flatMap { call -> call.requestHeaders.filter { it.name.equals("Content-Type", true) } }
+        assertEquals(listOf(sent), reported.map { it.value }.distinct())
+    }
+
     @Test fun endCallOncePerPath() {
         f.server.enqueue(MockResponse().setBody("ok"))
         execute(Request.Builder().url(f.base).build())
